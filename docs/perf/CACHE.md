@@ -61,7 +61,7 @@ As classes A e B não esperam mais o RPC `drawsVersion()` em todo HIT.
 | Campo | Valor |
 |---|---|
 | Objeto | `{ version, fetchedAt }` no isolate (mapa por `origin|APP_VERSION`) e na Cache API do colo |
-| Chave do colo | `origin + /__megasena/draws-revision?build=<APP_VERSION>`, lida só com `Request` sintético via `cache.match`; o caminho não é roteável |
+| Chave do colo | `origin + /__megasena/draws-version?build=<APP_VERSION>`, lida só com `Request` sintético via `cache.match`; o caminho não é roteável |
 | Janelas | Fresco por 30 s (HIT sem RPC); de 30 s a 120 s, HIT com uma revalidação em segundo plano; acima de 120 s, ou relógio para trás, expirado: RPC antes do lookup (`cloudflare/worker.ts`) |
 | Fusão | Vence o registro com `fetchedAt` maior (o RPC iniciado por último); o instante é tomado antes do RPC, então uma resposta lenta não estende a validade |
 | Revalidação | Uma por chave de isolate: uma rajada de HITs velhos custa um RPC |
