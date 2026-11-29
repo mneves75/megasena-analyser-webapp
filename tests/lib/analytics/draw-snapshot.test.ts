@@ -141,6 +141,17 @@ describe('DrawSnapshot invariants', () => {
     expect(snapB.toDrawRecord(0).sena.prize).toBe(9999);
   });
 
+  it('keeps winner counts above the 32-bit range exact, as the stored column holds them', () => {
+    const large = 3_000_000_000;
+    db.prepare(
+      `INSERT INTO draws (contest_number, draw_date, number_1, number_2, number_3, number_4, number_5, number_6, winners_sena, winners_quina, winners_quadra)
+       VALUES (1, '2026-01-01', 1, 2, 3, 4, 5, 6, ?, ?, ?)`
+    ).run(large, large + 1, large + 2);
+
+    const record = getDrawSnapshot(db).toDrawRecord(0);
+    expect([record.sena.winners, record.quina.winners, record.quadra.winners]).toEqual([large, large + 1, large + 2]);
+  });
+
   it('handles gapped contests via binary search and timestamp edge cases', () => {
     db.prepare(
       `INSERT INTO draws (contest_number, draw_date, number_1, number_2, number_3, number_4, number_5, number_6, prize_sena, special_draw)

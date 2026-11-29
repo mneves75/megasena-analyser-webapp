@@ -44,9 +44,9 @@ export interface DrawSnapshot {
   readonly prizeSena: Float64Array;
   readonly prizeQuina: Float64Array;
   readonly prizeQuadra: Float64Array;
-  readonly winnersSena: Int32Array;
-  readonly winnersQuina: Int32Array;
-  readonly winnersQuadra: Int32Array;
+  readonly winnersSena: Float64Array;
+  readonly winnersQuina: Float64Array;
+  readonly winnersQuadra: Float64Array;
   readonly totalCollection: Float64Array;
   readonly accumulatedValue: Float64Array;
   readonly nextEstimatedPrize: Float64Array;
@@ -129,9 +129,10 @@ function buildSnapshot(rows: RawDrawRow[]): DrawSnapshot {
   const prizeSena = new Float64Array(count);
   const prizeQuina = new Float64Array(count);
   const prizeQuadra = new Float64Array(count);
-  const winnersSena = new Int32Array(count);
-  const winnersQuina = new Int32Array(count);
-  const winnersQuadra = new Int32Array(count);
+  // Winner counts are not range-checked at ingestion; Float64Array keeps every stored integer exact.
+  const winnersSena = new Float64Array(count);
+  const winnersQuina = new Float64Array(count);
+  const winnersQuadra = new Float64Array(count);
   const totalCollection = new Float64Array(count);
   const accumulatedValue = new Float64Array(count);
   const nextEstimatedPrize = new Float64Array(count);

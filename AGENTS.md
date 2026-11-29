@@ -43,7 +43,9 @@ once and fetch nothing (`tests/components/edge-cacheable.test.tsx`). Draws-keyed
 revision from a pointer in the isolate and the colo Cache API (`{version, fetchedAt}`): fresh for
 30 s, then HIT plus one single-flight background revalidation per isolate key until 120 s, then
 an RPC before lookup (`cloudflare/worker.ts`). The record with the later pre-RPC `fetchedAt` wins,
-so a restored (lower) revision replaces a newer one within the same window. A MISS always reads
+so a restored (lower) revision replaces a newer one within the same window. A restored revision can
+later repeat a number already used with other data, so publish a new `APP_VERSION` after a restore
+before any write. A MISS always reads
 the Durable Object and stores under the value that request read, never under a pointer from another
 read. An encoded body is never stored in any class. The contract and its 120 s staleness bound
 live in `docs/perf/CACHE.md`. HTML
