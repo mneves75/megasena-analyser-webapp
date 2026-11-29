@@ -919,12 +919,11 @@ describe('Static HTML routes and monotonic bounded-SWR drawsVersion cache', () =
     expect((await pointer2?.json())?.version).toBe('1.24.0:11');
   });
 
-  it('skips redundant colo pointer reads and writes on MISS when the pointer is unchanged and still fresh', async () => {
+  it('skips redundant colo pointer writes on MISS when unchanged and fresh, while preserving concurrent rollback ordering', async () => {
     let clock = 5_000_000;
     const { cache, deps, state, flush } = setup('1.23.1:10');
     const render = renderStatic();
     const putSpy = vi.spyOn(cache, 'put');
-    const matchSpy = vi.spyOn(cache, 'match');
     const isPointer = (req: RequestInfo | URL) =>
       (req instanceof Request ? req.url : String(req)).includes('/__megasena/draws-version');
     const cacheOpts = {
@@ -937,20 +936,46 @@ describe('Static HTML routes and monotonic bounded-SWR drawsVersion cache', () =
     await flush();
     expect(putSpy.mock.calls.filter(([req]) => isPointer(req))).toHaveLength(1);
 
-    // Second uncached page MISS within freshTtlMs with same drawsVersion skips extra pointer match/put.
+    // Second uncached page MISS within freshTtlMs with same drawsVersion skips pointer cache.put.
     putSpy.mockClear();
-    matchSpy.mockClear();
     clock += 5_000;
     const secondMiss = await withDrawsEdgeCache(clientRequest('https://example.com/concurso/3001'), render, cacheOpts);
     await flush();
     expect(secondMiss.headers.get('X-Megasena-Cache')).toBe('MISS');
     expect(putSpy.mock.calls.filter(([req]) => isPointer(req))).toHaveLength(0);
-    // Only the initial lookup read of the pointer ran (not a second read inside writeColoVersion).
-    expect(matchSpy.mock.calls.filter(([req]) => isPointer(req))).toHaveLength(1);
+
+    // Concurrent two-isolate rollback interleaving:
+    // Request sees fresh pointer 1.23.1:10, another isolate publishes 1.23.1:11, then a rollback returns 1.23.1:10
+    // with a later pre-RPC timestamp. writeColoVersion must re-read the colo pointer and republish 1.23.1:10.
+    putSpy.mockClear();
+    const pointerReq = new Request(`https://example.com/__megasena/draws-version?build=${APP_INFO.VERSION}`);
+    clock += 1_000;
+    let releaseRpc!: () => void;
+    const gate = new Promise<void>((r) => { releaseRpc = r; });
+    deps.drawsVersion.mockImplementationOnce(async () => {
+      await gate;
+      return '1.23.1:10';
+    });
+    const rollbackReq = withDrawsEdgeCache(clientRequest('https://example.com/concurso/3004'), render, cacheOpts);
+    // While rollbackReq's RPC is in flight (captured fetchedAt = clock), simulate another isolate writing 1.23.1:11 at clock - 500.
+    await cache.put(
+      pointerReq,
+      new Response(JSON.stringify({ version: '1.23.1:11', fetchedAt: clock - 500 }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=120' },
+      })
+    );
+    putSpy.mockClear();
+    releaseRpc();
+    await rollbackReq;
+    await flush();
+    expect(putSpy.mock.calls.filter(([req]) => isPointer(req))).toHaveLength(1);
+    const afterRollback = await cache.match(pointerReq);
+    expect((await afterRollback?.json())?.version).toBe('1.23.1:10');
 
     // Once stale_revalidate is reached, a MISS refreshes the colo pointer.
     putSpy.mockClear();
-    clock += 30_000;
+    clock += 35_000;
     await withDrawsEdgeCache(clientRequest('https://example.com/concurso/3002'), render, cacheOpts);
     await flush();
     expect(putSpy.mock.calls.filter(([req]) => isPointer(req))).toHaveLength(1);
@@ -962,7 +987,7 @@ describe('Static HTML routes and monotonic bounded-SWR drawsVersion cache', () =
     await withDrawsEdgeCache(clientRequest('https://example.com/concurso/3003'), render, cacheOpts);
     await flush();
     expect(putSpy.mock.calls.filter(([req]) => isPointer(req))).toHaveLength(1);
-    const updated = await cache.match(new Request(`https://example.com/__megasena/draws-version?build=${APP_INFO.VERSION}`));
+    const updated = await cache.match(pointerReq);
     expect((await updated?.json())?.version).toBe('1.23.1:11');
   });
 });

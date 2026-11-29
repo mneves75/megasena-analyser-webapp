@@ -61,7 +61,7 @@ Para operar a API com segurança, gravamos telemetria técnica mínima:
 | User-agent | Texto truncado em 120 caracteres, sem caracteres de controle | Sim — sem parser de fingerprint |
 | Rota, método HTTP, status, duração | Texto simples (rotas inexistentes normalizadas como `/api/*` ou `(non-api)`) | Não aplicável |
 | Identificador da requisição | UUID v4 gerado no servidor | Não correlaciona com identidade do titular |
-| Metadata estruturada | Objeto JSON sanitizado recursivamente. Em `/api/generate-bets`, inclui parâmetros técnicos (`budget`, `mode`, `strategy` e contagens de apostas geradas — nunca as dezenas escolhidas) | Chaves sensíveis são redigidas; vinculada apenas ao pseudônimo rotativo, sujeita a acesso e eliminação (Art. 18) |
+| Metadata estruturada | Objeto JSON sanitizado recursivamente. Em `/api/generate-bets`, a auditoria (400 dias) inclui `budget`, `mode`, `strategy`, `betsCount`, `totalCost` e `totalNumbers`; os logs da aplicação (30 dias) registram ainda `remainingBudget` e `budgetUtilization` — nunca as dezenas escolhidas ou geradas | Chaves sensíveis são redigidas; vinculada apenas ao pseudônimo rotativo, sujeita a acesso e eliminação (Art. 18) |
 
 Esses dados são usados para:
 

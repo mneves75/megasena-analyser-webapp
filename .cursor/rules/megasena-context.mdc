@@ -71,8 +71,10 @@ domain attachment after data and rollback acceptance. Ordinary builds do not cut
   Static pages (`/about`, `/privacy`, `/privacy/direitos`, `/terms`) key by build and UTC year
   with no DO RPC. Draws-keyed HITs use a revision pointer (30 s fresh, single-flight
   revalidation to 120 s; a MISS stores under the revision it read and skips redundant colo
-  pointer writes while fresh; during a DB restore pause `DAILY_REFRESH_ENABLED=0` and hold
-  manual `refresh()` until the bumped `APP_VERSION` serves 100% of traffic; `docs/perf/CACHE.md`).
+  pointer `cache.put()` while fresh without breaking concurrent `fetchedAt` ordering; a DB
+  restore requires pausing with `DAILY_REFRESH_ENABLED=0` override + verifying `/api/health`,
+  restoring, deploying a fresh post-restore `APP_VERSION` to 100% before writes, then
+  re-enabling; `docs/perf/CACHE.md`).
   Unmatched API routes normalize to `/api/*` (or `(non-api)`) in `log_events`.
   HTML HITs rewrite the CSP nonce in headers and body; clients
   receive `no-store`. Compressed HTML and unkeyed `Vary` responses are not stored.
