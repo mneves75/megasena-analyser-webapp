@@ -107,6 +107,8 @@ Todos os endpoints públicos devem declarar e respeitar métodos HTTP permitidos
 
 Metadados operacionais de logs e auditoria usam sanitização recursiva compartilhada antes de saída/persistência. O helper redige chaves sensíveis aninhadas, limita profundidade, limita arrays e trata ciclos para evitar vazamento acidental ou payloads excessivos.
 
+Texto de query rejeitado não é guardado como veio: uma requisição inválida a `/api/trends` registra `period` apenas como um valor conhecido ou `invalid`, nunca o texto enviado, que poderia ter qualquer tamanho e ficaria 400 dias na auditoria.
+
 ## Confiança em proxy
 
 `TRUST_PROXY_HEADERS=true` permite usar `CF-Connecting-IP`, `X-Real-IP` ou `X-Forwarded-For` para rate limiting/auditoria, mas somente quando o peer do socket é loopback ou está explicitamente listado em `TRUSTED_PROXY_IPS`, e o valor encaminhado é um IP válido. A precedência privilegia headers normalmente sobrescritos pelo edge (`CF-Connecting-IP`, depois `X-Real-IP`) antes de cair para `X-Forwarded-For`. O proxy reverso deve remover ou sobrescrever headers de IP recebidos do cliente; não preserve cadeias arbitrárias de `X-Forwarded-For`.
@@ -259,3 +261,19 @@ major.
 ### HTTPS na entrada Cloudflare
 
 O Worker aplica HSTS em todas as respostas da aplicação quando `ENVIRONMENT=production` e a URL recebida usa HTTPS, incluindo staging, robots, sitemap, redirects e erros. O valor é compartilhado com os helpers existentes. Headers como `X-Forwarded-Proto` não podem ativar essa garantia; o caminho Bun mantém seu contrato de proxy. A regressão usa listeners reais HTTPS/HTTP no workerd, com controle negativo de header encaminhado.
+
+## Auditoria de código 1.23.0
+
+Em 2026-11-29 o repositório inteiro passou por uma auditoria só de código-fonte (perfil rápido: uma rodada de revisores por fronteira de confiança, um crítico de cobertura e um verificador independente por suspeita). Nenhum endpoint publicado foi testado. Não houve vulnerabilidade confirmada. Corrigido na mesma versão, cada item com teste de regressão:
+
+- JSON-LD escapa `<`, `>`, `&`, U+2028 e U+2029 (`components/seo/json-ld.tsx`).
+- Endereços IPv4 mapeados em IPv6 (`::ffff:a.b.c.d`, em qualquer grafia) caem no mesmo titular do IPv4, no limite e no pseudônimo (`lib/security/http.ts`).
+- Cliente CAIXA: `redirect: 'error'`, corpo limitado a 1 MiB e `Retry-After` honrado até 5 minutos (`lib/api/caixa-client.ts`).
+- Ingestão recusa concurso com data igual ou anterior à do concurso anterior ou mais de um dia no futuro (`lib/draw-ingestion.ts`).
+- Cache de borda: nenhuma resposta com `Content-Encoding` é guardada, HTML ou não; a revalidação do ponteiro é única por chave de isolate; um MISS grava sob a revisão que leu.
+- `privacy:subject`: `--sql-out` cria o arquivo de forma exclusiva (não sobrescreve nem segue link), com permissão 0600, e o período padrão cobre a retenção configurada quando ela passa de 400 dias.
+- `/api/trends` não guarda texto de `period` rejeitado na auditoria.
+- A action `setup-bun-pinned` recebe a entrada por variável de ambiente, nunca interpolada no script.
+- `.dockerignore` exclui `.scratch/`, `.cloudflare/` e `.wrangler/`; o perfil Caddy sem uso saiu do `docker-compose.yml`.
+
+Ficam para validação do dono, sem severidade porque dependem de fatos de implantação que o código não mostra: um limite antes do Durable Object (o quota roda dentro do objeto único, então uma enxurrada ainda custa uma invocação por requisição) e o crescimento da auditoria de 400 dias frente ao limite de armazenamento do objeto. Também cabe ao dono conferir, fora do repositório, se os endereços `workers.dev` e de preview estão desativados ou protegidos, se o `workflow_dispatch` de CI que publica imagem exige proteção de ambiente, e as configurações do GitHub (proteção de branch, permissão padrão do token, aprovação de forks e visibilidade do pacote).

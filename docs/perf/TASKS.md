@@ -19,8 +19,8 @@ Estados: pending · in_progress · done · blocked · rejected.
 | R1 | Revisão cruzada do PLAN (Sol) | pending | `REVIEW.md` |
 | A1 | Aprovação: montagem A/B (versão 0% em produção) | blocked | decisão do dono |
 | W1 | Preload só do subset latin | pending | — |
-| W2 | Revisão de draws na Cache API do colo (TTL 60 s) | blocked | aprovação de contrato de frescor |
-| W3 | Cache de HTML para páginas puras do build | blocked | aprovação por rota |
+| W2 | Revisão de draws na Cache API do colo | done (1.23.0) | `CACHE.md`, ponteiro de revisão: 30 s fresco, 120 s máximo |
+| W3 | Cache de HTML para páginas puras do build | done (1.23.0) | `CACHE.md` classe C |
 | W4 | `limits.cpu_ms = 10000` | blocked | aprovação de guardrail |
 | W5 | 404 barato para caminhos sem rota | blocked | aprovação de mudança de comportamento |
 | W6 | Perfil de CPU de `/` e `/dashboard/statistics` | pending | — |

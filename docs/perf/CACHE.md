@@ -1,7 +1,9 @@
 # Contratos de cache
 
-Estado em 2026-10-31 (1.19.2). Fonte: `lib/cloudflare/edge-cache.ts`,
-`cloudflare/worker.ts`; testes em `tests/lib/cloudflare-edge-cache.test.ts`.
+Estado em 2026-11-29 (1.23.0). Fonte: `lib/cloudflare/edge-cache.ts`,
+`lib/state-machines/edge-cache-fsm.ts` (classificação e elegibilidade, funções puras),
+`cloudflare/worker.ts`; testes em `tests/lib/cloudflare-edge-cache.test.ts`,
+`tests/lib/edge-cache-authoritative-key.test.ts` e `tests/formal/state-machines-formal.test.ts`.
 Nenhuma camada de cache compartilhado da zona armazena respostas do Worker: o HTML sai
 com `Cache-Control: private, no-cache, no-store`. A única camada de armazenamento é a
 **Cache API do colo** (`caches.default`), local a cada data center, sem replicação nem
@@ -21,7 +23,7 @@ partir do DO antigo grave sob outra chave.
 | Chave | `origin + path + ?build=<APP_VERSION>&draws=<revisão>`; a query do cliente é ignorada |
 | Variantes | Nenhuma; `Vary` além de `Accept-Encoding` e headers de framework → não armazena |
 | TTL | 86.400 s na cópia interna; o `Cache-Control` original é devolvido ao cliente |
-| Staleness aceitável | Zero: a revisão de draws entra na chave e é lida do DO a cada requisição |
+| Staleness aceitável | ≤ 120 s por colo depois de um novo sorteio (ponteiro de revisão, abaixo); um MISS sempre grava sob a revisão lida do DO naquela requisição |
 | Invalidação | Implícita: nova revisão ou nova versão de build mudam a chave |
 | Misses concorrentes | Cada miss renderiza e grava (sem coalescência); o último `put` vence, com conteúdo idêntico |
 | Falha da origem | Não-200 não é armazenado; falha de lookup/revisão renderiza sem cache |
@@ -36,24 +38,38 @@ partir do DO antigo grave sob outra chave.
 | Chave | `origin + path + ?build=<APP_VERSION>&draws=<revisão>` |
 | Variantes | Nenhuma; requisições com `Cookie`/`Authorization`/framework/query nunca leem nem gravam |
 | TTL | 86.400 s na cópia interna |
-| Staleness aceitável | Zero (revisão lida do DO por requisição) |
+| Staleness aceitável | ≤ 120 s por colo (ponteiro de revisão, abaixo) |
 | Invalidação | Implícita pela chave |
 | Nonce CSP | Todo HIT troca o nonce armazenado por um novo, nos headers e em todo o HTML/RSC; um nonce armazenado nunca é reenviado |
-| Não armazena | Não-200, `Set-Cookie`, sem nonce, `Content-Encoding`, `no-transform`, `Vary` não reconhecido, e HTML cujo corpo não traz exatamente uma vez o marcador de completude `data-edge-cache="complete"` (`app/_components/edge-cacheable.tsx`), que a página só renderiza com dados obtidos na própria requisição; sem ele a resposta sai como `MISS` e `no-store`. No `MISS` o HTML segue em streaming para o visitante (`tee()`) e a cópia é conferida e gravada depois que termina. Requisições HTML sem `User-Agent` não leem nem gravam: o vinext ainda transmite os metadados no corpo para elas, apesar de `htmlLimitedBots: /.*/` |
+| Não armazena | Não-200, `Set-Cookie`, sem nonce, `Content-Encoding` (em qualquer classe, HTML ou não), `no-transform`, `Vary` não reconhecido, e HTML cujo corpo não traz exatamente uma vez o marcador de completude `data-edge-cache="complete"` (`app/_components/edge-cacheable.tsx`), que a página só renderiza com dados obtidos na própria requisição; sem ele a resposta sai como `MISS` e `no-store`. No `MISS` o HTML segue em streaming para o visitante (`tee()`) e a cópia é conferida e gravada depois que termina. Requisições HTML sem `User-Agent` não leem nem gravam: o vinext ainda transmite os metadados no corpo para elas, apesar de `htmlLimitedBots: /.*/` |
 | Falha da origem | Igual à classe A |
 
-## Proposta W2 — revisão de draws local ao colo (não implementada)
+## Classe C — HTML estático (desde a 1.23.0)
 
-| Campo | Valor proposto |
+| Campo | Valor |
 |---|---|
-| Objeto | Registro interno com a revisão de draws na Cache API do colo |
-| Chave | `origin + /__megasena/draws-revision?build=<APP_VERSION>` (nunca roteável publicamente: lido só via `cache.match` com `Request` sintético) |
-| TTL | 60 s (`Cache-Control: public, max-age=60` só na cópia interna) |
-| Staleness aceitável | ≤ 60 s **por colo** após um novo sorteio ou correção. Os sorteios são publicados uma vez por dia e a ingestão roda às 06:00 UTC |
-| Invalidação | Expiração por TTL; a nova versão de build muda a chave |
-| Misses concorrentes | Cada miss faz um RPC e grava; aceitável (o valor é idêntico) |
-| Falha | Erro no registro → RPC direto como hoje; erro no RPC → render sem cache, como hoje |
-| Isolamento | Valor global e público (um inteiro); não depende de requisição nem de usuário |
+| Rotas | `/about`, `/privacy`, `/privacy/direitos`, `/terms` (exatas, sem query) |
+| Chave | `origin + path + ?build=<APP_VERSION>&year=<ano UTC>`; o ano entra porque o rodapé o mostra |
+| RPC ao DO | Nenhum: a página não lê dados, então o build sozinho determina o HTML |
+| Garantia | `tests/components/edge-cacheable.test.tsx` exige o marcador uma vez e nenhuma busca de dados no arquivo da página |
+| Demais regras | Iguais às da classe B (nonce trocado em todo HIT, `no-store` ao cliente, marcador de completude, bypass) |
+
+## Ponteiro de revisão de draws (desde a 1.23.0; era a proposta W2)
+
+As classes A e B não esperam mais o RPC `drawsVersion()` em todo HIT.
+
+| Campo | Valor |
+|---|---|
+| Objeto | `{ version, fetchedAt }` no isolate (mapa por `origin|APP_VERSION`) e na Cache API do colo |
+| Chave do colo | `origin + /__megasena/draws-revision?build=<APP_VERSION>`, lida só com `Request` sintético via `cache.match`; o caminho não é roteável |
+| Janelas | Fresco por 30 s (HIT sem RPC); de 30 s a 120 s, HIT com uma revalidação em segundo plano; acima de 120 s, ou relógio para trás, expirado: RPC antes do lookup (`cloudflare/worker.ts`) |
+| Fusão | Vence o registro com `fetchedAt` maior (o RPC iniciado por último); o instante é tomado antes do RPC, então uma resposta lenta não estende a validade |
+| Revalidação | Uma por chave de isolate: uma rajada de HITs velhos custa um RPC |
+| MISS | Sempre consulta o DO e grava sob o valor que essa requisição leu, nunca sob um ponteiro vindo de outra leitura; uma página velha não entra no cache sob a revisão nova |
+| Staleness aceitável | ≤ 120 s por colo após um novo sorteio ou correção. A ingestão roda uma vez por dia (06:00 UTC) |
+| Falha | Ponteiro corrompido ou ausente → RPC direto; erro no RPC → render sem cache |
+| Isolamento | Valor global e público; não depende de requisição nem de usuário |
+| Restauração de dados | A fusão compara o instante do RPC, não o valor: uma revisão menor (restauração de backup) substitui a anterior na próxima revalidação, dentro dos mesmos 120 s |
 
 Testes de isolamento exigidos antes de qualquer classe nova: mesma URL com e sem
 `Cookie`, duas origens/hosts, `Set-Cookie` nunca armazenado, query não vaza para a

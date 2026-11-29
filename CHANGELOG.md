@@ -7,6 +7,18 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [1.23.0] - 2026-11-29
+
+Mais rápido e mais barato no Cloudflare, com as mesmas páginas, URLs, metadados e respostas da API, e as correções de uma auditoria de segurança do repositório inteiro.
+
+- Estatísticas e arquivo: os onze motores de análise e as páginas de arquivo passam a ler uma única cópia dos sorteios em memória (`lib/analytics/draw-snapshot.ts`), em arrays tipados e com a revisão dos sorteios na chave, descartada quando uma transação é desfeita. Localmente, as nove rotas de análise, frias, caíram de 291 ms (63 consultas) para 37 ms (14 consultas); uma página de concurso já aquecida, de 8,4 ms para 0,3 ms; o sitemap, de 112 ms para 5 ms. Os dezesseis cenários de referência dão resultado idêntico, bit a bit, ao da versão anterior, e o código de análise ficou 787 linhas menor.
+- Cache de borda: `/about`, `/privacy`, `/privacy/direitos` e `/terms` não leem dados e passam a ser guardadas por versão e ano, sem chamar o Durable Object. As demais páginas guardadas deixam de esperar a consulta da revisão em toda visita: a revisão fica 30 s em memória e no cache do data center e, até 120 s, é renovada em segundo plano por uma única consulta. Depois de um sorteio novo, uma página antiga pode aparecer por até 120 s em cada data center; uma cópia nova sempre é gravada sob a revisão que o Durable Object informou naquela requisição. O contrato está em `docs/perf/CACHE.md`.
+- Máquinas de estado explícitas (`lib/state-machines/`) para cache de borda, gerador, requisição da API, consulta à CAIXA, agendamento da ingestão e subprocessos, com invariantes provados por busca exaustiva em `tests/formal/`.
+- Aviso de armazenamento: o aviso vem no HTML do servidor, e quem já o leu não o vê nem por um instante; o script de tema esconde o aviso antes da primeira pintura, sem deslocar a página. Formatadores de número, moeda e data são criados uma vez por módulo.
+- Segurança (detalhes em `docs/SECURITY.md`): JSON-LD escapa `&`, U+2028 e U+2029; IPv4 mapeado em IPv6 conta como o mesmo IPv4 no limite de requisições; o cliente CAIXA recusa redirecionamentos, limita a resposta a 1 MiB e espera no máximo 5 minutos por `Retry-After`; a ingestão recusa datas fora de ordem ou no futuro; nenhuma resposta comprimida é guardada no cache; `/api/trends` não guarda na auditoria o texto de um período rejeitado.
+- `privacy:subject`: `--sql-out` nunca sobrescreve um arquivo existente nem segue link e grava com permissão 0600; sem `--from`, o período cobre a retenção configurada quando ela passa de 400 dias. `docs/LGPD-COMPLIANCE.md` diz a ordem em que o lote roda no banco do Worker.
+- Infra local: o perfil `with-proxy` (Caddy), que apontava para um arquivo inexistente, saiu do `docker-compose.yml`; o contexto de build Docker exclui `.scratch/`, `.cloudflare/` e `.wrangler/`; a action de Bun fixado não interpola mais a entrada no script.
+
 ## [1.22.0] - 2026-11-11
 
 O cache de borda do Worker passa a cobrir as seis páginas públicas que ele ainda renderizava a cada visita: início, painel, estatísticas, índice de resultados, índice de números e Mega da Virada. O conteúdo delas só muda quando entra um concurso novo, então elas saem do cache até a próxima revisão dos sorteios, sem mudar nenhuma URL, metadado ou resposta da API.

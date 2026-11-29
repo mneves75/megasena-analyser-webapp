@@ -36,7 +36,17 @@ The pages `/`, `/dashboard`, `/dashboard/statistics`, `/resultados`, `/numeros` 
 `/mega-da-virada` (exact paths) follow the same rules, and all cached HTML is stored only
 when its body contains exactly once the marker rendered by `app/_components/edge-cacheable.tsx`,
 which a page renders only when built entirely from data fetched in that request (never from a
-fallback, stale copy, error boundary, not-found or loading state). A MISS streams to the visitor through `tee()`; the copy is checked and stored after the response completes. `next.config.js` sets `htmlLimitedBots: /.*/` so metadata renders in `<head>` for every User-Agent and one HTML variant exists per page; HTML requests without a `User-Agent` (vinext still streams metadata for them) bypass the cache. Each HIT rewrites its CSP nonce in headers and the complete HTML/RSC text. HTML
+fallback, stale copy, error boundary, not-found or loading state). A MISS streams to the visitor through `tee()`; the copy is checked and stored after the response completes. `next.config.js` sets `htmlLimitedBots: /.*/` so metadata renders in `<head>` for every User-Agent and one HTML variant exists per page; HTML requests without a `User-Agent` (vinext still streams metadata for them) bypass the cache. Each HIT rewrites its CSP nonce in headers and the complete HTML/RSC text. The
+static pages `/about`, `/privacy`, `/privacy/direitos` and `/terms` read no data: they are keyed
+by `APP_VERSION` and the UTC year (footer) with no Durable Object RPC, and must render the marker
+once and fetch nothing (`tests/components/edge-cacheable.test.tsx`). Draws-keyed HITs read the
+revision from a pointer in the isolate and the colo Cache API (`{version, fetchedAt}`): fresh for
+30 s, then HIT plus one single-flight background revalidation per isolate key until 120 s, then
+an RPC before lookup (`cloudflare/worker.ts`). The record with the later pre-RPC `fetchedAt` wins,
+so a restored (lower) revision replaces a newer one within the same window. A MISS always reads
+the Durable Object and stores under the value that request read, never under a pointer from another
+read. An encoded body is never stored in any class. The contract and its 120 s staleness bound
+live in `docs/perf/CACHE.md`. HTML
 sent to clients remains `no-store`. Compressed HTML and unkeyed `Vary` responses
 are not stored. Requests carrying `Authorization`, `Cookie`, framework navigation,
 range or conditional headers, or `_rsc`, bypass reads and writes. The API response cache
@@ -211,8 +221,17 @@ README.md for the isolated local production fixture and two-pass replay.
   reuses. `components/ui/` holds only a hand-written `Button` (no shadcn/ui, no
   `components.json`). `app/globals.css` defines the `page`, `focus-ring` and
   `focus-ring-inset` utilities.
-- `lib/analytics/` — statistics engine + `bet-generator.ts` (DP bet-size optimizer).
-- `lib/api/caixa-client.ts` — CAIXA API client; `lib/db.ts` — SQLite layer.
+- `lib/analytics/` — statistics engine + `bet-generator.ts` (DP bet-size optimizer). Every
+  analytics and archive read goes through `lib/analytics/draw-snapshot.ts`: one typed-array
+  `DrawSnapshot` per database, keyed by the draws revision and dropped on transaction rollback.
+  New analytics read the snapshot, not their own SQL.
+- `lib/state-machines/` — explicit pure state machines (edge cache, generator, API request,
+  CAIXA fetch, ingestion scheduler, subprocess); `tests/formal/` proves their invariants by
+  exhaustive BFS. Change a transition there, never by ad hoc flags at the call site.
+- `lib/api/caixa-client.ts` — CAIXA API client (`redirect: 'error'`, 1 MiB body cap,
+  `Retry-After` honoured up to 5 min); `lib/db.ts` — SQLite layer. `appendDraws`
+  (`lib/draw-ingestion.ts`) refuses a draw dated on or before the previous contest or more than
+  a day in the future.
 - `lib/constants.ts` — centralized config; `BASE_URL` lives here (never hardcode the
   domain in pages).
 - `server.ts` — standalone Bun adapter for **every** `/api/*` endpoint (port
@@ -350,7 +369,11 @@ README.md for the isolated local production fixture and two-pass replay.
   Playwright/E2E injects an explicit public test-only `IP_HASH_SECRET`; production never autogenerates it.
 - **LGPD:** changes to collection/retention/purpose must sync `docs/PRIVACY.md`,
   `docs/LGPD-COMPLIANCE.md`, `lib/i18n.ts`, and the storage-disclosure banner
-  (`components/storage-disclosure.tsx` must list every `localStorage` key).
+  (`components/storage-disclosure.tsx` must list every `localStorage` key). The band is
+  server-rendered; `lib/privacy-ack.ts` owns its key and version, and `ThemeScript` sets
+  `data-privacy-ack="1"` before paint so CSS hides it for a returning visitor (no layout shift).
+  Rejected query input never reaches retained rows verbatim: `/api/trends` audits only a known
+  `period` or `invalid`.
   Per-subject access/erasure is `bun run privacy:subject` (`scripts/erase-subject.ts`): it
   recomputes the subject's `client_id_hash` per salt window, plus the window just before the period
   (the hash is taken when a request starts, the row is stamped when it ends), and exports or erases

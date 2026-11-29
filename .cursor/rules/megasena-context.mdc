@@ -55,7 +55,8 @@ domain attachment after data and rollback acceptance. Ordinary builds do not cut
 - `statistics.ts`: frequency analysis and pattern detection
 - `bet-generator.ts`: strategy-based bet generation + DP bet-size optimizer
 - Focused engines: delay, decade, pair, parity, prime, streak, sum, time-series,
-  prize-correlation
+  prize-correlation, all reading the revision-keyed `DrawSnapshot` (`draw-snapshot.ts`)
+- `lib/state-machines/`: explicit pure FSMs, invariants proven in `tests/formal/`
 
 ### API Layer (`lib/api/`)
 
@@ -67,6 +68,9 @@ domain attachment after data and rollback acceptance. Ordinary builds do not cut
   only with exactly one `EdgeCacheable` completeness marker (MISS streams via `tee()`; metadata in `<head>` for all via `htmlLimitedBots: /.*/`; no-User-Agent HTML bypasses). Keyed by `APP_VERSION` and
   the draws revision (`MegaSenaData.drawsVersion()` = `<object APP_VERSION>:<revision>`). HTML requests with any nonempty query bypass reads and writes;
   query-independent image/index routes retain path-only keys.
+  Static pages (`/about`, `/privacy`, `/privacy/direitos`, `/terms`) key by build and UTC year
+  with no DO RPC. Draws-keyed HITs use a revision pointer (30 s fresh, single-flight
+  revalidation to 120 s; a MISS stores under the revision it read; `docs/perf/CACHE.md`).
   HTML HITs rewrite the CSP nonce in headers and body; clients
   receive `no-store`. Compressed HTML and unkeyed `Vary` responses are not stored.
   Authorization, cookies, framework navigation, range/conditional headers and

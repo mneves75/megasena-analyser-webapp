@@ -29,7 +29,8 @@ description: Project structure and where things live
   SVG figures on the server (no `style` attribute, no client JavaScript, no chart
   library); `components/ui/` holds only a hand-written `Button` (no shadcn/ui).
 - `lib/`:
-  - `lib/analytics/`: statistics engines and `bet-generator.ts`
+  - `lib/analytics/`: statistics engines, `bet-generator.ts` and the shared `DrawSnapshot`
+  - `lib/state-machines/`: explicit pure state machines (formal tests in `tests/formal/`)
   - `lib/api/`: CAIXA API client, shared API handler and response cache
   - `lib/security/`: CSP, HTTP guards, IP pseudonymization
   - `lib/db.ts`: `bun:sqlite` layer; `lib/constants.ts`: shared config (incl. `BASE_URL`)
