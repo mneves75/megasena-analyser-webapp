@@ -19,15 +19,39 @@ export function roundTo(value: number, decimals: number = 2): number {
   return Math.round(value * factor) / factor;
 }
 
+const BRL_CURRENCY_FORMATTER = new Intl.NumberFormat('pt-BR', {
+  style: 'currency',
+  currency: 'BRL',
+});
+
+const PT_BR_NUMBER_FORMATTER = new Intl.NumberFormat('pt-BR');
+
+const PT_BR_DATE_UTC_FORMATTER = new Intl.DateTimeFormat('pt-BR', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+const DECIMAL_FORMATTERS = new Map<number, Intl.NumberFormat>();
+
+function getDecimalFormatter(maximumFractionDigits: number): Intl.NumberFormat {
+  let formatter = DECIMAL_FORMATTERS.get(maximumFractionDigits);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat('pt-BR', { maximumFractionDigits });
+    if (maximumFractionDigits >= 0 && maximumFractionDigits <= 20 && Number.isInteger(maximumFractionDigits)) {
+      DECIMAL_FORMATTERS.set(maximumFractionDigits, formatter);
+    }
+  }
+  return formatter;
+}
+
 export function formatCurrency(value: number): string {
-  return new Intl.NumberFormat('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  }).format(value);
+  return BRL_CURRENCY_FORMATTER.format(value);
 }
 
 export function formatNumber(value: number): string {
-  return new Intl.NumberFormat('pt-BR').format(value);
+  return PT_BR_NUMBER_FORMATTER.format(value);
 }
 
 /**
@@ -35,7 +59,7 @@ export function formatNumber(value: number): string {
  * `3.19`, which is the en-US separator and reads as a thousands group here.
  */
 export function formatDecimal(value: number, maximumFractionDigits: number = 2): string {
-  return new Intl.NumberFormat('pt-BR', { maximumFractionDigits }).format(value);
+  return getDecimalFormatter(maximumFractionDigits).format(value);
 }
 
 function parseIsoDate(date: string): Date {
@@ -79,12 +103,7 @@ export function toIsoDate(date: string): string {
 }
 
 export function formatDate(date: string): string {
-  return new Intl.DateTimeFormat('pt-BR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(parseIsoDate(date));
+  return PT_BR_DATE_UTC_FORMATTER.format(parseIsoDate(date));
 }
 
 export function formatPercentage(value: number, decimals: number = 1): string {

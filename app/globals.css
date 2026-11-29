@@ -85,6 +85,11 @@
     line-height: 1.6;
   }
 
+  /* Returning visitors have data-privacy-ack="1" set pre-paint by ThemeScript (0 CLS). */
+  html[data-privacy-ack='1'] [data-storage-disclosure] {
+    display: none;
+  }
+
   h1,
   h2,
   h3,

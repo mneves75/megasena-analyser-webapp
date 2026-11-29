@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { GeneratorForm } from '@/app/dashboard/generator/generator-form';
@@ -142,6 +143,20 @@ describe('GeneratorForm', () => {
     await waitFor(() => {
       expect(screen.getByText(/Resumo das Apostas/i)).toBeInTheDocument();
     });
+  });
+
+  it('renderiza o resultado sob StrictMode, que desmonta e remonta os efeitos', async () => {
+    // StrictMode (reactStrictMode: true) runs the unmount cleanup once before the
+    // real mount; the request fence must not drop the first reply afterwards.
+    vi.mocked(generateBets).mockResolvedValue(createResult());
+
+    render(<StrictMode><GeneratorForm /></StrictMode>);
+    fireEvent.click(screen.getByRole('button', { name: /Gerar Apostas/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Resumo das Apostas/i)).toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: /Gerar Apostas/i })).toBeEnabled();
   });
 
   it('exibe a mensagem de erro quando a geração falha', async () => {

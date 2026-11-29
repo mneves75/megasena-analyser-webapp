@@ -28,11 +28,36 @@ export function countLabel(count: number, singular: string, plural: string): str
   return `${formatNumber(count)} ${count === 1 ? singular : plural}`;
 }
 
+const FIXED_DECIMAL_FORMATTERS = new Map<number, Intl.NumberFormat>();
+
+function getFixedDecimalFormatter(fractionDigits: number): Intl.NumberFormat {
+  let formatter = FIXED_DECIMAL_FORMATTERS.get(fractionDigits);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat('pt-BR', {
+      minimumFractionDigits: fractionDigits,
+      maximumFractionDigits: fractionDigits,
+    });
+    if (fractionDigits >= 0 && fractionDigits <= 20 && Number.isInteger(fractionDigits)) {
+      FIXED_DECIMAL_FORMATTERS.set(fractionDigits, formatter);
+    }
+  }
+  return formatter;
+}
+
+const BRASILIA_DATE_FORMATTER = new Intl.DateTimeFormat('pt-BR', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  timeZone: 'America/Sao_Paulo',
+});
+
+const WEEKDAY_UTC_FORMATTER = new Intl.DateTimeFormat('pt-BR', {
+  weekday: 'long',
+  timeZone: 'UTC',
+});
+
 export function formatDecimal(value: number, fractionDigits = 1): string {
-  return new Intl.NumberFormat('pt-BR', {
-    minimumFractionDigits: fractionDigits,
-    maximumFractionDigits: fractionDigits,
-  }).format(value);
+  return getFixedDecimalFormatter(fractionDigits).format(value);
 }
 
 export function formatPercentPtBr(part: number, whole: number, fractionDigits = 1): string {
@@ -52,18 +77,11 @@ export function senaOutcome(draw: DrawRecord): string {
 
 /** Calendar date of an instant as seen in Brasília (the archive's audience). */
 export function formatDateInBrasilia(instant: string): string {
-  return new Intl.DateTimeFormat('pt-BR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    timeZone: 'America/Sao_Paulo',
-  }).format(new Date(instant));
+  return BRASILIA_DATE_FORMATTER.format(new Date(instant));
 }
 
 export function weekdayPtBr(isoDate: string): string {
-  return new Intl.DateTimeFormat('pt-BR', { weekday: 'long', timeZone: 'UTC' }).format(
-    new Date(`${isoDate}T12:00:00Z`)
-  );
+  return WEEKDAY_UTC_FORMATTER.format(new Date(`${isoDate}T12:00:00Z`));
 }
 
 /** The drawn number that had been absent the longest before this draw, if any returned. */

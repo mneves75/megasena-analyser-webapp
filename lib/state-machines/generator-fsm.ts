@@ -12,7 +12,7 @@ export type GeneratorFormState =
   | { readonly phase: 'error'; readonly activeRequestId: number; readonly result: BetGenerationResult | null; readonly error: string };
 
 export type GeneratorFormEvent =
-  | { readonly type: 'SUBMIT' }
+  | { readonly type: 'SUBMIT'; readonly requestId: number }
   | { readonly type: 'SUCCEED'; readonly requestId: number; readonly result: BetGenerationResult }
   | { readonly type: 'FAIL'; readonly requestId: number; readonly message: string }
   | { readonly type: 'CANCEL' };
@@ -32,7 +32,9 @@ export function transitionGeneratorForm(
     case 'SUBMIT':
       return {
         phase: 'submitting',
-        activeRequestId: state.activeRequestId + 1,
+        // The caller owns the counter (a ref read synchronously at submit), so
+        // the id it later fences SUCCEED/FAIL with is exactly this one.
+        activeRequestId: event.requestId,
         result: state.result,
         error: null,
       };
@@ -57,9 +59,10 @@ export function transitionGeneratorForm(
         error: event.message,
       };
     case 'CANCEL':
+      // Leaving `submitting` is what fences the in-flight reply; the id is kept.
       return {
         phase: state.result ? 'ready' : 'idle',
-        activeRequestId: state.activeRequestId + 1,
+        activeRequestId: state.activeRequestId,
         result: state.result,
         error: null,
       } as GeneratorFormState;

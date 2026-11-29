@@ -34,6 +34,9 @@ export function GeneratorForm() {
     };
   }, []);
 
+  // The optimizer's dynamic program is bounded by a lower budget than the other
+  // modes, and the API rejects anything above it. Mirror that ceiling in the
+  // form so the limit is visible before submitting rather than as a 400.
   const maxBudget =
     mode === BET_GENERATION_MODE.OPTIMIZED
       ? BET_GENERATION_LIMITS.OPTIMIZED_MAX_BUDGET
@@ -43,7 +46,7 @@ export function GeneratorForm() {
   async function handleGenerate(): Promise<void> {
     nextRequestIdRef.current += 1;
     const requestId = nextRequestIdRef.current;
-    dispatch({ type: 'SUBMIT' });
+    dispatch({ type: 'SUBMIT', requestId });
 
     try {
       const data = await generateBets(budget, strategy, mode);
