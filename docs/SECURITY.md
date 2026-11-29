@@ -280,7 +280,7 @@ Em 2026-11-29 o repositório inteiro passou por uma auditoria só de código-fon
 
 Fechamento dos achados de baixa severidade da auditoria de 12 áreas sobre a árvore 1.23.0:
 
-- `lib/cloudflare/edge-cache.ts`: `writeColoVersion` omite o `cache.put()` redundante quando a releitura do ponteiro do colo já tem a mesma revisão e ainda está fresca (≤ 30 s), preservando a ordenação por `fetchedAt` em atualizações concorrentes.
+- `lib/cloudflare/edge-cache.ts`: o avanço monotônico de `fetchedAt` em `writeColoVersion` é mantido intencionalmente (operações da Cache API não têm cobrança por chamada) como barreira temporal contra RPCs atrasados de outros isolates, agora coberto por teste de regressão dedicado.
 - `lib/api/handler.ts`: caminhos não mapeados são normalizados como `/api/*` (ou `(non-api)`) em `log_events`, sem persistir segmentos arbitrários da URL enviados pelo visitante; a resolução de rotas usa `Object.prototype.hasOwnProperty`.
 - `/privacy`, `docs/PRIVACY.md` e `docs/LGPD-COMPLIANCE.md`: transparência explícita dos parâmetros técnicos de `/api/generate-bets` na auditoria (`budget`, `mode`, `strategy`, `betsCount`, `totalCost`, `totalNumbers`, 400 dias) e nos logs (`remainingBudget`, `budgetUtilization`, 30 dias — nunca dezenas), sob o fluxo de acesso/eliminação do Art. 18.
 - Procedimento de restauração (`docs/DEPLOY.md`, `docs/perf/CACHE.md`, `AGENTS.md`): sequência obrigatória em quatro etapas (pausa com override `DAILY_REFRESH_ENABLED=0` e verificação em `/api/health`, restauração, nova `APP_VERSION` inédita em 100% do tráfego, retomada).

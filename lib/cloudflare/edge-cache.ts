@@ -130,17 +130,11 @@ async function writeColoVersion(
   cache: EdgeCache,
   pointerKey: Request,
   candidate: CachedDrawsVersion,
-  freshTtlMs: number,
   maxStaleMs: number
 ): Promise<void> {
   const existing = await readColoVersion(cache, pointerKey);
   const merged = mergeDrawsVersion(existing, candidate);
-  if (
-    existing &&
-    merged.version === existing.version &&
-    (merged.fetchedAt === existing.fetchedAt ||
-      evaluateVersionFreshness(existing, candidate.fetchedAt, freshTtlMs, maxStaleMs) === 'fresh')
-  ) {
+  if (existing && merged.version === existing.version && merged.fetchedAt === existing.fetchedAt) {
     return;
   }
   const ttlSeconds = Math.max(1, Math.ceil(maxStaleMs / 1000));
@@ -280,7 +274,7 @@ export async function withDrawsEdgeCache(
         const merged = mergeDrawsVersion(isolateDrawsVersions.get(isolateKey) ?? null, { version: fresh, fetchedAt });
         isolateDrawsVersions.set(isolateKey, merged);
         waitUntil(
-          writeColoVersion(cache, pointerKey, merged, drawsVersionCache.freshTtlMs, drawsVersionCache.maxStaleMs).catch(() => {
+          writeColoVersion(cache, pointerKey, merged, drawsVersionCache.maxStaleMs).catch(() => {
             /* best effort */
           })
         );

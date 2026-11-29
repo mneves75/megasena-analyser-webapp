@@ -919,75 +919,43 @@ describe('Static HTML routes and monotonic bounded-SWR drawsVersion cache', () =
     expect((await pointer2?.json())?.version).toBe('1.24.0:11');
   });
 
-  it('skips redundant colo pointer writes on MISS when unchanged and fresh, while preserving concurrent rollback ordering', async () => {
+  it('advances the colo pointer timestamp fence on fresh same-version MISS so a delayed cross-isolate RPC cannot overwrite it', async () => {
     let clock = 5_000_000;
-    const { cache, deps, state, flush } = setup('1.23.1:10');
+    const { cache, deps, flush } = setup('1.23.1:10');
     const render = renderStatic();
-    const putSpy = vi.spyOn(cache, 'put');
-    const isPointer = (req: RequestInfo | URL) =>
-      (req instanceof Request ? req.url : String(req)).includes('/__megasena/draws-version');
+    const pointerReq = new Request(`https://example.com/__megasena/draws-version?build=${APP_INFO.VERSION}`);
     const cacheOpts = {
       ...deps,
       drawsVersionCache: { freshTtlMs: 30_000, maxStaleMs: 120_000, now: () => clock },
     };
 
-    // Cold MISS primes the colo pointer once.
+    // Prime colo pointer with :10@t0.
     await withDrawsEdgeCache(clientRequest('https://example.com/concurso/3000'), render, cacheOpts);
     await flush();
-    expect(putSpy.mock.calls.filter(([req]) => isPointer(req))).toHaveLength(1);
 
-    // Second uncached page MISS within freshTtlMs with same drawsVersion skips pointer cache.put.
-    putSpy.mockClear();
-    clock += 5_000;
-    const secondMiss = await withDrawsEdgeCache(clientRequest('https://example.com/concurso/3001'), render, cacheOpts);
-    await flush();
-    expect(secondMiss.headers.get('X-Megasena-Cache')).toBe('MISS');
-    expect(putSpy.mock.calls.filter(([req]) => isPointer(req))).toHaveLength(0);
-
-    // Concurrent two-isolate rollback interleaving:
-    // Request sees fresh pointer 1.23.1:10, another isolate publishes 1.23.1:11, then a rollback returns 1.23.1:10
-    // with a later pre-RPC timestamp. writeColoVersion must re-read the colo pointer and republish 1.23.1:10.
-    putSpy.mockClear();
-    const pointerReq = new Request(`https://example.com/__megasena/draws-version?build=${APP_INFO.VERSION}`);
+    // Isolate A starts a MISS RPC at t1 (t0+1s) and gets pre-rollback :11, delayed in flight.
     clock += 1_000;
-    let releaseRpc!: () => void;
-    const gate = new Promise<void>((r) => { releaseRpc = r; });
+    let releaseIsolateA!: () => void;
+    const gateA = new Promise<void>((r) => { releaseIsolateA = r; });
     deps.drawsVersion.mockImplementationOnce(async () => {
-      await gate;
-      return '1.23.1:10';
+      await gateA;
+      return '1.23.1:11';
     });
-    const rollbackReq = withDrawsEdgeCache(clientRequest('https://example.com/concurso/3004'), render, cacheOpts);
-    // While rollbackReq's RPC is in flight (captured fetchedAt = clock), simulate another isolate writing 1.23.1:11 at clock - 500.
-    await cache.put(
-      pointerReq,
-      new Response(JSON.stringify({ version: '1.23.1:11', fetchedAt: clock - 500 }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=120' },
-      })
-    );
-    putSpy.mockClear();
-    releaseRpc();
-    await rollbackReq;
-    await flush();
-    expect(putSpy.mock.calls.filter(([req]) => isPointer(req))).toHaveLength(1);
-    const afterRollback = await cache.match(pointerReq);
-    expect((await afterRollback?.json())?.version).toBe('1.23.1:10');
+    const reqA = withDrawsEdgeCache(clientRequest('https://example.com/concurso/3001'), render, cacheOpts);
 
-    // Once stale_revalidate is reached, a MISS refreshes the colo pointer.
-    putSpy.mockClear();
-    clock += 35_000;
+    // After rollback, isolate B starts a MISS RPC at t2 (t0+2s) and confirms :10@t2 (same version, fresh).
+    // Advancing fetchedAt to t2 in the colo cache is the fence that rejects A's delayed :11@t1.
+    clock += 1_000;
+    deps.drawsVersion.mockImplementationOnce(async () => '1.23.1:10');
     await withDrawsEdgeCache(clientRequest('https://example.com/concurso/3002'), render, cacheOpts);
     await flush();
-    expect(putSpy.mock.calls.filter(([req]) => isPointer(req))).toHaveLength(1);
 
-    // A version change within freshTtlMs still writes the new pointer immediately.
-    putSpy.mockClear();
-    state.version = '1.23.1:11';
-    clock += 5_000;
-    await withDrawsEdgeCache(clientRequest('https://example.com/concurso/3003'), render, cacheOpts);
+    // Now isolate A's delayed :11@t1 resolves: it must NOT overwrite :10@t2.
+    releaseIsolateA();
+    await reqA;
     await flush();
-    expect(putSpy.mock.calls.filter(([req]) => isPointer(req))).toHaveLength(1);
-    const updated = await cache.match(pointerReq);
-    expect((await updated?.json())?.version).toBe('1.23.1:11');
+
+    const finalPointer = await cache.match(pointerReq);
+    expect((await finalPointer?.json())?.version).toBe('1.23.1:10');
   });
 });

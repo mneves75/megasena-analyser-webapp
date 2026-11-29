@@ -52,9 +52,8 @@ publish a fresh `APP_VERSION` that has never served pre-restore data (still with
 `DAILY_REFRESH_ENABLED=0`) to 100% of traffic before any write; (4) only then resume writes and
 re-enable `DAILY_REFRESH_ENABLED=1`. A MISS always reads
 the Durable Object and stores under the value that request read, never under a pointer from another
-read; when the colo pointer re-read in `writeColoVersion` already holds the same version and is
-still fresh, the redundant `cache.put()` is skipped while preserving timestamp ordering across
-concurrent updates. Unmatched API paths normalize to `/api/*` (or `(non-api)`) in
+read; `writeColoVersion` always advances the colo pointer's `fetchedAt` timestamp (Cache API puts
+have no per-op charge) so a delayed cross-isolate RPC cannot overwrite a newer confirmation. Unmatched API paths normalize to `/api/*` (or `(non-api)`) in
 `log_events` so visitor-controlled URL segments are not persisted. An encoded body is never stored in any class. The contract and its 120 s staleness bound
 live in `docs/perf/CACHE.md`. HTML
 sent to clients remains `no-store`. Compressed HTML and unkeyed `Vary` responses
