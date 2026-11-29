@@ -1,126 +1,54 @@
 import { getDatabase } from '@/lib/db';
 import { PRIME_NUMBERS } from '@/lib/constants';
 import { roundTo } from '@/lib/utils';
-
-const NUMBER_FREQUENCY_QUERY = `
-  WITH all_occurrences AS (
-    SELECT number_1 as number FROM draws
-    UNION ALL
-    SELECT number_2 FROM draws
-    UNION ALL
-    SELECT number_3 FROM draws
-    UNION ALL
-    SELECT number_4 FROM draws
-    UNION ALL
-    SELECT * FROM (
-      SELECT number_5 FROM draws
-      UNION ALL
-      SELECT number_6 FROM draws
-    )
-  )
-  SELECT number, COUNT(*) as frequency
-  FROM all_occurrences
-  GROUP BY number
-  ORDER BY number
-`;
+import { getDrawSnapshot } from '@/lib/analytics/draw-snapshot';
 
 export interface PrimeStats {
   totalPrimes: number;
   averagePrimesPerDraw: number;
-  distribution: Array<{
-    primeCount: number;
-    occurrences: number;
-    percentage: number;
-  }>;
+  distribution: Array<{ primeCount: number; occurrences: number; percentage: number }>;
   mostCommonCount: number;
-  primeFrequencies: Array<{
-    number: number;
-    frequency: number;
-    isPrime: boolean;
-  }>;
+  primeFrequencies: Array<{ number: number; frequency: number; isPrime: boolean }>;
 }
 
-export class PrimeAnalysisEngine {
-  private db: ReturnType<typeof getDatabase>;
-  private primeSet: Set<number>;
+const PRIME_TABLE = new Uint8Array(61);
+for (const p of PRIME_NUMBERS) PRIME_TABLE[p] = 1;
 
-  constructor() {
-    this.db = getDatabase();
-    this.primeSet = new Set(PRIME_NUMBERS);
-  }
+export class PrimeAnalysisEngine {
+  private readonly db = getDatabase();
 
   isPrime(num: number): boolean {
-    return this.primeSet.has(num);
+    return num >= 1 && num <= 60 && PRIME_TABLE[num] === 1;
   }
 
   getPrimeDistribution(): PrimeStats {
-    const draws = this.db
-      .prepare(
-        `SELECT 
-          number_1, number_2, number_3, number_4, number_5, number_6
-         FROM draws`
-      )
-      .all() as Array<{
-      number_1: number;
-      number_2: number;
-      number_3: number;
-      number_4: number;
-      number_5: number;
-      number_6: number;
-    }>;
-
-    const totalDraws = draws.length;
-    const primeCountMap = new Map<number, number>();
+    const snap = getDrawSnapshot(this.db);
+    const totalDraws = snap.count;
+    const counts = new Int32Array(7);
     let totalPrimeCount = 0;
 
-    // Count primes in each draw
-    for (const draw of draws) {
-      const numbers = [
-        draw.number_1,
-        draw.number_2,
-        draw.number_3,
-        draw.number_4,
-        draw.number_5,
-        draw.number_6,
-      ];
-
-      const primeCount = numbers.filter((n) => this.isPrime(n)).length;
+    for (let i = 0; i < totalDraws; i++) {
+      const base = i * 6;
+      let primeCount = 0;
+      for (let k = 0; k < 6; k++) {
+        primeCount += PRIME_TABLE[snap.numbers[base + k]!] ?? 0;
+      }
       totalPrimeCount += primeCount;
-      primeCountMap.set(primeCount, (primeCountMap.get(primeCount) || 0) + 1);
+      counts[primeCount] = counts[primeCount]! + 1;
     }
 
-    // Build distribution array
-    const distribution: Array<{ primeCount: number; occurrences: number; percentage: number }> = [];
-    for (let i = 0; i <= 6; i++) {
-      const occurrences = primeCountMap.get(i) || 0;
-      const percentage = totalDraws > 0 ? (occurrences / totalDraws) * 100 : 0;
-      distribution.push({
-        primeCount: i,
-        occurrences,
-        percentage: roundTo(percentage),
-      });
-    }
+    const distribution = Array.from({ length: 7 }, (_, primeCount) => ({
+      primeCount,
+      occurrences: counts[primeCount]!,
+      percentage: roundTo(totalDraws > 0 ? (counts[primeCount]! / totalDraws) * 100 : 0),
+    }));
+    const mostCommon = distribution.reduce((prev, curr) => (curr.occurrences > prev.occurrences ? curr : prev));
 
-    // Find most common prime count
-    const mostCommon = distribution.reduce((prev, curr) =>
-      curr.occurrences > prev.occurrences ? curr : prev
-    );
-
-    const frequencyRows = this.db.prepare(NUMBER_FREQUENCY_QUERY).all() as Array<{
-      number: number;
-      frequency: number;
-    }>;
-    const frequencyByNumber = new Map(
-      frequencyRows.map((row) => [row.number, row.frequency] as const)
-    );
     const primeFrequencies = PRIME_NUMBERS.map((number) => ({
       number,
-      frequency: frequencyByNumber.get(number) ?? 0,
+      frequency: snap.freq[number] ?? 0,
       isPrime: true,
-    }));
-
-    // Sort by frequency
-    primeFrequencies.sort((a, b) => b.frequency - a.frequency);
+    })).sort((a, b) => b.frequency - a.frequency);
 
     return {
       totalPrimes: PRIME_NUMBERS.length,

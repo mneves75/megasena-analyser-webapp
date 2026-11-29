@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { PageJsonLd } from '@/components/seo/page-json-ld';
 import { PageTitle, TermRows, proseClass } from '@/app/_components/archive-ui';
+import { EdgeCacheable } from '@/app/_components/edge-cacheable';
 import { pt } from '@/lib/i18n';
 import { buildPageMetadata } from '@/lib/seo/metadata';
 
@@ -35,6 +36,7 @@ export default function TermsPage(): React.JSX.Element {
         name={pt.meta.terms.title}
         description={pt.meta.terms.description}
       />
+      <EdgeCacheable />
       <article className={proseClass}>
         <div className="space-y-3">
           <PageTitle>{pt.terms.title}</PageTitle>

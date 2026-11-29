@@ -10,6 +10,11 @@ describe('rateLimitSubject', () => {
     expect(rateLimitSubject('::ffff:203.0.113.10')).toBe('203.0.113.10');
   });
 
+  it.each(['::FFFF:203.0.113.10', '::ffff:cb00:710a', '0:0:0:0:0:ffff:203.0.113.10'])(
+    'collapses the IPv4-mapped spelling %s to the same IPv4 subject', (address) => {
+      expect(rateLimitSubject(address)).toBe('203.0.113.10');
+    });
+
   it('collapses a full IPv6 address to its /64 prefix', () => {
     expect(rateLimitSubject('2001:db8:abcd:1234:5678:9abc:def0:1234')).toBe(
       '2001:db8:abcd:1234::/64'

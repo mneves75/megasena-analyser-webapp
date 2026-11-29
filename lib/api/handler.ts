@@ -29,7 +29,7 @@ import {
   RequestBodyTooLargeError,
   readJsonBodyWithLimit,
 } from '../security/http';
-import { parseTrendNumbers, parseTrendsQuery } from '../security/trends-input';
+import { auditedTrendPeriod, parseTrendNumbers, parseTrendsQuery } from '../security/trends-input';
 import { hashForAudit, pseudonymizeClient } from '../security/pseudonymize';
 import { randomBytes } from 'node:crypto';
 import {
@@ -37,6 +37,11 @@ import {
   ContestResponseCache,
   getDrawsVersion,
 } from './response-cache';
+import {
+  classifyRateLimit,
+  isRateLimitExempt,
+  resolveApiRoutePhase,
+} from '@/lib/state-machines/api-request-fsm';
 
 export interface ApiPeer {
   /** Trusted adapter metadata; public headers never authorize internal calls. */
@@ -606,7 +611,6 @@ export function createApiHandler(options: ApiHandlerOptions) {
       try {
         const url = new URL(req.url);
         const numbersParam = url.searchParams.get('numbers');
-        const periodParam = url.searchParams.get('period');
 
         if (!numbersParam) {
           ctx.audit = {
@@ -616,14 +620,6 @@ export function createApiHandler(options: ApiHandlerOptions) {
           return createErrorResponse(ctx, 'Informe os números para análise.');
         }
 
-        ctx.audit = {
-          event: 'api.trends_read',
-          metadata: {
-            period: periodParam ?? 'yearly',
-            numbersHash: hashForAudit(numbersParam),
-          },
-        };
-
         // Validate query parameters
         const parseResult = parseTrendsQuery(url.searchParams);
 
@@ -631,7 +627,7 @@ export function createApiHandler(options: ApiHandlerOptions) {
           ctx.audit = {
             event: 'api.trends_read',
             metadata: {
-              period: periodParam ?? 'yearly',
+              period: auditedTrendPeriod(url.searchParams),
               numbersHash: hashForAudit(numbersParam),
               validationError: true,
             },
@@ -945,7 +941,7 @@ export function createApiHandler(options: ApiHandlerOptions) {
     const url = new URL(req.url);
     const startTime = Date.now();
     const clientIp = peer.clientIp ?? null;
-    const rateLimitExempt = peer.internal === true && clientIp === null;
+    const rateLimitExempt = isRateLimitExempt(peer);
     const ctx = createRequestContext(
       req,
       url,
@@ -962,13 +958,12 @@ export function createApiHandler(options: ApiHandlerOptions) {
     });
 
     try {
-      // A non-API path is never registered: answer the preflight and 404 the
-      // rest. This replaces a branch that could not be reached, because every
-      // registered handler lives under /api/.
-      if (!url.pathname.startsWith('/api/')) {
+      const isApiPath = url.pathname.startsWith('/api/');
+      if (!isApiPath) {
+        const phase = resolveApiRoutePhase({ isApiPath: false, method: req.method, rateAllowed: true, routeMethods: null });
         const corsHeaders = getCorsHeaders(ctx.origin ?? null, true);
         const response =
-          req.method === 'OPTIONS'
+          phase === 'non_api_options'
             ? new Response(null, { status: 204, headers: corsHeaders })
             : createErrorResponse(ctx, 'Não encontrado.', null, 404);
         const headers = new Headers(response.headers);
@@ -990,34 +985,36 @@ export function createApiHandler(options: ApiHandlerOptions) {
             count: 0,
           }
         : options.checkRateLimit?.(ctx.clientId) ?? checkRateLimit(ctx.clientId);
-      // Decided after the limiter: a 429 past the first in its window writes no row
-      // at all, the CORS rejection log included.
-      const corsHeaders = getCorsHeaders(
-        ctx.origin ?? null,
-        rateLimit.allowed || rateLimit.count === RATE_LIMIT_MAX_REQUESTS + 1
-      );
+      const rateState = classifyRateLimit({
+        exempt: rateLimitExempt,
+        allowed: rateLimit.allowed,
+        count: rateLimit.count,
+        maxRequests: RATE_LIMIT_MAX_REQUESTS,
+      });
+      const corsHeaders = getCorsHeaders(ctx.origin ?? null, rateState.logCorsRejection);
 
-      if (!rateLimit.allowed) {
-        // Only the first rejection in a window is written (audit row and log
-        // rows); later ones answer the same 429 and still count, but write
-        // nothing, so a flood cannot turn into a flood of rows.
-        if (rateLimit.count === RATE_LIMIT_MAX_REQUESTS + 1) {
+      const route = apiRoutes[url.pathname];
+      const phase = resolveApiRoutePhase({
+        isApiPath: true,
+        method: req.method,
+        rateAllowed: rateLimit.allowed,
+        routeMethods: route ? route.methods : null,
+      });
+
+      if (phase === 'rate_limited') {
+        if (rateState.auditRejection) {
           logger.warn('api.rate_limit_exceeded', {
             requestId: ctx.requestId,
             route: ctx.route,
             method: ctx.method,
             clientId: ctx.clientId,
           });
-
-          // A known route is audited like any other outcome. An unknown path
-          // keeps only the structured rate-limit log: labelling it as a
-          // dashboard read put a false event in the audit table.
-          const knownEvent = apiRoutes[url.pathname]?.auditEvent;
+          const knownEvent = route?.auditEvent;
           if (knownEvent) {
             ctx.audit = { event: knownEvent, metadata: { rateLimited: true } };
           }
         } else {
-          ctx.unrecorded = true;
+          ctx.unrecorded = rateState.unrecorded;
         }
 
         const retryAfter = Math.ceil((rateLimit.resetAt - Date.now()) / 1000);
@@ -1043,7 +1040,7 @@ export function createApiHandler(options: ApiHandlerOptions) {
         );
       }
 
-      if (req.method === 'OPTIONS') {
+      if (phase === 'api_options') {
         return await finalize(
           ctx,
           new Response(null, {
@@ -1054,19 +1051,18 @@ export function createApiHandler(options: ApiHandlerOptions) {
         );
       }
 
-      const route = apiRoutes[url.pathname];
-      const response = route
-        ? await (async () => {
-            if (!route.methods.includes(req.method)) {
-              ctx.audit = {
-                event: route.auditEvent,
-                metadata: { validationError: true, reason: 'method_not_allowed' },
-              };
-              return createMethodNotAllowedResponse(ctx, route.methods);
-            }
-            return route.handle(req, ctx);
-          })()
-        : createErrorResponse(ctx, 'Não encontrado.', null, 404);
+      let response: Response;
+      if (phase === 'method_not_allowed' && route) {
+        ctx.audit = {
+          event: route.auditEvent,
+          metadata: { validationError: true, reason: 'method_not_allowed' },
+        };
+        response = createMethodNotAllowedResponse(ctx, route.methods);
+      } else if (phase === 'dispatch' && route) {
+        response = await route.handle(req, ctx);
+      } else {
+        response = createErrorResponse(ctx, 'Não encontrado.', null, 404);
+      }
 
       const headers = new Headers(response.headers);
       Object.entries(rateLimitHeaders(rateLimit)).forEach(([key, value]) => headers.set(key, value));

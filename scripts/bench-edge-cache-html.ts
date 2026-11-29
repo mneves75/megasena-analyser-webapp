@@ -41,7 +41,9 @@ function renderHtml(nonce: string): string {
       h('title', null, 'Resultado da Mega-Sena 3000'),
       h('link', { rel: 'stylesheet', href: '/_next/static/css/app.css' }),
     ),
-    h('body', null, h('main', { className: 'container mx-auto max-w-5xl space-y-12 px-4 py-8' },
+    h('body', null,
+      h('span', { 'data-edge-cache': 'complete', hidden: true }),
+      h('main', { className: 'container mx-auto max-w-5xl space-y-12 px-4 py-8' },
       h('h1', null, 'Resultado da Mega-Sena 3000'),
       h('p', null, 'Os resultados são aleatórios. As estatísticas descrevem o passado.'),
       h('table', null,
@@ -87,7 +89,7 @@ const deps = {
   drawsVersion: async () => 'fixture-revision',
   waitUntil: (promise: Promise<unknown>) => { pending.push(promise); },
 };
-const request = new Request('https://example.com/concurso/3000');
+const request = new Request('https://example.com/concurso/3000', { headers: { 'User-Agent': 'benchmark' } });
 const sampleNonce = 'MDEyMzQ1Njc4OWFiY2RlZg==';
 const sample = renderHtml(sampleNonce);
 const bytes = Buffer.byteLength(sample);

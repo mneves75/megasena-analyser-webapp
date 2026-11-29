@@ -100,7 +100,8 @@ export class TestData extends DurableObject {
         fetchDraw: async contest => {
           assert(!inTransaction, 'network outside transaction');
           networkOutsideTransaction = true;
-          return { ...storedDraw, contest: contest ?? 3 };
+          // Contest 2 must be dated after contest 1: appendDraws refuses non-increasing dates.
+          return { ...storedDraw, contest: contest ?? 3, date: '1996-03-13' };
         },
       }, { maxDraws: 1 });
       assert(networkOutsideTransaction && result.status === 'incomplete' && result.lastContest === 2 && result.latestContest === 3, 'bounded backlog status');

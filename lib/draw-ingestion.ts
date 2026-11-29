@@ -142,6 +142,15 @@ export function appendDraws(draws: readonly Draw[]): number {
     const sequence = database.prepare('SELECT COUNT(*) AS count, COALESCE(MAX(contest_number), 0) AS last FROM draws').get() as { count: number; last: number };
     if (sequence.count !== sequence.last) throw new Error('Draw import must preserve a gap-free contest sequence.');
     if (inserted > 0) {
+      // Draws are never deleted, so a well-formed but wrong upstream date would persist.
+      const latestAllowed = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+      if (draws.some((draw) => draw.date > latestAllowed)) throw new Error('Draw date is in the future.');
+      const contests = draws.map((draw) => draw.contest);
+      const misordered = database.prepare(`SELECT COUNT(*) AS count FROM draws a
+        JOIN draws b ON b.contest_number = a.contest_number + 1
+        WHERE b.contest_number BETWEEN ? AND ? AND b.draw_date <= a.draw_date`)
+        .get(Math.min(...contests), Math.max(...contests) + 1) as { count: number };
+      if (misordered.count > 0) throw new Error('Draw dates must increase with the contest number.');
       new StatisticsEngine().updateNumberFrequencies();
       new PairAnalysisEngine().updatePairFrequencies();
     }

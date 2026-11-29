@@ -151,7 +151,38 @@ describe('privacy:subject', () => {
       }
     }
     expect(ids(file, 'audit_logs')).toEqual(ALL_AUDIT);
+    expect((fs.statSync(out).mode & 0o777).toString(8)).toBe('600');
   }, 30_000);
+
+  it('refuses to overwrite an existing --sql-out file or write through a link', () => {
+    const file = database();
+    const existing = path.join(directory, `existing-${counter}.json`);
+    fs.writeFileSync(existing, 'keep');
+    const link = path.join(directory, `link-${counter}.json`);
+    fs.symlinkSync(path.join(directory, `target-${counter}.json`), link);
+    for (const out of [existing, link]) {
+      const result = subject(file, ['--ip', CLIENT_A, ...RANGE, '--erase', '--sql-out', out]);
+      expect(result.status).not.toBe(0);
+    }
+    expect(fs.readFileSync(existing, 'utf8')).toBe('keep');
+    expect(fs.existsSync(path.join(directory, `target-${counter}.json`))).toBe(false);
+  }, 30_000);
+
+  it('extends the default period to a configured audit retention longer than 400 days', () => {
+    const file = database();
+    const old = '2020-01-15T10:00:00.000Z';
+    const db = new DatabaseSync(file);
+    try {
+      db.prepare("INSERT INTO audit_logs (id, timestamp, event, request_id, client_id_hash) VALUES ('audit-old', ?, 'api.health', 'request-old', ?)")
+        .run(old, hashAt(CLIENT_A, old));
+    } finally {
+      db.close();
+    }
+    const days = String(Math.ceil((Date.now() - Date.parse('2020-01-01T00:00:00.000Z')) / 86_400_000));
+    const dry = subject(file, ['--ip', CLIENT_A, '--erase', '--dry-run'], { IP_HASH_SECRET: SECRET, AUDIT_RETENTION_DAYS: days });
+    expect(dry.status, dry.stderr).toBe(0);
+    expect(JSON.parse(dry.stdout)).toMatchObject({ auditLogs: 3 });
+  }, 60_000);
 
   /** A rate-limited request to an unknown route: a warning carrying the client id, a completion log, no audit row. */
   function addUnknownRouteRejections(file: string): void {

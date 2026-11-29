@@ -52,6 +52,7 @@ const worker = {
         // The repo-wide bun-types CacheStorage hides the Workers-only default cache.
         cache: (caches as unknown as { default: EdgeCache }).default,
         drawsVersion: () => database().drawsVersion(),
+        drawsVersionCache: { freshTtlMs: 30_000, maxStaleMs: 120_000 },
         waitUntil: promise => context.waitUntil(promise),
       });
     if (!preventIndexing && !secure) return response;

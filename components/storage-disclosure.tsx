@@ -2,12 +2,9 @@
 
 import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { pt } from '@/lib/i18n';
-
-const STORAGE_KEY = 'megasena-privacy-ack';
-const STORAGE_VERSION = '2026-05-20';
+import { PRIVACY_ACK_KEY as STORAGE_KEY, PRIVACY_ACK_VERSION as STORAGE_VERSION } from '@/lib/privacy-ack';
 
 function subscribe(callback: () => void): () => void {
   if (typeof window === 'undefined') {
@@ -27,8 +24,13 @@ function getClientSnapshot(): string {
   }
 }
 
+/**
+ * Render the disclosure in SSR so first-time visitors see it at paint 0 (0 CLS).
+ * Returning visitors have `data-privacy-ack="1"` set pre-paint by ThemeScript,
+ * hiding `[data-storage-disclosure]` via CSS until hydration unmounts it.
+ */
 function getServerSnapshot(): string {
-  return STORAGE_VERSION;
+  return '';
 }
 
 /**
@@ -51,6 +53,7 @@ export function StorageDisclosure(): React.ReactElement | null {
 
   const handleAccept = (): void => {
     try {
+      document.documentElement.dataset['privacyAck'] = '1';
       window.localStorage.setItem(STORAGE_KEY, STORAGE_VERSION);
       window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_KEY }));
     } catch {
@@ -61,6 +64,7 @@ export function StorageDisclosure(): React.ReactElement | null {
 
   return (
     <div
+      data-storage-disclosure=""
       role="region"
       aria-label={pt.storageBanner.ariaLabel}
       className="border-b border-border bg-tint"
@@ -72,9 +76,9 @@ export function StorageDisclosure(): React.ReactElement | null {
               <span className="font-semibold text-foreground">{pt.storageBanner.title}.</span>{' '}
               <span className="text-muted-foreground">{pt.storageBanner.summary}</span>
             </span>
-            <ChevronDown
+            <span
               aria-hidden
-              className="h-4 w-4 shrink-0 text-primary transition-transform duration-200 ease-out-quint group-open:rotate-180"
+              className="disclosure-chevron text-primary transition-transform duration-200 ease-out-quint group-open:rotate-180"
             />
           </summary>
           <div className="max-w-[68ch] space-y-1 pb-3 text-xs text-muted-foreground">

@@ -89,7 +89,10 @@ function parseArgs(argv: string[], now: number): SubjectRequest {
   const [mode] = [...modes] as [Mode];
   if (dryRun && mode !== 'erase') throw new Error('--dry-run applies only to --erase');
   const today = Math.floor(now / DAY_MS) * DAY_MS;
-  const fromMs = from ?? today - DEFAULT_HORIZON_DAYS * DAY_MS;
+  // A longer configured audit retention keeps older rows, so the default period reaches them too.
+  const configuredDays = Number(process.env['AUDIT_RETENTION_DAYS']);
+  const horizonDays = Number.isFinite(configuredDays) && configuredDays > DEFAULT_HORIZON_DAYS ? Math.ceil(configuredDays) : DEFAULT_HORIZON_DAYS;
+  const fromMs = from ?? today - horizonDays * DAY_MS;
   const toMs = to ?? today;
   if (fromMs > toMs) throw new Error('--from must not be after --to');
   return { subjects: [...new Set(ips.map(rateLimitSubject))], fromMs, toExclusiveMs: toMs + DAY_MS, mode, dryRun, ...(sqlOut ? { sqlOut } : {}) };
@@ -144,7 +147,8 @@ function main(): void {
   const statement = request.mode === 'export' ? 'SELECT * FROM' : request.dryRun ? 'SELECT COUNT(*) AS count FROM' : 'DELETE FROM';
   if (request.sqlOut) {
     const batch = [logs(statement), audit(statement)];
-    fs.writeFileSync(request.sqlOut, `${JSON.stringify(batch, null, 2)}\n`, { mode: 0o600 });
+    // 'wx' creates the file or fails: never truncates an existing file or follows a link there.
+    fs.writeFileSync(request.sqlOut, `${JSON.stringify(batch, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
     console.log(JSON.stringify({ mode: request.mode, dryRun: request.dryRun, queries: batch.length }));
     return;
   }

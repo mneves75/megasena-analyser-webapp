@@ -54,7 +54,8 @@ function configuredTrustedProxyIps(): Set<string> {
 }
 
 function normalizeSocketAddress(address: string): string {
-  return address.startsWith('::ffff:') ? address.slice('::ffff:'.length) : address;
+  const mapped = address.toLowerCase().startsWith('::ffff:') ? address.slice('::ffff:'.length) : '';
+  return isIP(mapped) === 4 ? mapped : address;
 }
 
 export function isTrustedProxyPeer(address: string | null): boolean {
@@ -165,6 +166,12 @@ export function rateLimitSubject(address: string): string {
   const groups = expandIpv6(normalized);
   if (groups === null) {
     return normalized;
+  }
+
+  // Any spelling of an IPv4-mapped address (::FFFF:a.b.c.d, ::ffff:c000:201, 0:0:0:0:0:ffff:...) is that IPv4 client.
+  if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff) {
+    const [high = 0, low = 0] = groups.slice(6);
+    return [high >> 8, high & 0xff, low >> 8, low & 0xff].join('.');
   }
 
   return `${groups.slice(0, 4).map((group) => group.toString(16)).join(':')}::/64`;

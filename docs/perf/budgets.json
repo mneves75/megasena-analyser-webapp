@@ -58,7 +58,7 @@
       "limit_ms": 50,
       "source": "scripts/perf/l2-ttfb.ts",
       "status": "fail",
-      "note": "Every HIT waits for the drawsVersion() RPC to the IAD Durable Object. W2 would fix it but was rejected for this release (freshness contract)."
+      "note": "Until 1.22.0 every HIT waited for the drawsVersion() RPC to the Durable Object. 1.23.0 serves HITs from the revision pointer (30 s fresh, 120 s max stale, CACHE.md); re-measure after deploy."
     },
     {
       "id": "B-field",

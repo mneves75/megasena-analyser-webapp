@@ -1,5 +1,6 @@
 import { getDatabase } from '@/lib/db';
 import { roundTo } from '@/lib/utils';
+import { getDrawSnapshot } from '@/lib/analytics/draw-snapshot';
 
 export interface ParityStats {
   evenCount: number;
@@ -10,60 +11,31 @@ export interface ParityStats {
 }
 
 export class ParityAnalysisEngine {
-  private db: ReturnType<typeof getDatabase>;
-
-  constructor() {
-    this.db = getDatabase();
-  }
+  private readonly db = getDatabase();
 
   getParityDistribution(): ParityStats[] {
-    const draws = this.db
-      .prepare(
-        `SELECT 
-          number_1, number_2, number_3, number_4, number_5, number_6
-         FROM draws`
-      )
-      .all() as Array<{
-      number_1: number;
-      number_2: number;
-      number_3: number;
-      number_4: number;
-      number_5: number;
-      number_6: number;
-    }>;
+    const snap = getDrawSnapshot(this.db);
+    const totalDraws = snap.count;
+    const counts = new Int32Array(7);
 
-    const totalDraws = draws.length;
-    const distribution = new Map<number, number>();
-
-    // Count even numbers in each draw
-    for (const draw of draws) {
-      const numbers = [
-        draw.number_1,
-        draw.number_2,
-        draw.number_3,
-        draw.number_4,
-        draw.number_5,
-        draw.number_6,
-      ];
-
-      const evenCount = numbers.filter((n) => n % 2 === 0).length;
-      distribution.set(evenCount, (distribution.get(evenCount) || 0) + 1);
+    for (let i = 0; i < totalDraws; i++) {
+      const base = i * 6;
+      let even = 0;
+      for (let k = 0; k < 6; k++) {
+        if ((snap.numbers[base + k]! & 1) === 0) even++;
+      }
+      counts[even] = counts[even]! + 1;
     }
 
-    // Build result array for all possible distributions (0-6 even)
     const results: ParityStats[] = [];
     for (let evenCount = 0; evenCount <= 6; evenCount++) {
-      const occurrences = distribution.get(evenCount) || 0;
-      const oddCount = 6 - evenCount;
-      const percentage = totalDraws > 0 ? (occurrences / totalDraws) * 100 : 0;
-      const isBalanced = evenCount === 2 || evenCount === 3 || evenCount === 4;
-
+      const occurrences = counts[evenCount]!;
       results.push({
         evenCount,
-        oddCount,
+        oddCount: 6 - evenCount,
         occurrences,
-        percentage: roundTo(percentage),
-        isBalanced,
+        percentage: roundTo(totalDraws > 0 ? (occurrences / totalDraws) * 100 : 0),
+        isBalanced: evenCount >= 2 && evenCount <= 4,
       });
     }
 
@@ -77,27 +49,13 @@ export class ParityAnalysisEngine {
   } {
     const distribution = this.getParityDistribution();
     const totalDraws = distribution.reduce((sum, d) => sum + d.occurrences, 0);
-
-    const fallback: ParityStats = {
-      evenCount: 0,
-      oddCount: 0,
-      occurrences: 0,
-      percentage: 0,
-      isBalanced: false,
-    };
-    const mostCommon = distribution[0] ?? fallback;
-    const leastCommon = distribution[distribution.length - 1] ?? fallback;
-
-    const balancedCount = distribution
-      .filter((d) => d.isBalanced)
-      .reduce((sum, d) => sum + d.occurrences, 0);
-
-    const balancedPercentage = totalDraws > 0 ? (balancedCount / totalDraws) * 100 : 0;
+    const fallback: ParityStats = { evenCount: 0, oddCount: 0, occurrences: 0, percentage: 0, isBalanced: false };
+    const balancedCount = distribution.filter((d) => d.isBalanced).reduce((sum, d) => sum + d.occurrences, 0);
 
     return {
-      mostCommon,
-      leastCommon,
-      balancedPercentage: roundTo(balancedPercentage),
+      mostCommon: distribution[0] ?? fallback,
+      leastCommon: distribution.at(-1) ?? fallback,
+      balancedPercentage: roundTo(totalDraws > 0 ? (balancedCount / totalDraws) * 100 : 0),
     };
   }
 }

@@ -1,5 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
-import { isDeterministicRoute, withDrawsEdgeCache, type EdgeCache } from '@/lib/cloudflare/edge-cache';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  isDeterministicRoute,
+  resetDrawsVersionIsolateCache,
+  withDrawsEdgeCache,
+  type EdgeCache,
+} from '@/lib/cloudflare/edge-cache';
 import { APP_INFO } from '@/lib/constants';
 import { gzipSync } from 'node:zlib';
 
@@ -514,7 +519,7 @@ describe('Worker edge cache for archive HTML', () => {
     expect(cache.entries.size).toBe(1);
   });
 
-  it.each(['/dashboard/generator', '/numeros/', '/resultados/', '/dashboard/', '/mega-da-virada/', '/Dashboard', '/Numeros', '/about', '/index.html', '//', '/concurso/abc', '/concurso/0', '/concurso/01', '/concurso/1000000', '/concurso/3000/', '/concurso/3000/extra', '/numeros/0', '/numeros/61', '/numeros/01', '/resultados/1995', '/resultados/2101', '/resultados/02025', '/concurso/1.5', '/numeros/-1'])(
+  it.each(['/dashboard/generator', '/numeros/', '/resultados/', '/dashboard/', '/mega-da-virada/', '/Dashboard', '/Numeros', '/about/', '/About', '/privacy/', '/terms/', '/index.html', '//', '/concurso/abc', '/concurso/0', '/concurso/01', '/concurso/1000000', '/concurso/3000/', '/concurso/3000/extra', '/numeros/0', '/numeros/61', '/numeros/01', '/resultados/1995', '/resultados/2101', '/resultados/02025', '/concurso/1.5', '/numeros/-1'])(
     'never caches HTML at non-archive or invalid path %s', async (path) => {
       const { cache, deps, flush } = setup();
       const render = html();
@@ -692,5 +697,225 @@ describe('Worker edge cache for archive HTML', () => {
     await flush();
     expect((await withDrawsEdgeCache(request(), render, deps)).headers.get('X-Megasena-Cache')).toBe('HIT');
     expect(render).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Static HTML routes and monotonic bounded-SWR drawsVersion cache', () => {
+  beforeEach(() => {
+    resetDrawsVersionIsolateCache();
+  });
+
+  const STATIC_ROUTES = ['/about', '/privacy', '/privacy/direitos', '/terms'] as const;
+  const STATIC_NONCE = 'c3RhdGljLW5vbmNlLTE2Yg==';
+  const STATIC_HEADERS = {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Content-Security-Policy': `default-src 'self'; script-src 'self' 'nonce-${STATIC_NONCE}'`,
+    'X-Nonce': STATIC_NONCE,
+  };
+  const STATIC_HTML = `<!doctype html><html><body><script nonce="${STATIC_NONCE}">ok()</script><span data-edge-cache="complete" hidden></span></body></html>`;
+  const renderStatic = () => vi.fn(async () => new Response(STATIC_HTML, { headers: STATIC_HEADERS }));
+  const extractNonce = (r: Response) => /'nonce-([^']+)'/.exec(r.headers.get('Content-Security-Policy') ?? '')?.[1] ?? null;
+
+  it.each(STATIC_ROUTES)('caches static page %s with 0 DO RPCs and rewrites a fresh nonce per HIT', async (path) => {
+    let clock = Date.UTC(2026, 10, 29, 0, 0, 0);
+    const { deps, flush } = setup();
+    const render = renderStatic();
+    const req = () => clientRequest(`https://example.com${path}`);
+
+    const miss = await withDrawsEdgeCache(req(), render, { ...deps, now: () => clock });
+    await flush();
+    expect(miss.headers.get('X-Megasena-Cache')).toBe('MISS');
+    expect(deps.drawsVersion).not.toHaveBeenCalled();
+
+    const hit1 = await withDrawsEdgeCache(req(), render, { ...deps, now: () => clock });
+    const hit2 = await withDrawsEdgeCache(req(), render, { ...deps, now: () => clock });
+    expect(hit1.headers.get('X-Megasena-Cache')).toBe('HIT');
+    expect(hit2.headers.get('X-Megasena-Cache')).toBe('HIT');
+    expect(hit1.headers.get('Cache-Control')).toBe('no-store');
+    expect(deps.drawsVersion).not.toHaveBeenCalled();
+    expect(render).toHaveBeenCalledTimes(1);
+
+    const n1 = extractNonce(hit1)!;
+    const n2 = extractNonce(hit2)!;
+    expect(n1).not.toBe(STATIC_NONCE);
+    expect(n2).not.toBe(n1);
+    expect(await hit1.text()).toBe(STATIC_HTML.replaceAll(STATIC_NONCE, n1));
+
+    // Rolling into next UTC year invalidates static cache key (footer copyright year).
+    clock = Date.UTC(2027, 0, 1, 0, 0, 0);
+    const nextYear = await withDrawsEdgeCache(req(), render, { ...deps, now: () => clock });
+    await flush();
+    expect(nextYear.headers.get('X-Megasena-Cache')).toBe('MISS');
+    expect(render).toHaveBeenCalledTimes(2);
+    expect(deps.drawsVersion).not.toHaveBeenCalled();
+  });
+
+  it('skips DO RPC on warm HIT within freshTtlMs and refreshes in background during stale_revalidate', async () => {
+    let clock = 1_000_000;
+    const { deps, state, flush } = setup('1.23.0:10');
+    const render = renderStatic();
+    const cacheOpts = {
+      ...deps,
+      drawsVersionCache: { freshTtlMs: 30_000, maxStaleMs: 120_000, now: () => clock },
+    };
+    const req = () => clientRequest('https://example.com/concurso/3000');
+
+    // Cold MISS calls DO once.
+    const miss = await withDrawsEdgeCache(req(), render, cacheOpts);
+    await flush();
+    expect(miss.headers.get('X-Megasena-Cache')).toBe('MISS');
+    expect(deps.drawsVersion).toHaveBeenCalledTimes(1);
+
+    // Warm HIT within freshTtlMs (t+10s): 0 DO RPCs.
+    clock += 10_000;
+    const hitFresh = await withDrawsEdgeCache(req(), render, cacheOpts);
+    await flush();
+    expect(hitFresh.headers.get('X-Megasena-Cache')).toBe('HIT');
+    expect(deps.drawsVersion).toHaveBeenCalledTimes(1);
+    expect(render).toHaveBeenCalledTimes(1);
+
+    // Stale window (t+45s): immediate HIT + background DO refresh picks up 1.23.0:11.
+    state.version = '1.23.0:11';
+    clock += 35_000;
+    const hitStale = await withDrawsEdgeCache(req(), render, cacheOpts);
+    expect(hitStale.headers.get('X-Megasena-Cache')).toBe('HIT');
+    await flush();
+    expect(deps.drawsVersion).toHaveBeenCalledTimes(2);
+
+    // Next request sees 1.23.0:11 and misses cleanly to render fresh HTML.
+    clock += 1_000;
+    const afterRevalidate = await withDrawsEdgeCache(req(), render, cacheOpts);
+    await flush();
+    expect(afterRevalidate.headers.get('X-Megasena-Cache')).toBe('MISS');
+    expect(render).toHaveBeenCalledTimes(2);
+  });
+
+  it('coalesces concurrent stale-window revalidations into one DO RPC per isolate', async () => {
+    let clock = 2_000_000;
+    const { deps, flush } = setup('1.23.0:10');
+    const render = renderStatic();
+    const cacheOpts = {
+      ...deps,
+      drawsVersionCache: { freshTtlMs: 30_000, maxStaleMs: 120_000, now: () => clock },
+    };
+    const req = () => clientRequest('https://example.com/concurso/3000');
+    await withDrawsEdgeCache(req(), render, cacheOpts);
+    await flush();
+    expect(deps.drawsVersion).toHaveBeenCalledTimes(1);
+
+    // The revalidation RPC stays in flight while the burst of stale HITs arrives.
+    let release!: () => void;
+    const inFlight = new Promise<void>((resolve) => { release = resolve; });
+    deps.drawsVersion.mockImplementationOnce(async () => { await inFlight; return '1.23.0:10'; });
+    clock += 45_000;
+    const hits = await Promise.all(Array.from({ length: 5 }, () => withDrawsEdgeCache(req(), render, cacheOpts)));
+    release();
+    await flush();
+    expect(hits.map((h) => h.headers.get('X-Megasena-Cache'))).toEqual(Array(5).fill('HIT'));
+    expect(deps.drawsVersion).toHaveBeenCalledTimes(2);
+
+    // Once the revalidation lands, a later stale window can revalidate again.
+    clock += 45_000;
+    await withDrawsEdgeCache(req(), render, cacheOpts);
+    await flush();
+    expect(deps.drawsVersion).toHaveBeenCalledTimes(3);
+  });
+
+  it('on pointer expiry with unchanged drawsVersion, verifies with DO and still serves HIT', async () => {
+    let clock = 2_000_000;
+    const { deps, flush } = setup('1.23.0:10');
+    const render = renderStatic();
+    const cacheOpts = {
+      ...deps,
+      drawsVersionCache: { freshTtlMs: 30_000, maxStaleMs: 120_000, now: () => clock },
+    };
+    const req = () => clientRequest('https://example.com/concurso/3000');
+
+    await withDrawsEdgeCache(req(), render, cacheOpts);
+    await flush();
+    expect(deps.drawsVersion).toHaveBeenCalledTimes(1);
+    expect(render).toHaveBeenCalledTimes(1);
+
+    // Advance past maxStaleMs (130s): pointer expires, DO confirms 1.23.0:10, cached page still HITs!
+    clock += 130_000;
+    const hitAfterExpiry = await withDrawsEdgeCache(req(), render, cacheOpts);
+    await flush();
+    expect(hitAfterExpiry.headers.get('X-Megasena-Cache')).toBe('HIT');
+    expect(deps.drawsVersion).toHaveBeenCalledTimes(2);
+    expect(render).toHaveBeenCalledTimes(1);
+  });
+
+  it('never fills cache under a stale hint on MISS: always resolves authoritative version first', async () => {
+    let clock = 3_000_000;
+    const { cache, deps, state, flush } = setup('1.23.0:10');
+    const render = renderStatic();
+    const cacheOpts = {
+      ...deps,
+      drawsVersionCache: { freshTtlMs: 30_000, maxStaleMs: 120_000, now: () => clock },
+    };
+
+    // Prime pointer to 1.23.0:10 via /concurso/3000.
+    await withDrawsEdgeCache(clientRequest('https://example.com/concurso/3000'), render, cacheOpts);
+    await flush();
+
+    // New draw publishes (1.23.0:11) while pointer is still fresh.
+    state.version = '1.23.0:11';
+    clock += 5_000;
+
+    // Uncached /concurso/3001 misses hint key, MUST call DO authoritatively and store under 1.23.0:11 (never 1.23.0:10).
+    const res = await withDrawsEdgeCache(clientRequest('https://example.com/concurso/3001'), render, cacheOpts);
+    await flush();
+    expect(res.headers.get('X-Megasena-Cache')).toBe('MISS');
+    expect(deps.drawsVersion).toHaveBeenCalledTimes(2);
+    const storedUrls = [...cache.entries.keys()];
+    expect(storedUrls.some((u) => u.includes('/concurso/3001') && u.includes('1.23.0%3A11'))).toBe(true);
+    expect(storedUrls.some((u) => u.includes('/concurso/3001') && u.includes('1.23.0%3A10'))).toBe(false);
+  });
+
+  it('keeps the earlier-landed pointer when a concurrent DO read resolves late, and accepts a DO build rollover', async () => {
+    let clock = 4_000_000;
+    const { cache, deps, flush } = setup('1.23.0:10');
+    const render = renderStatic();
+    let resolveSlow!: (v: string) => void;
+    const slowPromise = new Promise<string>((r) => { resolveSlow = r; });
+
+    let call = 0;
+    deps.drawsVersion = vi.fn(async () => {
+      call++;
+      if (call === 1) return slowPromise; // Starts at t=0, resolves late with stale 1.23.0:10
+      if (call === 2) return '1.23.0:11'; // Finishes earlier with newer 1.23.0:11
+      return '1.24.0:11'; // Later DO build rollover
+    });
+    const cacheOpts = {
+      ...deps,
+      drawsVersionCache: { freshTtlMs: 30_000, maxStaleMs: 120_000, now: () => clock },
+    };
+
+    const req1 = withDrawsEdgeCache(clientRequest('https://example.com/concurso/3000'), render, cacheOpts);
+    clock += 1_000;
+    const req2 = withDrawsEdgeCache(clientRequest('https://example.com/concurso/3001'), render, cacheOpts);
+    await req2;
+    await flush();
+
+    // Now the older slow RPC finishes with 1.23.0:10.
+    clock += 2_000;
+    resolveSlow('1.23.0:10');
+    await req1;
+    await flush();
+
+    // Both reads started at the same frozen instant, so the late 1.23.0:10 does not replace 1.23.0:11.
+    const hit = await withDrawsEdgeCache(clientRequest('https://example.com/concurso/3001'), render, cacheOpts);
+    expect(hit.headers.get('X-Megasena-Cache')).toBe('HIT');
+    const pointer = await cache.match(new Request(`https://example.com/__megasena/draws-version?build=${APP_INFO.VERSION}`));
+    expect((await pointer?.json())?.version).toBe('1.23.0:11');
+
+    // After expiry, DO build rollover (1.23.0:11 -> 1.24.0:11) is accepted.
+    clock += 130_000;
+    const rollover = await withDrawsEdgeCache(clientRequest('https://example.com/concurso/3001'), render, cacheOpts);
+    await flush();
+    expect(rollover.headers.get('X-Megasena-Cache')).toBe('MISS');
+    const pointer2 = await cache.match(new Request(`https://example.com/__megasena/draws-version?build=${APP_INFO.VERSION}`));
+    expect((await pointer2?.json())?.version).toBe('1.24.0:11');
   });
 });

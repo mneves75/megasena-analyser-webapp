@@ -104,6 +104,16 @@ describe('public API over a real HTTP listener', () => {
     expect(await get('/api/trends?numbers=1,7&period=yearly')).toMatchObject({ numbers: [1, 7], period: 'yearly' });
   });
 
+  it('never retains the raw text of a rejected trends period in the audit row', async () => {
+    const hostile = `x${'p'.repeat(4000)}`;
+    expect((await fetch(`${baseUrl}/api/trends?numbers=1&period=${hostile}`)).status).toBe(400);
+    const rows = getDatabase().prepare("SELECT metadata_json FROM audit_logs WHERE event = 'api.trends_read'").all() as { metadata_json: string | null }[];
+    const rejected = rows.map(row => JSON.parse(row.metadata_json ?? '{}') as { period?: string; validationError?: boolean })
+      .filter(metadata => metadata.validationError);
+    expect(rejected).toContainEqual(expect.objectContaining({ period: 'invalid' }));
+    expect(rows.some(row => row.metadata_json?.includes('pppp'))).toBe(false);
+  });
+
   it('serves the public archive, number profiles and sitemap', async () => {
     expect(await get('/api/draws')).toMatchObject({ archive: { totalDraws: 2 }, recent: expect.any(Array), years: expect.any(Array) });
     expect(await get('/api/draws?contest=1')).toMatchObject({ draw: { contestNumber: 1, numbers: [1, 2, 3, 4, 5, 6] } });
