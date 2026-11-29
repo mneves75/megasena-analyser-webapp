@@ -16,13 +16,15 @@ describe('CaixaAPIClient', () => {
     await expect(client.fetchDraw(3065)).resolves.toMatchObject({ contest: 3065 });
   });
   it('refuses redirects so the request cannot be steered to another host', async () => {
-    const client = new CaixaAPIClient({ maxRetries: 1 });
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      numero: 7, dataApuracao: '01/10/2026', listaDezenas: ['01', '02', '03', '04', '05', '06'],
-    })));
+    const client = new CaixaAPIClient({ maxRetries: 3 });
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, {
+      status: 302, headers: { Location: 'https://attacker.example/megasena/7' },
+    }));
     vi.stubGlobal('fetch', fetchMock);
-    await client.fetchDraw(7);
-    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ redirect: 'error' });
+    await expect(client.fetchDraw(7)).rejects.toThrow('HTTP 302');
+    // workerd rejects `redirect: 'error'`; `manual` returns the 3xx without following it.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ redirect: 'manual' });
   });
 
   it.each([

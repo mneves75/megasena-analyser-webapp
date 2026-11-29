@@ -228,7 +228,7 @@ README.md for the isolated local production fixture and two-pass replay.
 - `lib/state-machines/` — explicit pure state machines (edge cache, generator, API request,
   CAIXA fetch, ingestion scheduler, subprocess); `tests/formal/` proves their invariants by
   exhaustive BFS. Change a transition there, never by ad hoc flags at the call site.
-- `lib/api/caixa-client.ts` — CAIXA API client (`redirect: 'error'`, 1 MiB body cap,
+- `lib/api/caixa-client.ts` — CAIXA API client (`redirect: 'manual'`; a 3xx fails without retry, 1 MiB body cap,
   `Retry-After` honoured up to 5 min); `lib/db.ts` — SQLite layer. `appendDraws`
   (`lib/draw-ingestion.ts`) refuses a draw dated on or before the previous contest or more than
   a day in the future.

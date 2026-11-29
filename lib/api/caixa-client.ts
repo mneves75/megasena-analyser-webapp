@@ -336,7 +336,9 @@ export class CaixaAPIClient {
         if (cachedETag) headers['If-None-Match'] = cachedETag;
 
         // The API answers directly; a redirect would steer the request to another host.
-        const response = await fetch(url, { signal: controller.signal, headers, redirect: 'error' });
+        // `manual` hands the 3xx back unfollowed, and it fails below as a non-retryable
+        // HTTP error. workerd rejects `redirect: 'error'` outright.
+        const response = await fetch(url, { signal: controller.signal, headers, redirect: 'manual' });
 
         if (response.status === 304) {
           outcome = { kind: 'http_304', hasCachedBody: this.cache.has(url) };

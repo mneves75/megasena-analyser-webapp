@@ -268,7 +268,7 @@ Em 2026-11-29 o repositório inteiro passou por uma auditoria só de código-fon
 
 - JSON-LD escapa `<`, `>`, `&`, U+2028 e U+2029 (`components/seo/json-ld.tsx`).
 - Endereços IPv4 mapeados em IPv6 (`::ffff:a.b.c.d`, em qualquer grafia) caem no mesmo titular do IPv4, no limite e no pseudônimo (`lib/security/http.ts`).
-- Cliente CAIXA: `redirect: 'error'`, corpo limitado a 1 MiB e `Retry-After` honrado até 5 minutos (`lib/api/caixa-client.ts`).
+- Cliente CAIXA: `redirect: 'manual'`, com 3xx tratado como falha sem nova tentativa (o workerd não aceita `redirect: 'error'`), corpo limitado a 1 MiB e `Retry-After` honrado até 5 minutos (`lib/api/caixa-client.ts`).
 - Ingestão recusa concurso com data igual ou anterior à do concurso anterior ou mais de um dia no futuro (`lib/draw-ingestion.ts`).
 - Cache de borda: nenhuma resposta com `Content-Encoding` é guardada, HTML ou não; a revalidação do ponteiro é única por chave de isolate; um MISS grava sob a revisão que leu.
 - `privacy:subject`: `--sql-out` cria o arquivo de forma exclusiva (não sobrescreve nem segue link), com permissão 0600, e o período padrão cobre a retenção configurada quando ela passa de 400 dias.
