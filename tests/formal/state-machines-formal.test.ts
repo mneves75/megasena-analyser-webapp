@@ -23,7 +23,6 @@ import {
   evaluateStoreEligibility,
   evaluateVersionFreshness,
   mergeDrawsVersion,
-  parseDrawsVersion,
   type CachedDrawsVersion,
 } from '@/lib/state-machines/edge-cache-fsm';
 import {
@@ -303,7 +302,7 @@ describe('Formal verification — exhaustive BFS model checking of all 6 state m
     }
     expect(combos).toBe(3 * 6 * 2 * 2 * 2 * 2 * 4 * 2);
 
-    // Exhaustive Monotonicity (I7) & No Late-Write TTL Extension (I8) over all pairs.
+    // Last-started read wins (I7) & No Late-Write TTL Extension (I8) over all pairs.
     const versions = ['1.22.0:10', '1.22.0:11', '1.22.0:12', '1.23.0:10', '1.23.0:11'];
     const times = [1000, 2000, 3000];
     for (const v1 of versions) {
@@ -313,13 +312,10 @@ describe('Formal verification — exhaustive BFS model checking of all 6 state m
           for (const t2 of times) {
             const inc: CachedDrawsVersion = { version: v2, fetchedAt: t2 };
             const merged = mergeDrawsVersion(cur, inc);
-            const pCur = parseDrawsVersion(cur.version);
-            const pInc = parseDrawsVersion(inc.version);
-            const pOut = parseDrawsVersion(merged.version);
-            // I7: Same objectBuild NEVER regresses numeric revision.
-            if (pCur.objectBuild === pInc.objectBuild && pCur.revision !== null && pInc.revision !== null) {
-              expect(pOut.revision).toBe(Math.max(pCur.revision, pInc.revision));
-            }
+            // I7: the read that started last wins, even with a lower revision: a
+            // restored Durable Object must not stay pinned to a value it no longer reports.
+            // Equal start times cannot be ordered: the stored entry stays.
+            expect(merged).toBe(t2 > t1 ? inc : cur);
             // I8: Same version NEVER moves fetchedAt backwards.
             if (cur.version === inc.version) {
               expect(merged.fetchedAt).toBe(Math.max(cur.fetchedAt, inc.fetchedAt));
@@ -359,7 +355,7 @@ describe('Formal verification — exhaustive BFS model checking of all 6 state m
                 if (status !== 200 || hasSetCookie || vary.includes('Accept-Language')) {
                   expect(res.storable).toBe(false);
                 }
-                if (html && (!hasNonce || hasContentEncoding)) {
+                if ((html && !hasNonce) || hasContentEncoding) {
                   expect(res.storable).toBe(false);
                 }
               }
@@ -482,7 +478,8 @@ describe('Formal verification — exhaustive BFS model checking of all 6 state m
     while (queue.length > 0) {
       const s = queue.shift()!;
       const events: GeneratorFormEvent[] = [
-        ...(s.activeRequestId < 3 ? [{ type: 'SUBMIT' as const }, { type: 'CANCEL' as const }] : []),
+        ...(s.activeRequestId < 3 ? [{ type: 'SUBMIT' as const, requestId: s.activeRequestId + 1 }] : []),
+        { type: 'CANCEL' as const },
         ...[0, 1, 2, 3].map((requestId) => ({ type: 'SUCCEED' as const, requestId, result: dummyResult })),
         ...[0, 1, 2, 3].map((requestId) => ({ type: 'FAIL' as const, requestId, message: 'err' })),
       ];

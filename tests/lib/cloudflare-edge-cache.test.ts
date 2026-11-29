@@ -791,6 +791,37 @@ describe('Static HTML routes and monotonic bounded-SWR drawsVersion cache', () =
     expect(render).toHaveBeenCalledTimes(2);
   });
 
+  it('coalesces concurrent stale-window revalidations into one DO RPC per isolate', async () => {
+    let clock = 2_000_000;
+    const { deps, flush } = setup('1.23.0:10');
+    const render = renderStatic();
+    const cacheOpts = {
+      ...deps,
+      drawsVersionCache: { freshTtlMs: 30_000, maxStaleMs: 120_000, now: () => clock },
+    };
+    const req = () => clientRequest('https://example.com/concurso/3000');
+    await withDrawsEdgeCache(req(), render, cacheOpts);
+    await flush();
+    expect(deps.drawsVersion).toHaveBeenCalledTimes(1);
+
+    // The revalidation RPC stays in flight while the burst of stale HITs arrives.
+    let release!: () => void;
+    const inFlight = new Promise<void>((resolve) => { release = resolve; });
+    deps.drawsVersion.mockImplementationOnce(async () => { await inFlight; return '1.23.0:10'; });
+    clock += 45_000;
+    const hits = await Promise.all(Array.from({ length: 5 }, () => withDrawsEdgeCache(req(), render, cacheOpts)));
+    release();
+    await flush();
+    expect(hits.map((h) => h.headers.get('X-Megasena-Cache'))).toEqual(Array(5).fill('HIT'));
+    expect(deps.drawsVersion).toHaveBeenCalledTimes(2);
+
+    // Once the revalidation lands, a later stale window can revalidate again.
+    clock += 45_000;
+    await withDrawsEdgeCache(req(), render, cacheOpts);
+    await flush();
+    expect(deps.drawsVersion).toHaveBeenCalledTimes(3);
+  });
+
   it('on pointer expiry with unchanged drawsVersion, verifies with DO and still serves HIT', async () => {
     let clock = 2_000_000;
     const { deps, flush } = setup('1.23.0:10');
@@ -842,7 +873,7 @@ describe('Static HTML routes and monotonic bounded-SWR drawsVersion cache', () =
     expect(storedUrls.some((u) => u.includes('/concurso/3001') && u.includes('1.23.0%3A10'))).toBe(false);
   });
 
-  it('keeps drawsVersion monotonic under out-of-order delayed DO responses and handles DO build rollover', async () => {
+  it('keeps the earlier-landed pointer when a concurrent DO read resolves late, and accepts a DO build rollover', async () => {
     let clock = 4_000_000;
     const { cache, deps, flush } = setup('1.23.0:10');
     const render = renderStatic();
@@ -873,7 +904,7 @@ describe('Static HTML routes and monotonic bounded-SWR drawsVersion cache', () =
     await req1;
     await flush();
 
-    // Subsequent warm request to /concurso/3001 must still use 1.23.0:11 (monotonic, never regressed to 10).
+    // Both reads started at the same frozen instant, so the late 1.23.0:10 does not replace 1.23.0:11.
     const hit = await withDrawsEdgeCache(clientRequest('https://example.com/concurso/3001'), render, cacheOpts);
     expect(hit.headers.get('X-Megasena-Cache')).toBe('HIT');
     const pointer = await cache.match(new Request(`https://example.com/__megasena/draws-version?build=${APP_INFO.VERSION}`));

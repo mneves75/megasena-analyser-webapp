@@ -48,9 +48,20 @@ describe('EdgeCacheable completeness marker', () => {
     expect(readFileSync(file, 'utf8').match(/<EdgeCacheable \/>/g)).toHaveLength(1);
   });
 
-  it.each(['app/dashboard/generator/page.tsx', 'app/about/page.tsx', 'app/privacy/page.tsx', 'app/terms/page.tsx'])(
-    '%s stays outside the edge cache and renders no marker', (file) => {
-      expect(readFileSync(file, 'utf8')).not.toContain('EdgeCacheable');
-    }
-  );
+  // Static pages read no data, so the build alone determines their HTML; they must
+  // stay fetch-free or the unconditional marker would store a degraded copy.
+  it.each([
+    'app/about/page.tsx',
+    'app/privacy/page.tsx',
+    'app/privacy/direitos/page.tsx',
+    'app/terms/page.tsx',
+  ])('%s renders the marker once and fetches no data', (file) => {
+    const source = readFileSync(file, 'utf8');
+    expect(source.match(/<EdgeCacheable \/>/g)).toHaveLength(1);
+    expect(source).not.toMatch(/fetchApi|fetch\(|await /);
+  });
+
+  it('app/dashboard/generator/page.tsx stays outside the edge cache and renders no marker', () => {
+    expect(readFileSync('app/dashboard/generator/page.tsx', 'utf8')).not.toContain('EdgeCacheable');
+  });
 });

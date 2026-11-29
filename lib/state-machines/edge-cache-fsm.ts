@@ -15,6 +15,7 @@ const HTML_PAGE_ROUTES = new Set([
   '/numeros',
   '/mega-da-virada',
 ]);
+// Pages rendered from no data at all: keyed by build and calendar year (footer).
 const STATIC_HTML_ROUTES = new Set(['/about', '/privacy', '/privacy/direitos', '/terms']);
 export const FRAMEWORK_HEADER = /^(?:rsc$|next-|x-(?:vinext-|nextjs-|middleware-|rsc-))/i;
 export const CONDITIONAL_OR_RANGE_HEADER = /^(?:range$|if-)/i;
@@ -74,6 +75,8 @@ export function classifyCacheRequest(input: {
     return { action: 'bypass', reason: 'framework_or_conditional' };
   }
   if (input.hasRscParam) return { action: 'bypass', reason: 'rsc_param' };
+  // vinext streams metadata into the body when the User-Agent is empty, even
+  // with htmlLimitedBots matching everything, so that variant must not be shared.
   if (isHtml && !input.hasUserAgent) return { action: 'bypass', reason: 'missing_ua' };
 
   if (routeClass === 'static_html') {
@@ -86,27 +89,6 @@ export function classifyCacheRequest(input: {
   };
 }
 
-export interface ParsedDrawsVersion {
-  readonly raw: string;
-  readonly objectBuild: string | null;
-  readonly revision: number | null;
-}
-
-export function parseDrawsVersion(raw: string): ParsedDrawsVersion {
-  const sep = raw.lastIndexOf(':');
-  if (sep > 0) {
-    const rev = Number(raw.slice(sep + 1));
-    if (Number.isSafeInteger(rev) && rev >= 0) {
-      return { raw, objectBuild: raw.slice(0, sep), revision: rev };
-    }
-  }
-  const plain = Number(raw);
-  if (Number.isSafeInteger(plain) && plain >= 0) {
-    return { raw, objectBuild: null, revision: plain };
-  }
-  return { raw, objectBuild: null, revision: null };
-}
-
 export interface CachedDrawsVersion {
   readonly version: string;
   /** Timestamp captured BEFORE the authoritative RPC started (bounds staleness). */
@@ -114,26 +96,20 @@ export interface CachedDrawsVersion {
 }
 
 /**
- * Monotonic merge for drawsVersion entries:
- * - Never regresses `revision` within the same `objectBuild`.
- * - Never extends `fetchedAt` with an older timestamp for the same version.
- * - Accepts a different `objectBuild` only when captured strictly later (gradual deploy).
+ * Merge for drawsVersion pointer entries: the read that started last wins.
+ * A revision can go down (a Durable Object restore, a recreated namespace), so a
+ * never-decrease rule would pin a value the object no longer reports. An older read
+ * that lands late can only make a HIT serve a page inside the declared staleness
+ * window; MISS keys always come from the request's own authoritative read.
+ * Reads that started at the same instant (Workers freezes the clock during a
+ * request) cannot be ordered, so the entry already stored is kept.
  */
 export function mergeDrawsVersion(
   current: CachedDrawsVersion | null,
   incoming: CachedDrawsVersion
 ): CachedDrawsVersion {
   if (!current) return incoming;
-  const cur = parseDrawsVersion(current.version);
-  const inc = parseDrawsVersion(incoming.version);
-
-  if (cur.objectBuild === inc.objectBuild && cur.revision !== null && inc.revision !== null) {
-    if (inc.revision > cur.revision) return incoming;
-    if (inc.revision < cur.revision) return current;
-    return incoming.fetchedAt > current.fetchedAt ? incoming : current;
-  }
-
-  return incoming.fetchedAt >= current.fetchedAt ? incoming : current;
+  return incoming.fetchedAt > current.fetchedAt ? incoming : current;
 }
 
 export type VersionFreshness = 'fresh' | 'stale_revalidate' | 'expired';
@@ -173,13 +149,14 @@ export function evaluateStoreEligibility(input: {
   ) {
     return { storable: false, reason: 'unkeyed_vary' };
   }
+  // The runtime compresses at egress; an encoded body here would be stored as opaque bytes.
+  if (input.hasContentEncoding) return { storable: false, reason: 'encoded_body' };
   const cc = input.cacheControl.toLowerCase();
   if (input.html) {
     if (input.status !== 200) return { storable: false, reason: 'non_200' };
     if (input.hasSetCookie) return { storable: false, reason: 'set_cookie' };
     if (!input.isHtmlContentType) return { storable: false, reason: 'non_html' };
     if (!input.hasNonce) return { storable: false, reason: 'missing_nonce' };
-    if (input.hasContentEncoding) return { storable: false, reason: 'encoded_body' };
     if (/\bno-transform\b/.test(cc)) return { storable: false, reason: 'no_transform' };
     return { storable: true };
   }

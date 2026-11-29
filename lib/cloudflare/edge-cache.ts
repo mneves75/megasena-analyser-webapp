@@ -55,8 +55,12 @@ export const EDGE_CACHE_MARKER = 'data-edge-cache="complete"';
 // Isolate-local monotonic high-water mark keyed by origin + buildVersion.
 const isolateDrawsVersions = new Map<string, CachedDrawsVersion>();
 
+// One background revalidation per isolate key, so a burst of stale HITs costs one RPC.
+const revalidations = new Map<string, Promise<unknown>>();
+
 export function resetDrawsVersionIsolateCache(): void {
   isolateDrawsVersions.clear();
+  revalidations.clear();
 }
 
 export function isDeterministicRoute(url: URL): boolean {
@@ -122,7 +126,7 @@ async function readColoVersion(cache: EdgeCache, pointerKey: Request): Promise<C
   return null;
 }
 
-async function writeColoVersionMonotonic(
+async function writeColoVersion(
   cache: EdgeCache,
   pointerKey: Request,
   candidate: CachedDrawsVersion,
@@ -191,6 +195,10 @@ async function renderAndStore(
   };
 
   if (html) {
+    // The visitor gets the stream as it renders (loading shell, theme script); the
+    // copy is checked once complete. A streamed page answers 200 even when a
+    // fallback or error boundary rendered, so only HTML that carries the
+    // completeness marker exactly once is stored.
     if (!response.body) return response;
     const [visitor, copy] = response.body.tee();
     waitUntil(
@@ -206,6 +214,8 @@ async function renderAndStore(
   }
 
   const body = await response.arrayBuffer();
+  // Other routes retain their original policy: only cacheable HTML supports body rewriting.
+  // UTF-8 decoding keeps ASCII runs intact even inside binary data.
   if (nonce && new TextDecoder().decode(body).includes(nonce)) {
     return new Response(body, response);
   }
@@ -254,20 +264,21 @@ export async function withDrawsEdgeCache(
       const isolateKey = `${url.origin}|${buildVersion}`;
       const pointerKey = versionPointerKey(url.origin, buildVersion);
 
-      const fetchAuthoritative = async (): Promise<CachedDrawsVersion | null> => {
+      // Returns the value the Durable Object reported to this request: a MISS stores
+      // under it, never under a pointer value that came from another read.
+      const fetchAuthoritative = async (): Promise<string | null> => {
         // Capture timestamp BEFORE RPC so slow network responses never extend staleness.
         const fetchedAt = clock();
         const fresh = await drawsVersion();
         if (fresh === null) return null;
-        const candidate: CachedDrawsVersion = { version: fresh, fetchedAt };
-        const merged = mergeDrawsVersion(isolateDrawsVersions.get(isolateKey) ?? null, candidate);
+        const merged = mergeDrawsVersion(isolateDrawsVersions.get(isolateKey) ?? null, { version: fresh, fetchedAt });
         isolateDrawsVersions.set(isolateKey, merged);
         waitUntil(
-          writeColoVersionMonotonic(cache, pointerKey, merged, drawsVersionCache.maxStaleMs).catch(() => {
+          writeColoVersion(cache, pointerKey, merged, drawsVersionCache.maxStaleMs).catch(() => {
             /* best effort */
           })
         );
-        return merged;
+        return fresh;
       };
 
       let best = isolateDrawsVersions.get(isolateKey) ?? null;
@@ -290,8 +301,12 @@ export async function withDrawsEdgeCache(
         const hintKey = pageKey(url.origin, url.pathname, buildVersion, best.version);
         const cached = await cache.match(hintKey);
         if (cached) {
-          if (freshness === 'stale_revalidate') {
-            waitUntil(fetchAuthoritative().catch(() => { /* preserve current state */ }));
+          if (freshness === 'stale_revalidate' && !revalidations.has(isolateKey)) {
+            const revalidation = fetchAuthoritative()
+              .catch(() => { /* preserve current state */ })
+              .finally(() => revalidations.delete(isolateKey));
+            revalidations.set(isolateKey, revalidation);
+            waitUntil(revalidation);
           }
           return await withCacheStatus(cached, 'HIT', cached.headers.get(ORIGINAL_CACHE_CONTROL));
         }
@@ -300,8 +315,8 @@ export async function withDrawsEdgeCache(
       // Cache MISS (or expired pointer): ALWAYS resolve authoritative version so stale hints never fill cache.
       const authoritative = await fetchAuthoritative();
       if (authoritative === null) return render();
-      key = pageKey(url.origin, url.pathname, buildVersion, authoritative.version);
-      if (lookedUpVersion !== authoritative.version) {
+      key = pageKey(url.origin, url.pathname, buildVersion, authoritative);
+      if (lookedUpVersion !== authoritative) {
         const cached = await cache.match(key);
         if (cached) return await withCacheStatus(cached, 'HIT', cached.headers.get(ORIGINAL_CACHE_CONTROL));
       }
