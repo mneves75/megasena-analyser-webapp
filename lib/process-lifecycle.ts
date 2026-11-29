@@ -1,3 +1,5 @@
+import { stepSubprocessShutdown, type SubprocessPhase } from '@/lib/state-machines/subprocess-fsm';
+
 export interface ManagedSubprocess {
   readonly exited: Promise<number | null>;
   kill(signal?: NodeJS.Signals | number): void;
@@ -14,19 +16,11 @@ export interface StopSubprocessOptions {
 
 export type StopSubprocessResult = 'exited' | 'force-killed';
 
-function delay(timeoutMs: number): Promise<'timeout'> {
-  return new Promise((resolve) => {
-    setTimeout(() => resolve('timeout'), timeoutMs);
-  });
-}
-
-async function waitForExit(processRef: ManagedSubprocess, timeoutMs: number): Promise<boolean> {
-  const result = await Promise.race([
-    processRef.exited.then(() => 'exited' as const),
-    delay(timeoutMs),
+function waitForExit(processRef: ManagedSubprocess, timeoutMs: number): Promise<'EXITED' | 'GRACE_TIMEOUT'> {
+  return Promise.race([
+    processRef.exited.then(() => 'EXITED' as const),
+    new Promise<'GRACE_TIMEOUT'>((resolve) => setTimeout(() => resolve('GRACE_TIMEOUT'), timeoutMs)),
   ]);
-
-  return result === 'exited';
 }
 
 export async function stopSubprocess(
@@ -40,17 +34,24 @@ export async function stopSubprocess(
     warn = console.warn,
   }: StopSubprocessOptions
 ): Promise<StopSubprocessResult> {
-  log(`Stopping ${label}...`);
-  processRef.kill(terminateSignal);
+  let phase: SubprocessPhase = 'running';
 
-  if (await waitForExit(processRef, graceMs)) {
+  const start = stepSubprocessShutdown(phase, 'STOP_REQUESTED');
+  phase = start.phase;
+  log(`Stopping ${label}...`);
+  if (start.effect === 'send_terminate') processRef.kill(terminateSignal);
+
+  const firstOutcome = stepSubprocessShutdown(phase, await waitForExit(processRef, graceMs));
+  phase = firstOutcome.phase;
+  if (phase === 'exited') {
     log(`[OK] ${label} stopped`);
     return 'exited';
   }
 
   warn(`${label} did not stop within ${graceMs}ms, forcing shutdown...`);
-  processRef.kill(forceSignal);
+  if (firstOutcome.effect === 'send_force_kill') processRef.kill(forceSignal);
   await processRef.exited;
+  phase = stepSubprocessShutdown(phase, 'EXITED').phase;
   log(`[OK] ${label} force-stopped`);
-  return 'force-killed';
+  return phase === 'force_killed' ? 'force-killed' : 'exited';
 }

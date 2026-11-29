@@ -15,6 +15,14 @@ import { logger, runWithLogSink } from '@/lib/logger';
 import { CaixaAPIClient } from '@/lib/api/caixa-client';
 import { appendDraws, DrawSourceFailure, parseSeedDraws, refreshDraws, type RefreshResult } from '@/lib/draw-ingestion';
 import { deleteExpired } from '@/lib/retention';
+import {
+  planActivation,
+  planAlarmDelivery,
+  planManualRefresh,
+  planPostRefreshCommit,
+  planPreIoReservation,
+  type PersistedSchedule,
+} from '@/lib/state-machines/ingestion-scheduler';
 import publicSeed from '../db/seed/draws.json';
 import migration001 from '../db/migrations/001_initial_schema.sql?raw';
 import migration002 from '../db/migrations/002_add_performance_indexes.sql?raw';
@@ -60,19 +68,6 @@ export interface DataEnvironment {
   AUDIT_RETENTION_DAYS?: string;
   LOG_RETENTION_DAYS?: string;
   DAILY_REFRESH_ENABLED?: string;
-}
-
-interface RefreshSchedule {
-  next_due_at: number;
-  next_kind: 'daily' | 'retry';
-  revision: number;
-}
-
-function nextDailyRefresh(now: number): number {
-  const next = new Date(now);
-  next.setUTCHours(6, 0, 0, 0);
-  if (next.getTime() <= now) next.setUTCDate(next.getUTCDate() + 1);
-  return next.getTime();
 }
 
 class RefreshFailure extends Error {
@@ -132,25 +127,28 @@ export class MegaSenaData extends DurableObject<DataEnvironment> {
       : ctx.storage.deleteAlarm());
   }
 
-  private schedule(): RefreshSchedule | undefined {
-    return this.database.prepare('SELECT next_due_at, next_kind, revision FROM ingestion_schedule WHERE id = 1').get() as RefreshSchedule | undefined;
+  private schedule(): PersistedSchedule | undefined {
+    return this.database.prepare('SELECT next_due_at, next_kind, revision FROM ingestion_schedule WHERE id = 1').get() as PersistedSchedule | undefined;
   }
 
   private async initializeSchedule(): Promise<void> {
     await this.ctx.storage.transaction(async () => {
-      const alarm = await this.ctx.storage.getAlarm();
-      const schedule = this.schedule();
-      if (schedule) {
-        if (alarm === null) await this.ctx.storage.setAlarm(schedule.next_due_at);
-        return;
+      const decision = planActivation({
+        enabled: this.dailyRefreshEnabled,
+        now: Date.now(),
+        schedule: this.schedule(),
+        nativeAlarm: await this.ctx.storage.getAlarm(),
+      });
+      if (decision.action === 'restore_alarm') {
+        await this.ctx.storage.setAlarm(decision.dueAt);
+      } else if (decision.action === 'write_schedule') {
+        await this.writeSchedule(decision.dueAt, decision.kind);
       }
-      // Adopt an older retry alarm; deployment must not reset its budget.
-      await this.writeSchedule(alarm ?? Date.now() + 1000, alarm === null ? 'daily' : 'retry');
     });
   }
 
   /** Caller holds the storage transaction: journal and native alarm commit together. */
-  private async writeSchedule(due: number, kind: RefreshSchedule['next_kind']): Promise<number> {
+  private async writeSchedule(due: number, kind: PersistedSchedule['next_kind']): Promise<number> {
     this.database.prepare(`INSERT INTO ingestion_schedule (id, next_due_at, next_kind, revision) VALUES (1, ?, ?, 1)
       ON CONFLICT(id) DO UPDATE SET next_due_at = excluded.next_due_at,
       next_kind = excluded.next_kind, revision = revision + 1`).run(due, kind);
@@ -210,23 +208,33 @@ export class MegaSenaData extends DurableObject<DataEnvironment> {
 
   refresh(): Promise<RefreshResult> {
     if (this.refreshInFlight) return this.refreshInFlight;
-    if (this.dailyRefreshEnabled) {
-      const schedule = this.schedule();
-      if (!schedule || schedule.next_due_at > Date.now()) return Promise.reject(new Error('CAIXA refresh is not due.'));
-      return this.refreshWithRetry(schedule.next_kind === 'daily');
+    const decision = planManualRefresh({
+      enabled: this.dailyRefreshEnabled,
+      now: Date.now(),
+      schedule: this.schedule(),
+    });
+    if (decision.action === 'reject_not_due') {
+      return Promise.reject(new Error('CAIXA refresh is not due.'));
     }
-    return this.refreshWithRetry(true);
+    return this.refreshWithRetry(decision.resetRetries);
   }
 
   private refreshWithRetry(resetRetries: boolean): Promise<RefreshResult> {
     if (this.refreshInFlight) return this.refreshInFlight;
     this.refreshInFlight = runWithDatabase(this.database, async () => {
       const reservation = await this.ctx.storage.transaction(async () => {
-        if (resetRetries) this.database.prepare('UPDATE ingestion_status SET retry_count = 0 WHERE id = 1').run();
-        this.database.prepare(`INSERT INTO ingestion_status (id, status, attempted_at) VALUES (1, 'running', CURRENT_TIMESTAMP)
-          ON CONFLICT(id) DO UPDATE SET status = 'running', attempted_at = CURRENT_TIMESTAMP, error_message = NULL`).run();
-        // Persist the next wake-up before network I/O, including the final daily successor.
-        if (this.dailyRefreshEnabled) await this.reserveSuccessor();
+        const existing = this.database.prepare('SELECT retry_count FROM ingestion_status WHERE id = 1').get() as { retry_count: number } | undefined;
+        const plan = planPreIoReservation({
+          dailyRefreshEnabled: this.dailyRefreshEnabled,
+          resetRetries,
+          currentRetryCount: existing?.retry_count ?? 0,
+          now: Date.now(),
+        });
+        this.database.prepare(`INSERT INTO ingestion_status (id, status, attempted_at, retry_count) VALUES (1, 'running', CURRENT_TIMESTAMP, ?)
+          ON CONFLICT(id) DO UPDATE SET status = 'running', attempted_at = CURRENT_TIMESTAMP, error_message = NULL, retry_count = excluded.retry_count`).run(plan.nextRetryCount);
+        if (plan.successor) {
+          await this.writeSchedule(plan.successor.dueAt, plan.successor.kind);
+        }
         return this.schedule()?.revision;
       });
       let result: RefreshResult;
@@ -242,12 +250,19 @@ export class MegaSenaData extends DurableObject<DataEnvironment> {
         throw new RefreshFailure(error);
       }
       await this.ctx.storage.transaction(async () => {
-        if (this.schedule()?.revision !== reservation) return;
+        const commit = planPostRefreshCommit({
+          dailyRefreshEnabled: this.dailyRefreshEnabled,
+          reservation,
+          currentRevision: this.schedule()?.revision,
+          status: result.status,
+          now: Date.now(),
+        });
+        if (commit.action === 'ignore_stale_revision') return;
         this.database.prepare(`UPDATE ingestion_status SET status = ?, completed_at = CURRENT_TIMESTAMP,
           last_contest = ?, latest_contest = ?, error_message = NULL WHERE id = 1`).run(result.status, result.lastContest, result.latestContest);
-        if (result.status === 'success') {
+        if (commit.action === 'commit_success') {
           this.database.prepare('UPDATE ingestion_status SET retry_count = 0 WHERE id = 1').run();
-          if (this.dailyRefreshEnabled) await this.writeSchedule(nextDailyRefresh(Date.now()), 'daily');
+          if (commit.nextDailyDueAt !== null) await this.writeSchedule(commit.nextDailyDueAt, 'daily');
         }
       });
       return result;
@@ -255,22 +270,15 @@ export class MegaSenaData extends DurableObject<DataEnvironment> {
     return this.refreshInFlight;
   }
 
-  private async reserveSuccessor(): Promise<void> {
-    const row = this.database.prepare('SELECT retry_count FROM ingestion_status WHERE id = 1').get() as { retry_count: number };
-    if (row.retry_count >= 3) {
-      await this.writeSchedule(nextDailyRefresh(Date.now()), 'daily');
-      return;
-    }
-    this.database.prepare('UPDATE ingestion_status SET retry_count = retry_count + 1 WHERE id = 1').run();
-    const due = Date.now() + 5 * 60 * 1000 * 2 ** row.retry_count;
-    await this.writeSchedule(due, 'retry');
-  }
-
   override async alarm(): Promise<void> {
-    if (!this.dailyRefreshEnabled) return;
-    const schedule = this.schedule();
-    if (schedule && schedule.next_due_at > Date.now()) {
-      await this.ctx.storage.setAlarm(schedule.next_due_at);
+    const decision = planAlarmDelivery({
+      enabled: this.dailyRefreshEnabled,
+      now: Date.now(),
+      schedule: this.schedule(),
+    });
+    if (decision.action === 'ignore_disabled') return;
+    if (decision.action === 'reschedule_early') {
+      await this.ctx.storage.setAlarm(decision.dueAt);
       return;
     }
     try {

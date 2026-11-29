@@ -1,13 +1,17 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useReducer, useEffect, useRef } from 'react';
 import { BudgetSelector, GenerationControls, BetList } from '@/components/bet-generator';
-import { type BetGenerationResult, type BetStrategy } from '@/lib/analytics/bet-generator.types';
+import { type BetStrategy } from '@/lib/analytics/bet-generator.types';
 import {
   BET_GENERATION_LIMITS,
   BET_GENERATION_MODE,
   type BetGenerationMode,
 } from '@/lib/constants';
+import {
+  INITIAL_GENERATOR_FORM_STATE,
+  transitionGeneratorForm,
+} from '@/lib/state-machines/generator-fsm';
 import { generateBets } from './actions';
 import { pt } from '@/lib/i18n';
 
@@ -15,28 +19,21 @@ export function GeneratorForm() {
   const [budget, setBudget] = useState<number>(50);
   const [strategy, setStrategy] = useState<BetStrategy>('balanced');
   const [mode, setMode] = useState<BetGenerationMode>(BET_GENERATION_MODE.OPTIMIZED);
-  const [result, setResult] = useState<BetGenerationResult | null>(null);
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [formState, dispatch] = useReducer(transitionGeneratorForm, INITIAL_GENERATOR_FORM_STATE);
 
-  // Guard async state updates after unmount.
   const isMountedRef = useRef(true);
-  const activeRequestIdRef = useRef(0);
+  const nextRequestIdRef = useRef(0);
   const errorRef = useRef<HTMLDivElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     isMountedRef.current = true;
-
     return () => {
       isMountedRef.current = false;
-      activeRequestIdRef.current += 1;
+      dispatch({ type: 'CANCEL' });
     };
   }, []);
 
-  // The optimizer's dynamic program is bounded by a lower budget than the other
-  // modes, and the API rejects anything above it. Mirror that ceiling in the
-  // form so the limit is visible before submitting rather than as a 400.
   const maxBudget =
     mode === BET_GENERATION_MODE.OPTIMIZED
       ? BET_GENERATION_LIMITS.OPTIMIZED_MAX_BUDGET
@@ -44,34 +41,25 @@ export function GeneratorForm() {
   const isBudgetValid = budget >= BET_GENERATION_LIMITS.MIN_BUDGET && budget <= maxBudget;
 
   async function handleGenerate(): Promise<void> {
-    activeRequestIdRef.current += 1;
-    const requestId = activeRequestIdRef.current;
-
-    setIsGenerating(true);
-    setError(null);
+    nextRequestIdRef.current += 1;
+    const requestId = nextRequestIdRef.current;
+    dispatch({ type: 'SUBMIT' });
 
     try {
       const data = await generateBets(budget, strategy, mode);
+      if (!isMountedRef.current) return;
 
-      if (isMountedRef.current && requestId === activeRequestIdRef.current) {
-        if ('error' in data) {
-          setError(data.error);
-          requestAnimationFrame(() => errorRef.current?.focus());
-          return;
-        }
-        setResult(data);
-        requestAnimationFrame(() => resultsRef.current?.focus());
-      }
-    } catch {
-      if (isMountedRef.current && requestId === activeRequestIdRef.current) {
-        setError(pt.generatorForm.errorFallback);
+      if ('error' in data) {
+        dispatch({ type: 'FAIL', requestId, message: data.error });
         requestAnimationFrame(() => errorRef.current?.focus());
-        // Error already logged by server, no need to log again on client
+        return;
       }
-    } finally {
-      if (isMountedRef.current && requestId === activeRequestIdRef.current) {
-        setIsGenerating(false);
-      }
+      dispatch({ type: 'SUCCEED', requestId, result: data });
+      requestAnimationFrame(() => resultsRef.current?.focus());
+    } catch {
+      if (!isMountedRef.current) return;
+      dispatch({ type: 'FAIL', requestId, message: pt.generatorForm.errorFallback });
+      requestAnimationFrame(() => errorRef.current?.focus());
     }
   }
 
@@ -80,8 +68,7 @@ export function GeneratorForm() {
       <h2 id="generator-form-title" className="sr-only">
         Configurar e gerar apostas
       </h2>
-      {/* Error Display */}
-      {error && (
+      {formState.error && (
         <div
           ref={errorRef}
           role="alert"
@@ -89,13 +76,11 @@ export function GeneratorForm() {
           tabIndex={-1}
           className="mb-6 border-t-2 border-destructive pt-3 text-destructive focus-ring"
         >
-          <strong className="font-semibold">{pt.generatorForm.errorPrefix}:</strong> {error}
+          <strong className="font-semibold">{pt.generatorForm.errorPrefix}:</strong> {formState.error}
         </div>
       )}
 
-      {/* Configuration Section */}
       <div className="grid gap-6 lg:grid-cols-3 mb-8">
-        {/* Budget Selector - 1 column */}
         <div className="lg:col-span-1">
           <BudgetSelector
             value={budget}
@@ -107,7 +92,6 @@ export function GeneratorForm() {
           />
         </div>
 
-        {/* Generation Controls - 2 columns */}
         <div className="lg:col-span-2">
           <GenerationControls
             strategy={strategy}
@@ -115,21 +99,20 @@ export function GeneratorForm() {
             onStrategyChange={setStrategy}
             onModeChange={setMode}
             onGenerate={handleGenerate}
-            isGenerating={isGenerating}
+            isGenerating={formState.phase === 'submitting'}
             disabled={!isBudgetValid}
           />
         </div>
       </div>
 
-      {/* Results Section */}
       <div
         ref={resultsRef}
         tabIndex={-1}
         aria-live="polite"
         className="mt-8 focus-visible:outline-none"
       >
-        {result ? (
-          <BetList key={result.bets.map((bet) => bet.id).join('|')} result={result} />
+        {formState.result ? (
+          <BetList key={formState.result.bets.map((bet) => bet.id).join('|')} result={formState.result} />
         ) : null}
       </div>
     </section>

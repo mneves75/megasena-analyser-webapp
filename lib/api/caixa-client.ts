@@ -2,6 +2,11 @@ import { API_CONFIG } from '@/lib/constants';
 import type { Draw } from '@/lib/draw-ingestion';
 import { logger } from '@/lib/logger';
 import { toIsoDate } from '@/lib/utils';
+import {
+  isRetryableHttpStatus,
+  stepCaixaFetch,
+  type CaixaAttemptOutcome,
+} from '@/lib/state-machines/caixa-fetch-fsm';
 
 interface CaixaPrizeTier {
   descricaoFaixa?: string;
@@ -272,15 +277,16 @@ export class CaixaAPIClient {
     }
   }
 
-  /**
-   * Fetch with exponential backoff retry logic, ETag caching, and enforced timeout
-   */
   private async fetchWithRetry(url: string, maxRetries: number = this.maxRetries): Promise<Response> {
-    let lastError: Error | null = null;
+    let attempt = 0;
 
-    for (let attempt = 0; attempt < maxRetries; attempt++) {
+    while (attempt < maxRetries) {
       let timeoutId: ReturnType<typeof setTimeout> | undefined;
       const controller = new AbortController();
+      let outcome: CaixaAttemptOutcome;
+      let capturedError: Error | null = null;
+      let okResponse: Response | null = null;
+
       try {
         timeoutId = setTimeout(() => {
           controller.abort();
@@ -297,79 +303,80 @@ export class CaixaAPIClient {
           'Sec-Fetch-Dest': 'empty',
         };
 
-        // Add ETag header for conditional requests
         const cachedETag = this.etags.get(url);
-        if (cachedETag) {
-          headers['If-None-Match'] = cachedETag;
-        }
+        if (cachedETag) headers['If-None-Match'] = cachedETag;
 
-        const response = await fetch(url, {
-          signal: controller.signal,
-          headers,
-        });
+        const response = await fetch(url, { signal: controller.signal, headers });
 
-        // Handle 304 Not Modified - return cached data
         if (response.status === 304) {
-          const cachedData = this.cache.get(url);
-          if (cachedData) {
-            // Create a mock response with cached data
-            return new Response(JSON.stringify(cachedData), {
-              status: 200,
-              headers: { 'Content-Type': 'application/json' },
-            });
-          }
-        }
-
-        if (!response.ok) {
+          outcome = { kind: 'http_304', hasCachedBody: this.cache.has(url) };
+          capturedError = new CaixaAPIError(`HTTP 304: ${response.statusText}`, { status: 304, retryable: false });
+        } else if (!response.ok) {
           const retryAfterMs = this.parseRetryAfterMs(response.headers.get('Retry-After'));
-          const retryable = this.isRetryableStatus(response.status);
-          const errorOptions: { status?: number; retryable: boolean; retryAfterMs?: number } = {
+          const retryable = isRetryableHttpStatus(response.status);
+          capturedError = new CaixaAPIError(`HTTP ${response.status}: ${response.statusText}`, {
             status: response.status,
             retryable,
-          };
-          if (typeof retryAfterMs === 'number') {
-            errorOptions.retryAfterMs = retryAfterMs;
-          }
-          throw new CaixaAPIError(`HTTP ${response.status}: ${response.statusText}`, errorOptions);
-        }
-
-        // Consume the body before clearing the request deadline. Returning a
-        // buffered response preserves the caller's validation and ETag handling.
-        const body = await response.text();
-        return new Response(body, { status: response.status, headers: response.headers });
-      } catch (error) {
-        if (error instanceof CaixaAPIError && !error.retryable) {
-          throw error;
-        }
-
-        if (controller.signal.aborted) {
-          lastError = new Error(`Request timeout after ${this.timeout}ms`);
-        } else {
-          lastError = error as Error;
-        }
-
-        // Exponential backoff: 2s, 4s, 8s, 16s, 32s
-        if (attempt < maxRetries - 1) {
-          const backoffDelay = Math.min(this.getBackoffDelay(error, attempt + 1), this.maxRetryDelayMs);
-          const errorMsg = error instanceof Error ? error.message : 'Unknown error';
-          logger.warn('caixa.fetch_retry', {
-            attempt: attempt + 1,
-            maxRetries,
-            backoffDelayMs: backoffDelay,
-            errorMessage: errorMsg,
-            statusCode: error instanceof CaixaAPIError ? error.status : undefined,
-            url,
+            ...(typeof retryAfterMs === 'number' ? { retryAfterMs } : {}),
           });
-          await this.delay(backoffDelay);
+          outcome = {
+            kind: 'http_error',
+            status: response.status,
+            ...(typeof retryAfterMs === 'number' ? { retryAfterMs } : {}),
+          };
+        } else {
+          const body = await response.text();
+          okResponse = new Response(body, { status: response.status, headers: response.headers });
+          outcome = { kind: 'http_ok' };
+        }
+      } catch (error) {
+        if (controller.signal.aborted) {
+          capturedError = new Error(`Request timeout after ${this.timeout}ms`);
+          outcome = { kind: 'timeout' };
+        } else {
+          capturedError = error instanceof Error ? error : new Error(String(error));
+          outcome = { kind: 'network_error' };
         }
       } finally {
-        if (typeof timeoutId !== 'undefined') {
-          clearTimeout(timeoutId);
-        }
+        if (typeof timeoutId !== 'undefined') clearTimeout(timeoutId);
       }
+
+      const step = stepCaixaFetch({
+        attempt,
+        maxRetries,
+        backoffMultiplier: API_CONFIG.BACKOFF_MULTIPLIER,
+        maxRetryDelayMs: this.maxRetryDelayMs,
+        jitterMs: Math.floor(Math.random() * 250),
+        outcome,
+      });
+
+      if (step.next === 'done_ok') {
+        if (okResponse) return okResponse;
+        throw new Error('Unexpected missing response');
+      }
+      if (step.next === 'done_304_cache') {
+        return new Response(JSON.stringify(this.cache.get(url)), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (step.next !== 'wait_retry') {
+        throw capturedError ?? new Error('Failed to fetch after retries');
+      }
+
+      logger.warn('caixa.fetch_retry', {
+        attempt: attempt + 1,
+        maxRetries,
+        backoffDelayMs: step.delayMs,
+        errorMessage: capturedError?.message ?? 'Unknown error',
+        statusCode: outcome.kind === 'http_error' ? outcome.status : undefined,
+        url,
+      });
+      await this.delay(step.delayMs);
+      attempt = step.nextAttempt;
     }
 
-    throw lastError || new Error('Failed to fetch after retries');
+    throw new Error('Failed to fetch after retries');
   }
 
   async fetchAllDraws(
@@ -460,38 +467,16 @@ export class CaixaAPIClient {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
-  private isRetryableStatus(status: number): boolean {
-    return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
-  }
-
   private parseRetryAfterMs(retryAfter: string | null): number | undefined {
-    if (!retryAfter) {
-      return undefined;
-    }
-
+    if (!retryAfter) return undefined;
     const seconds = Number(retryAfter);
-    if (Number.isFinite(seconds) && seconds > 0) {
-      return seconds * 1000;
-    }
-
+    if (Number.isFinite(seconds) && seconds > 0) return seconds * 1000;
     const dateMs = Date.parse(retryAfter);
     if (!Number.isNaN(dateMs)) {
       const delta = dateMs - Date.now();
-      if (delta > 0) {
-        return delta;
-      }
+      if (delta > 0) return delta;
     }
-
     return undefined;
-  }
-
-  private getBackoffDelay(error: unknown, attempt: number): number {
-    if (error instanceof CaixaAPIError && typeof error.retryAfterMs === 'number') {
-      return error.retryAfterMs;
-    }
-    const baseDelay = Math.pow(API_CONFIG.BACKOFF_MULTIPLIER, attempt) * 1000;
-    const jitter = Math.floor(Math.random() * 250);
-    return baseDelay + jitter;
   }
 }
 

@@ -13,6 +13,7 @@ import {
   type BetStrategy,
 } from '@/lib/analytics/bet-generator.types';
 import { formatCurrency } from '@/lib/utils';
+import { initialDedupState, stepDedupState } from '@/lib/state-machines/generator-fsm';
 
 /**
  * The caller supplied a budget the requested mode cannot satisfy. This is a
@@ -582,42 +583,30 @@ export class BetGenerator {
     seenSignatures: Set<string>,
     usedNumbers: Set<number>
   ): { numbers: number[]; usedFallback: boolean } | null {
-    let attempts = 0;
-    let useFallback = false;
+    const bounds = {
+      fallbackThreshold: BetGenerator.FALLBACK_THRESHOLD,
+      maxAttempts: BetGenerator.MAX_DEDUP_ATTEMPTS,
+      lastResortAttempts: 10,
+    };
+    let state = initialDedupState();
 
-    while (attempts < BetGenerator.MAX_DEDUP_ATTEMPTS) {
-      // After FALLBACK_THRESHOLD attempts, switch to pure random
-      if (attempts >= BetGenerator.FALLBACK_THRESHOLD) {
-        useFallback = true;
-      }
-
-      const numbers = useFallback
+    while (state.phase !== 'accepted' && state.phase !== 'exhausted') {
+      const numbers = state.usedFallback
         ? this.pickPreferringUnused(pools.all, count, usedNumbers)
         : this.generateNumberSetFromPools(count, strategy, pools, usedNumbers);
 
       const signature = this.getBetSignature(numbers);
+      const isUnique = !seenSignatures.has(signature);
+      state = stepDedupState(state, isUnique, bounds);
 
-      if (!seenSignatures.has(signature)) {
+      if (state.phase === 'accepted') {
         seenSignatures.add(signature);
         numbers.forEach((number) => usedNumbers.add(number));
-        return { numbers: numbers.sort((a, b) => a - b), usedFallback: useFallback };
-      }
-
-      attempts++;
-    }
-
-    // Last resort: pure random with guaranteed uniqueness attempt
-    for (let i = 0; i < 10; i++) {
-      const numbers = this.pickPreferringUnused(pools.all, count, usedNumbers);
-      const signature = this.getBetSignature(numbers);
-      if (!seenSignatures.has(signature)) {
-        seenSignatures.add(signature);
-        numbers.forEach((number) => usedNumbers.add(number));
-        return { numbers: numbers.sort((a, b) => a - b), usedFallback: true };
+        return { numbers: numbers.sort((a, b) => a - b), usedFallback: state.usedFallback };
       }
     }
 
-    return null; // Could not generate unique bet
+    return null;
   }
 
   /** Appends `strategy` with the fallback marker the UI renders explicitly. */
