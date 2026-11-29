@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { PageJsonLd } from '@/components/seo/page-json-ld';
 import Link from 'next/link';
 import { PageTitle, proseClass } from '@/app/_components/archive-ui';
+import { EdgeCacheable } from '@/app/_components/edge-cacheable';
 import { buildPageMetadata } from '@/lib/seo/metadata';
 
 export const metadata: Metadata = buildPageMetadata({
@@ -25,6 +26,7 @@ export default function AboutPage() {
           { name: 'Sobre', url: '/about' },
         ]}
       />
+      <EdgeCacheable />
       <article className={proseClass}>
         <PageTitle>Sobre o Mega-Sena Analyzer</PageTitle>
 

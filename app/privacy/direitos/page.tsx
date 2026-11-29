@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { PageJsonLd } from '@/components/seo/page-json-ld';
 import { PageTitle, TermRows, proseClass } from '@/app/_components/archive-ui';
+import { EdgeCacheable } from '@/app/_components/edge-cacheable';
 import { RightsRequestTemplate } from '@/components/privacy/rights-request-template';
 import { pt } from '@/lib/i18n';
 import { buildPageMetadata } from '@/lib/seo/metadata';
@@ -22,6 +23,7 @@ export default function PrivacyRightsPage(): React.JSX.Element {
         name={pt.meta.privacyRights.title}
         description={pt.meta.privacyRights.description}
       />
+      <EdgeCacheable />
       <article className={proseClass}>
         <div className="space-y-3">
           <PageTitle>{pt.privacyRights.title}</PageTitle>

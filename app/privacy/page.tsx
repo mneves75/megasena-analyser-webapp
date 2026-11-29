@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { PageJsonLd } from '@/components/seo/page-json-ld';
 import Link from 'next/link';
 import { PageTitle, TermRows, proseClass } from '@/app/_components/archive-ui';
+import { EdgeCacheable } from '@/app/_components/edge-cacheable';
 import { pt } from '@/lib/i18n';
 import { buildPageMetadata } from '@/lib/seo/metadata';
 
@@ -34,6 +35,7 @@ export default function PrivacyPage(): React.JSX.Element {
         name={pt.meta.privacy.title}
         description={pt.meta.privacy.description}
       />
+      <EdgeCacheable />
       <article className={proseClass}>
         <div className="space-y-3">
           <PageTitle>{pt.privacy.title}</PageTitle>
