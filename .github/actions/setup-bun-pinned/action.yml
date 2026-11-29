@@ -13,8 +13,11 @@ runs:
     - name: Read pinned Bun version
       id: pin
       shell: bash
+      # The input travels through the environment, never interpolated into the script.
+      env:
+        BUN_VERSION_FILE: ${{ inputs.bun-version-file }}
       run: |
-        version=$(cat ${{ inputs.bun-version-file }} | tr -d '[:space:]')
+        version=$(tr -d '[:space:]' < "$BUN_VERSION_FILE")
         echo "version=$version" >> "$GITHUB_OUTPUT"
 
     - name: Setup Bun
@@ -24,8 +27,10 @@ runs:
 
     - name: Verify pinned Bun version
       shell: bash
+      env:
+        BUN_VERSION_FILE: ${{ inputs.bun-version-file }}
       run: |
-        expected=$(cat ${{ inputs.bun-version-file }} | tr -d '[:space:]')
+        expected=$(tr -d '[:space:]' < "$BUN_VERSION_FILE")
         actual=$(bun --version)
         if [ "$actual" != "$expected" ]; then
           echo "::error::Bun version mismatch: expected '$expected', got '$actual'"

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CaixaAPIClient } from '@/lib/api/caixa-client';
+import { CAIXA_DEFAULT_MAX_RETRY_DELAY_MS, CAIXA_MAX_BODY_BYTES, CaixaAPIClient } from '@/lib/api/caixa-client';
 
 describe('CaixaAPIClient', () => {
   it('fetches official results from the endpoint published by the CAIXA portal', async () => {
@@ -15,6 +15,43 @@ describe('CaixaAPIClient', () => {
     }));
     await expect(client.fetchDraw(3065)).resolves.toMatchObject({ contest: 3065 });
   });
+  it('refuses redirects so the request cannot be steered to another host', async () => {
+    const client = new CaixaAPIClient({ maxRetries: 1 });
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      numero: 7, dataApuracao: '01/10/2026', listaDezenas: ['01', '02', '03', '04', '05', '06'],
+    })));
+    vi.stubGlobal('fetch', fetchMock);
+    await client.fetchDraw(7);
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ redirect: 'error' });
+  });
+
+  it.each([
+    ['a declared Content-Length', () => new Response('{}', { headers: { 'Content-Length': String(CAIXA_MAX_BODY_BYTES + 1) } })],
+    ['a streamed body without length', () => new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(CAIXA_MAX_BODY_BYTES));
+        controller.enqueue(new Uint8Array(1));
+        controller.close();
+      },
+    }))],
+  ])('rejects a body over the byte cap from %s', async (_label, response) => {
+    const client = new CaixaAPIClient({ maxRetries: 1 });
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(() => Promise.resolve(response())));
+    await expect(client.fetchDraw(7)).rejects.toThrow(`Response body exceeds ${CAIXA_MAX_BODY_BYTES} bytes`);
+  });
+
+  it('bounds an enormous Retry-After by the default ceiling instead of overflowing setTimeout', async () => {
+    const client = new CaixaAPIClient({ maxRetries: 2 });
+    const delay = vi.spyOn(client as unknown as { delay: (ms: number) => Promise<void> }, 'delay').mockResolvedValue();
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 503, headers: { 'Retry-After': '99999999' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        numero: 7, dataApuracao: '01/10/2026', listaDezenas: ['01', '02', '03', '04', '05', '06'],
+      }))));
+    await client.fetchDraw(7);
+    expect(delay).toHaveBeenCalledWith(CAIXA_DEFAULT_MAX_RETRY_DELAY_MS);
+  });
+
   it('keeps the request deadline active while a response body is stalled', async () => {
     const client = new CaixaAPIClient();
     Object.assign(client, { timeout: 25 });

@@ -21,6 +21,10 @@ dist/standalone/.env*
 coverage/
 .turbo/
 .tmp/
+# Local worktrees, audit scratch and Worker build state never enter the image.
+.scratch/
+.cloudflare/
+.wrangler/
 
 # Database files (mount as volume instead)
 db/*.db

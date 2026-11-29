@@ -22,6 +22,15 @@ function jobBlock(workflow: string, jobName: string): string {
 }
 
 describe('controles de supply chain', () => {
+  it('a action de Bun recebe o arquivo de versão pelo ambiente, nunca interpolado no script', async () => {
+    const action = await read('.github/actions/setup-bun-pinned/action.yml');
+    // Each `run: |` body: the lines indented deeper than its `run:` key.
+    const scripts = [...action.matchAll(/^( +)run: \|\n((?:\1 +.*\n?)+)/gm)].map((match) => match[2]);
+    expect(scripts).toHaveLength(2);
+    for (const script of scripts) expect(script).not.toContain('${{');
+    expect(action.match(/BUN_VERSION_FILE: \$\{\{ inputs\.bun-version-file \}\}/g)).toHaveLength(2);
+  });
+
   it('só publica as tags Docker depois de escanear o digest construído', async () => {
     const workflow = await read('.github/workflows/ci-cd.yml');
     const buildJob = jobBlock(workflow, 'build');

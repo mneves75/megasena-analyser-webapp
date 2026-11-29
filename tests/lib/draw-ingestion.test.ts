@@ -280,6 +280,21 @@ describe('Worker ingestion core', () => {
     expect(storedRows()).toEqual([]);
   });
 
+  it('refuses a draw dated on or before the previous contest, writing nothing', () => {
+    expect(importSeed([seedDraw(1), seedDraw(2)])).toBe(2);
+    expect(() => importSeed([seedDraw(3, { date: seedDraw(2).date })])).toThrow('increase');
+    expect(() => importSeed([seedDraw(3, { date: '2026-04-30' })])).toThrow('increase');
+    expect(storedRows().map((r) => r['contest_number'])).toEqual([1, 2]);
+  });
+
+  it('refuses a draw dated more than one day ahead, writing nothing', () => {
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const later = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+    expect(() => importSeed([seedDraw(1, { date: later })])).toThrow('future');
+    expect(storedRows()).toEqual([]);
+    expect(importSeed([seedDraw(1, { date: tomorrow })])).toBe(1);
+  });
+
   it('binds each fetched draw once, without converting it again', async () => {
     let reads = 0;
     const payload = new Proxy(seedDraw(1), {

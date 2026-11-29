@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const MAX_TREND_NUMBERS = 60;
 export const MAX_TREND_NUMBERS_PARAM_LENGTH = 180;
+const TREND_PERIODS = ['yearly', 'quarterly', 'monthly'] as const;
 
 export type TrendNumbersParseResult =
   | { success: true; numbers: number[] }
@@ -34,8 +35,14 @@ const trendsQuerySchema = z.object({
     .string()
     .max(MAX_TREND_NUMBERS_PARAM_LENGTH, 'Lista de números muito longa')
     .regex(/^(\d+,)*\d+$/, 'Formato de números inválido'),
-  period: z.enum(['yearly', 'quarterly', 'monthly']).default('yearly'),
+  period: z.enum(TREND_PERIODS).default('yearly'),
 });
+
+/** The period to audit: a known value, or `invalid` so raw query text never reaches retained rows. */
+export function auditedTrendPeriod(searchParams: URLSearchParams): string {
+  const period = searchParams.get('period') ?? 'yearly';
+  return (TREND_PERIODS as readonly string[]).includes(period) ? period : 'invalid';
+}
 
 export type TrendsQuery = z.infer<typeof trendsQuerySchema>;
 

@@ -29,7 +29,7 @@ import {
   RequestBodyTooLargeError,
   readJsonBodyWithLimit,
 } from '../security/http';
-import { parseTrendNumbers, parseTrendsQuery } from '../security/trends-input';
+import { auditedTrendPeriod, parseTrendNumbers, parseTrendsQuery } from '../security/trends-input';
 import { hashForAudit, pseudonymizeClient } from '../security/pseudonymize';
 import { randomBytes } from 'node:crypto';
 import {
@@ -611,7 +611,6 @@ export function createApiHandler(options: ApiHandlerOptions) {
       try {
         const url = new URL(req.url);
         const numbersParam = url.searchParams.get('numbers');
-        const periodParam = url.searchParams.get('period');
 
         if (!numbersParam) {
           ctx.audit = {
@@ -621,14 +620,6 @@ export function createApiHandler(options: ApiHandlerOptions) {
           return createErrorResponse(ctx, 'Informe os números para análise.');
         }
 
-        ctx.audit = {
-          event: 'api.trends_read',
-          metadata: {
-            period: periodParam ?? 'yearly',
-            numbersHash: hashForAudit(numbersParam),
-          },
-        };
-
         // Validate query parameters
         const parseResult = parseTrendsQuery(url.searchParams);
 
@@ -636,7 +627,7 @@ export function createApiHandler(options: ApiHandlerOptions) {
           ctx.audit = {
             event: 'api.trends_read',
             metadata: {
-              period: periodParam ?? 'yearly',
+              period: auditedTrendPeriod(url.searchParams),
               numbersHash: hashForAudit(numbersParam),
               validationError: true,
             },

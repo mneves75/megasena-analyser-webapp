@@ -61,31 +61,6 @@ services:
           cpus: '0.25'
           memory: 192M
 
-  # Optional: Caddy reverse proxy for local testing
-  # Start with: docker compose --profile with-proxy up
-  caddy:
-    image: caddy:2-alpine
-    container_name: megasena-caddy
-    ports:
-      - "127.0.0.1:80:80"
-      - "127.0.0.1:443:443"
-    volumes:
-      - ./Caddyfile.local:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    depends_on:
-      app:
-        condition: service_healthy
-    restart: unless-stopped
-    profiles:
-      - with-proxy  # Only start when explicitly requested
-
-volumes:
-  caddy_data:
-    name: megasena_caddy_data
-  caddy_config:
-    name: megasena_caddy_config
-
 # Network configuration (using default bridge network)
 networks:
   default:

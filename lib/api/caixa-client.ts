@@ -210,6 +210,35 @@ function toDraw(raw: CaixaRawDrawData): Draw {
   return draw;
 }
 
+// One draw is about 2 KB; a body this large means the upstream is not the draw API.
+export const CAIXA_MAX_BODY_BYTES = 1024 * 1024;
+// A finite ceiling keeps Retry-After below setTimeout's 2^31-1 ms limit, past which it fires at once.
+export const CAIXA_DEFAULT_MAX_RETRY_DELAY_MS = 5 * 60 * 1000;
+
+async function readCappedText(response: Response, maxBytes: number): Promise<string> {
+  const declared = Number(response.headers.get('Content-Length'));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await response.body?.cancel();
+    throw new Error(`Response body exceeds ${maxBytes} bytes`);
+  }
+  if (!response.body) return '';
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let received = 0;
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    received += value.byteLength;
+    if (received > maxBytes) {
+      await reader.cancel();
+      throw new Error(`Response body exceeds ${maxBytes} bytes`);
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+  return text + decoder.decode();
+}
+
 export class CaixaAPIClient {
   private baseURL: string;
   private timeout: number;
@@ -222,7 +251,7 @@ export class CaixaAPIClient {
     this.baseURL = API_CONFIG.CAIXA_BASE_URL;
     this.timeout = options.timeoutMs ?? API_CONFIG.REQUEST_TIMEOUT;
     this.maxRetries = options.maxRetries ?? API_CONFIG.MAX_RETRIES;
-    this.maxRetryDelayMs = options.maxRetryDelayMs ?? Number.POSITIVE_INFINITY;
+    this.maxRetryDelayMs = options.maxRetryDelayMs ?? CAIXA_DEFAULT_MAX_RETRY_DELAY_MS;
     if (!Number.isFinite(this.timeout) || this.timeout <= 0 || !Number.isInteger(this.maxRetries) || this.maxRetries < 1 ||
         this.maxRetryDelayMs <= 0 || Number.isNaN(this.maxRetryDelayMs)) {
       throw new Error('Invalid CAIXA request budget.');
@@ -306,7 +335,8 @@ export class CaixaAPIClient {
         const cachedETag = this.etags.get(url);
         if (cachedETag) headers['If-None-Match'] = cachedETag;
 
-        const response = await fetch(url, { signal: controller.signal, headers });
+        // The API answers directly; a redirect would steer the request to another host.
+        const response = await fetch(url, { signal: controller.signal, headers, redirect: 'error' });
 
         if (response.status === 304) {
           outcome = { kind: 'http_304', hasCachedBody: this.cache.has(url) };
@@ -325,7 +355,7 @@ export class CaixaAPIClient {
             ...(typeof retryAfterMs === 'number' ? { retryAfterMs } : {}),
           };
         } else {
-          const body = await response.text();
+          const body = await readCappedText(response, CAIXA_MAX_BODY_BYTES);
           okResponse = new Response(body, { status: response.status, headers: response.headers });
           outcome = { kind: 'http_ok' };
         }
