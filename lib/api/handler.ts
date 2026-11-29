@@ -253,6 +253,13 @@ export function createApiHandler(options: ApiHandlerOptions) {
     return pseudonymizeClient(rateLimitSubject(clientIp) || clientIp, options.ipHashSecret, fallbackAuditSalt);
   }
 
+  function normalizeLoggedRoute(pathname: string): string {
+    if (Object.prototype.hasOwnProperty.call(apiRoutes, pathname)) {
+      return pathname;
+    }
+    return pathname.startsWith('/api/') ? '/api/*' : '(non-api)';
+  }
+
   function createRequestContext(
     req: Request,
     url: URL,
@@ -261,7 +268,7 @@ export function createApiHandler(options: ApiHandlerOptions) {
   ): RequestContext {
     const context: RequestContext = {
       requestId: crypto.randomUUID(),
-      route: url.pathname,
+      route: normalizeLoggedRoute(url.pathname),
       method: req.method,
       clientId,
       origin: req.headers.get('origin'),
@@ -993,7 +1000,9 @@ export function createApiHandler(options: ApiHandlerOptions) {
       });
       const corsHeaders = getCorsHeaders(ctx.origin ?? null, rateState.logCorsRejection);
 
-      const route = apiRoutes[url.pathname];
+      const route = Object.prototype.hasOwnProperty.call(apiRoutes, url.pathname)
+        ? apiRoutes[url.pathname]
+        : undefined;
       const phase = resolveApiRoutePhase({
         isApiPath: true,
         method: req.method,

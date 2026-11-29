@@ -44,10 +44,14 @@ revision from a pointer in the isolate and the colo Cache API (`{version, fetche
 30 s, then HIT plus one single-flight background revalidation per isolate key until 120 s, then
 an RPC before lookup (`cloudflare/worker.ts`). The record with the later pre-RPC `fetchedAt` wins,
 so a restored (lower) revision replaces a newer one within the same window. A restored revision can
-later repeat a number already used with other data, so publish a new `APP_VERSION` after a restore
-before any write. A MISS always reads
+later repeat a number already used with other data, so during a restore pause the daily 06:00 UTC
+alarm (`DAILY_REFRESH_ENABLED=0`) and hold manual `refresh()`, publish a new `APP_VERSION` before
+any write, wait until 100% of traffic serves the new version, and then re-enable
+`DAILY_REFRESH_ENABLED=1`. A MISS always reads
 the Durable Object and stores under the value that request read, never under a pointer from another
-read. An encoded body is never stored in any class. The contract and its 120 s staleness bound
+read; when the colo pointer already holds the same version and is still fresh, redundant colo
+pointer reads/writes are skipped. Unmatched API paths normalize to `/api/*` (or `(non-api)`) in
+`log_events` so visitor-controlled URL segments are not persisted. An encoded body is never stored in any class. The contract and its 120 s staleness bound
 live in `docs/perf/CACHE.md`. HTML
 sent to clients remains `no-store`. Compressed HTML and unkeyed `Vary` responses
 are not stored. Requests carrying `Authorization`, `Cookie`, framework navigation,

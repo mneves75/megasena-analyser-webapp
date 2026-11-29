@@ -328,4 +328,37 @@ describe('runtime-neutral API handler', () => {
       for (const spy of spies) spy.mockRestore();
     }
   });
+  it('normalizes unmatched paths in log events so arbitrary visitor-controlled URLs are never stored', async () => {
+    closeDatabase();
+    getDatabase();
+    const handler = createApiHandler(options);
+    const routes: unknown[] = [];
+    await runWithLogSink(
+      (entry) => {
+        if (entry.event === 'api.request_completed' || entry.event === 'api.rate_limit_exceeded') {
+          routes.push(entry.route);
+        }
+      },
+      async () => {
+        const resUnknownApi = await handler.fetch(
+          new Request('https://example.com/api/sensitive-token-user-path/12345'),
+          { clientIp: '203.0.113.41' }
+        );
+        expect(resUnknownApi.status).toBe(404);
+
+        const resNonApi = await handler.fetch(
+          new Request('https://example.com/private-user-slug/abc'),
+          { clientIp: '203.0.113.41' }
+        );
+        expect(resNonApi.status).toBe(404);
+
+        const resKnown = await handler.fetch(
+          new Request('https://example.com/api/health'),
+          { clientIp: '203.0.113.41' }
+        );
+        expect(resKnown.status).toBe(503);
+      }
+    );
+    expect(routes).toEqual(['/api/*', '(non-api)', '/api/health']);
+  });
 });

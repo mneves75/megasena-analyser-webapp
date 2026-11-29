@@ -918,4 +918,51 @@ describe('Static HTML routes and monotonic bounded-SWR drawsVersion cache', () =
     const pointer2 = await cache.match(new Request(`https://example.com/__megasena/draws-version?build=${APP_INFO.VERSION}`));
     expect((await pointer2?.json())?.version).toBe('1.24.0:11');
   });
+
+  it('skips redundant colo pointer reads and writes on MISS when the pointer is unchanged and still fresh', async () => {
+    let clock = 5_000_000;
+    const { cache, deps, state, flush } = setup('1.23.1:10');
+    const render = renderStatic();
+    const putSpy = vi.spyOn(cache, 'put');
+    const matchSpy = vi.spyOn(cache, 'match');
+    const isPointer = (req: RequestInfo | URL) =>
+      (req instanceof Request ? req.url : String(req)).includes('/__megasena/draws-version');
+    const cacheOpts = {
+      ...deps,
+      drawsVersionCache: { freshTtlMs: 30_000, maxStaleMs: 120_000, now: () => clock },
+    };
+
+    // Cold MISS primes the colo pointer once.
+    await withDrawsEdgeCache(clientRequest('https://example.com/concurso/3000'), render, cacheOpts);
+    await flush();
+    expect(putSpy.mock.calls.filter(([req]) => isPointer(req))).toHaveLength(1);
+
+    // Second uncached page MISS within freshTtlMs with same drawsVersion skips extra pointer match/put.
+    putSpy.mockClear();
+    matchSpy.mockClear();
+    clock += 5_000;
+    const secondMiss = await withDrawsEdgeCache(clientRequest('https://example.com/concurso/3001'), render, cacheOpts);
+    await flush();
+    expect(secondMiss.headers.get('X-Megasena-Cache')).toBe('MISS');
+    expect(putSpy.mock.calls.filter(([req]) => isPointer(req))).toHaveLength(0);
+    // Only the initial lookup read of the pointer ran (not a second read inside writeColoVersion).
+    expect(matchSpy.mock.calls.filter(([req]) => isPointer(req))).toHaveLength(1);
+
+    // Once stale_revalidate is reached, a MISS refreshes the colo pointer.
+    putSpy.mockClear();
+    clock += 30_000;
+    await withDrawsEdgeCache(clientRequest('https://example.com/concurso/3002'), render, cacheOpts);
+    await flush();
+    expect(putSpy.mock.calls.filter(([req]) => isPointer(req))).toHaveLength(1);
+
+    // A version change within freshTtlMs still writes the new pointer immediately.
+    putSpy.mockClear();
+    state.version = '1.23.1:11';
+    clock += 5_000;
+    await withDrawsEdgeCache(clientRequest('https://example.com/concurso/3003'), render, cacheOpts);
+    await flush();
+    expect(putSpy.mock.calls.filter(([req]) => isPointer(req))).toHaveLength(1);
+    const updated = await cache.match(new Request(`https://example.com/__megasena/draws-version?build=${APP_INFO.VERSION}`));
+    expect((await updated?.json())?.version).toBe('1.23.1:11');
+  });
 });
