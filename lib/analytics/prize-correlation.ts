@@ -1,5 +1,6 @@
 import { getDatabase } from '@/lib/db';
 import { roundTo } from '@/lib/utils';
+import { getDrawSnapshot } from '@/lib/analytics/draw-snapshot';
 
 export interface PrizeCorrelation {
   number: number;
@@ -9,10 +10,6 @@ export interface PrizeCorrelation {
   totalWinsSena: number;
   totalWinsQuina: number;
   correlationScore: number;
-  /**
-   * Draws with a paid sena prize in which this number appeared. Zero means the
-   * average below is undefined, not low — see `getCorrelationSets`.
-   */
   prizeDrawCount: number;
 }
 
@@ -22,121 +19,77 @@ export interface PrizeCorrelationSets {
 }
 
 export class PrizeCorrelationEngine {
-  private db: ReturnType<typeof getDatabase>;
-
-  constructor() {
-    this.db = getDatabase();
-  }
+  private readonly db = getDatabase();
 
   getPrizeCorrelation(): PrizeCorrelation[] {
-    // Get overall average prizes for comparison
-    const overallAvgSena = (
-      this.db
-        .prepare('SELECT AVG(prize_sena) as avg FROM draws WHERE prize_sena > 0')
-        .get() as { avg: number }
-    ).avg || 0;
+    const snap = getDrawSnapshot(this.db);
+    let overallSenaSum = 0;
+    let overallSenaCount = 0;
 
-    // Single optimized query using UNION ALL
-    const query = `
-      WITH number_prizes AS (
-        SELECT 
-          number_1 as num, 
-          prize_sena, 
-          prize_quina, 
-          CASE WHEN winners_sena > 0 THEN 1 ELSE 0 END as has_winner_sena,
-          CASE WHEN winners_quina > 0 THEN 1 ELSE 0 END as has_winner_quina
-        FROM draws
-        UNION ALL
-        SELECT number_2, prize_sena, prize_quina, 
-          CASE WHEN winners_sena > 0 THEN 1 ELSE 0 END,
-          CASE WHEN winners_quina > 0 THEN 1 ELSE 0 END
-        FROM draws
-        UNION ALL
-        SELECT number_3, prize_sena, prize_quina,
-          CASE WHEN winners_sena > 0 THEN 1 ELSE 0 END,
-          CASE WHEN winners_quina > 0 THEN 1 ELSE 0 END
-        FROM draws
-        UNION ALL
-        SELECT number_4, prize_sena, prize_quina,
-          CASE WHEN winners_sena > 0 THEN 1 ELSE 0 END,
-          CASE WHEN winners_quina > 0 THEN 1 ELSE 0 END
-        FROM draws
-        UNION ALL
-        SELECT * FROM (
-          SELECT number_5, prize_sena, prize_quina,
-          CASE WHEN winners_sena > 0 THEN 1 ELSE 0 END,
-          CASE WHEN winners_quina > 0 THEN 1 ELSE 0 END
-          FROM draws
-          UNION ALL
-          SELECT number_6, prize_sena, prize_quina,
-          CASE WHEN winners_sena > 0 THEN 1 ELSE 0 END,
-          CASE WHEN winners_quina > 0 THEN 1 ELSE 0 END
-          FROM draws
-        )
-      )
-      -- Per-number averages must share the overallAvg* basis (prize > 0 only):
-      -- including zero-prize accumulated draws in the numerator but not the
-      -- denominator dragged every correlationScore below 1, emptying luckyNumbers.
-      SELECT
-        num as number,
-        COUNT(*) as frequency,
-        COALESCE(AVG(CASE WHEN prize_sena > 0 THEN prize_sena END), 0) as avg_sena,
-        COALESCE(AVG(CASE WHEN prize_quina > 0 THEN prize_quina END), 0) as avg_quina,
-        SUM(CASE WHEN prize_sena > 0 THEN 1 ELSE 0 END) as prize_draw_count,
-        SUM(has_winner_sena) as total_wins_sena,
-        SUM(has_winner_quina) as total_wins_quina
-      FROM number_prizes
-      GROUP BY num
-      ORDER BY num
-    `;
+    const senaSum = new Float64Array(61);
+    const senaCount = new Int32Array(61);
+    const quinaSum = new Float64Array(61);
+    const quinaCount = new Int32Array(61);
+    const winsSena = new Int32Array(61);
+    const winsQuina = new Int32Array(61);
 
-    const queryResults = this.db.prepare(query).all() as Array<{
-      number: number;
-      frequency: number;
-      avg_sena: number;
-      avg_quina: number;
-      prize_draw_count: number;
-      total_wins_sena: number;
-      total_wins_quina: number;
-    }>;
+    for (let i = 0; i < snap.count; i++) {
+      const ps = snap.prizeSena[i]!;
+      const pq = snap.prizeQuina[i]!;
+      const hasSena = ps > 0;
+      const hasQuina = pq > 0;
+      const hasWinSena = snap.winnersSena[i]! > 0 ? 1 : 0;
+      const hasWinQuina = snap.winnersQuina[i]! > 0 ? 1 : 0;
+      if (hasSena) {
+        overallSenaSum += ps;
+        overallSenaCount++;
+      }
 
-    const results: PrizeCorrelation[] = queryResults.map((row) => {
-      const correlationScore = overallAvgSena > 0 ? row.avg_sena / overallAvgSena : 1;
+      const base = i * 6;
+      for (let k = 0; k < 6; k++) {
+        const num = snap.numbers[base + k]!;
+        if (hasSena) {
+          senaSum[num] = senaSum[num]! + ps;
+          senaCount[num] = senaCount[num]! + 1;
+        }
+        if (hasQuina) {
+          quinaSum[num] = quinaSum[num]! + pq;
+          quinaCount[num] = quinaCount[num]! + 1;
+        }
+        winsSena[num] = winsSena[num]! + hasWinSena;
+        winsQuina[num] = winsQuina[num]! + hasWinQuina;
+      }
+    }
 
-      return {
-        number: row.number,
-        frequency: row.frequency,
-        averagePrizeSena: roundTo(row.avg_sena || 0),
-        averagePrizeQuina: roundTo(row.avg_quina || 0),
-        totalWinsSena: row.total_wins_sena,
-        totalWinsQuina: row.total_wins_quina,
+    const overallAvgSena = overallSenaCount > 0 ? overallSenaSum / overallSenaCount : 0;
+    const results: PrizeCorrelation[] = [];
+    for (let num = 1; num <= 60; num++) {
+      const frequency = snap.freq[num]!;
+      if (frequency === 0) continue;
+      const avgSena = senaCount[num]! > 0 ? senaSum[num]! / senaCount[num]! : 0;
+      const avgQuina = quinaCount[num]! > 0 ? quinaSum[num]! / quinaCount[num]! : 0;
+      const correlationScore = overallAvgSena > 0 ? avgSena / overallAvgSena : 1;
+      results.push({
+        number: num,
+        frequency,
+        averagePrizeSena: roundTo(avgSena),
+        averagePrizeQuina: roundTo(avgQuina),
+        totalWinsSena: winsSena[num]!,
+        totalWinsQuina: winsQuina[num]!,
         correlationScore: roundTo(correlationScore),
-        prizeDrawCount: row.prize_draw_count ?? 0,
-      };
-    });
+        prizeDrawCount: senaCount[num]!,
+      });
+    }
 
-    // Sort by correlation score (highest first)
     return results.sort((a, b) => b.correlationScore - a.correlationScore);
   }
 
-  getCorrelationSets(
-    luckyLimit: number = 10,
-    unluckyLimit: number = 10
-  ): PrizeCorrelationSets {
-    const correlations = this.getPrizeCorrelation();
-
-    // A number that never appeared in a draw that paid a sena prize has an
-    // undefined average, not a low one. Ranking it as the "worst" would render
-    // "R$ 0,00 / 0x" under a heading that claims below-average prizes, which is
-    // exactly what a database missing its historical prize breakdown produces.
-    const observed = correlations.filter((correlation) => correlation.prizeDrawCount > 0);
-
+  getCorrelationSets(luckyLimit: number = 10, unluckyLimit: number = 10): PrizeCorrelationSets {
+    const observed = this.getPrizeCorrelation().filter((c) => c.prizeDrawCount > 0);
     return {
-      luckyNumbers: observed
-        .filter((correlation) => correlation.correlationScore > 1)
-        .slice(0, luckyLimit),
+      luckyNumbers: observed.filter((c) => c.correlationScore > 1).slice(0, luckyLimit),
       unluckyNumbers: observed
-        .filter((correlation) => correlation.correlationScore < 1)
+        .filter((c) => c.correlationScore < 1)
         .sort((a, b) => a.correlationScore - b.correlationScore)
         .slice(0, unluckyLimit),
     };

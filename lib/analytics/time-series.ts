@@ -1,4 +1,5 @@
 import { getDatabase } from '@/lib/db';
+import { getDrawSnapshot } from '@/lib/analytics/draw-snapshot';
 
 export interface TimeSeriesData {
   period: string;
@@ -7,98 +8,57 @@ export interface TimeSeriesData {
 
 export type TimePeriod = 'yearly' | 'quarterly' | 'monthly';
 
-// SQLite cannot parameterize SQL expressions/identifiers, so these formats are
-// interpolated as raw SQL. Keep them as a closed, frozen allowlist of hardcoded
-// constants: any value (even an unsound `as TimePeriod` cast of untrusted input)
-// can only ever resolve to one of these strings, never to attacker-supplied SQL.
-const PERIOD_FORMATS = Object.freeze({
-  yearly: "strftime('%Y', draw_date)",
-  quarterly:
-    "strftime('%Y-Q', draw_date) || CAST((CAST(strftime('%m', draw_date) AS INTEGER) - 1) / 3 + 1 AS TEXT)",
-  monthly: "strftime('%Y-%m', draw_date)",
-}) satisfies Record<TimePeriod, string>;
+function extractPeriod(drawDate: string, period: TimePeriod): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}/.test(drawDate)) return null;
+  if (period === 'monthly') return drawDate.slice(0, 7);
+  if (period === 'quarterly') {
+    const month = Number(drawDate.slice(5, 7));
+    if (month < 1 || month > 12) return null;
+    return `${drawDate.slice(0, 4)}-Q${Math.floor((month - 1) / 3) + 1}`;
+  }
+  return drawDate.slice(0, 4);
+}
 
 export class TimeSeriesEngine {
-  private db: ReturnType<typeof getDatabase>;
+  private readonly db = getDatabase();
 
-  constructor() {
-    this.db = getDatabase();
-  }
+  getFrequencyTimeSeries(numbers: number[], period: TimePeriod = 'yearly'): TimeSeriesData[] {
+    const snap = getDrawSnapshot(this.db);
+    const wanted = new Uint8Array(61);
+    for (const num of numbers) {
+      if (num >= 1 && num <= 60) wanted[num] = 1;
+    }
 
-  getFrequencyTimeSeries(
-    numbers: number[],
-    period: TimePeriod = 'yearly'
-  ): TimeSeriesData[] {
-    const periodFormat = this.getPeriodFormat(period);
-
-    // Every period appears in the output, including those where none of the
-    // requested numbers occurred (zero-filled below).
-    const results: TimeSeriesData[] = [];
     const byPeriod = new Map<string, TimeSeriesData>();
-    for (const periodValue of this.getAvailablePeriods(period)) {
-      const dataPoint: TimeSeriesData = { period: periodValue };
-      for (const num of numbers) {
-        dataPoint[`num_${num}`] = 0;
+    for (let i = 0; i < snap.count; i++) {
+      const bucket = extractPeriod(snap.dates[i]!, period);
+      if (bucket === null) continue;
+      let point = byPeriod.get(bucket);
+      if (!point) {
+        point = { period: bucket };
+        for (const num of numbers) point[`num_${num}`] = 0;
+        byPeriod.set(bucket, point);
       }
-      byPeriod.set(periodValue, dataPoint);
-      results.push(dataPoint);
-    }
-
-    if (numbers.length === 0) {
-      return results;
-    }
-
-    // Single GROUP BY over the unpivoted number columns instead of one query
-    // per period x number x column: the old shape issued O(periods * numbers * 6)
-    // synchronous scans (~130k queries for monthly x 60 numbers), which blocked
-    // the single-threaded server long enough to be a DoS vector.
-    const placeholders = numbers.map(() => '?').join(', ');
-    const rows = this.db
-      .prepare(
-        `WITH occurrences(draw_date, num) AS (
-           SELECT draw_date, number_1 FROM draws
-           UNION ALL SELECT draw_date, number_2 FROM draws
-           UNION ALL SELECT draw_date, number_3 FROM draws
-           UNION ALL SELECT draw_date, number_4 FROM draws
-           UNION ALL SELECT * FROM (
-             SELECT draw_date, number_5 FROM draws
-             UNION ALL SELECT draw_date, number_6 FROM draws
-           )
-         )
-         SELECT ${periodFormat} as period, num, COUNT(*) as frequency
-         FROM occurrences
-         WHERE num IN (${placeholders})
-         GROUP BY period, num`
-      )
-      .all(...numbers) as Array<{ period: string; num: number; frequency: number }>;
-
-    for (const row of rows) {
-      const dataPoint = byPeriod.get(row.period);
-      if (dataPoint) {
-        dataPoint[`num_${row.num}`] = row.frequency;
+      if (numbers.length === 0) continue;
+      const base = i * 6;
+      for (let k = 0; k < 6; k++) {
+        const num = snap.numbers[base + k]!;
+        if (wanted[num]) {
+          point[`num_${num}`] = (point[`num_${num}`] as number) + 1;
+        }
       }
     }
 
-    return results;
-  }
-
-  private getPeriodFormat(period: TimePeriod): string {
-    // Fall back to the yearly format for any value outside the allowlist, so the
-    // interpolated SQL is always one of the frozen constants above.
-    return PERIOD_FORMATS[period] ?? PERIOD_FORMATS.yearly;
+    return [...byPeriod.values()].sort((a, b) => a.period.localeCompare(b.period));
   }
 
   getAvailablePeriods(period: TimePeriod = 'yearly'): string[] {
-    const periodFormat = this.getPeriodFormat(period);
-    
-    const periods = this.db
-      .prepare(
-        `SELECT DISTINCT ${periodFormat} as period
-         FROM draws
-         ORDER BY period`
-      )
-      .all() as Array<{ period: string }>;
-
-    return periods.map((p) => p.period);
+    const snap = getDrawSnapshot(this.db);
+    const periods = new Set<string>();
+    for (let i = 0; i < snap.count; i++) {
+      const bucket = extractPeriod(snap.dates[i]!, period);
+      if (bucket !== null) periods.add(bucket);
+    }
+    return [...periods].sort();
   }
 }

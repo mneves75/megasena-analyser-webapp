@@ -1,6 +1,7 @@
 import { getDatabase } from '@/lib/db';
 import { withDatabaseTransaction } from '@/lib/db-transaction';
 import { MEGASENA_CONSTANTS, STATISTICS_DISPLAY } from '@/lib/constants';
+import { FLAG_ACCUMULATED, getDrawSnapshot, loadFreshDrawSnapshot } from '@/lib/analytics/draw-snapshot';
 
 export interface NumberFrequency {
   number: number;
@@ -29,21 +30,17 @@ export interface Pattern {
 }
 
 export class StatisticsEngine {
-  private db: ReturnType<typeof getDatabase>;
-
-  constructor() {
-    this.db = getDatabase();
-  }
+  private readonly db = getDatabase();
 
   getNumberFrequencies(): NumberFrequency[] {
     return this.db
       .prepare(
-        `SELECT 
-          number, 
-          frequency, 
-          last_drawn_contest as lastDrawnContest, 
+        `SELECT
+          number,
+          frequency,
+          last_drawn_contest as lastDrawnContest,
           last_drawn_date as lastDrawnDate
-         FROM number_frequency 
+         FROM number_frequency
          ORDER BY frequency DESC`
       )
       .all() as NumberFrequency[];
@@ -51,33 +48,8 @@ export class StatisticsEngine {
 
   updateNumberFrequencies(): void {
     try {
-      // Preserve the outer transaction while rebuilding this cache atomically.
       withDatabaseTransaction(this.db, () => {
-
-        // One pass over the six number columns: occurrences and the latest
-        // contest per number, joined back to that contest for its date. The last
-        // two columns are nested: the Durable Object's SQLite refuses a compound
-        // SELECT with more than five terms.
-        const aggregates = this.db
-          .prepare(
-            `WITH drawn(number, contest_number) AS (
-               SELECT number_1, contest_number FROM draws
-               UNION ALL SELECT number_2, contest_number FROM draws
-               UNION ALL SELECT number_3, contest_number FROM draws
-               UNION ALL SELECT number_4, contest_number FROM draws
-               UNION ALL SELECT * FROM (
-                 SELECT number_5, contest_number FROM draws
-                 UNION ALL SELECT number_6, contest_number FROM draws
-               )
-             ), totals AS (
-               SELECT number, COUNT(*) AS frequency, MAX(contest_number) AS last_contest
-               FROM drawn GROUP BY number
-             )
-             SELECT totals.number, totals.frequency, totals.last_contest, draws.draw_date AS last_date
-             FROM totals JOIN draws ON draws.contest_number = totals.last_contest`
-          )
-          .all() as Array<{ number: number; frequency: number; last_contest: number; last_date: string }>;
-        const byNumber = new Map(aggregates.map((row) => [row.number, row]));
+        const snap = loadFreshDrawSnapshot(this.db);
         const updateStatement = this.db.prepare(
           `UPDATE number_frequency
            SET frequency = ?,
@@ -87,10 +59,14 @@ export class StatisticsEngine {
            WHERE number = ?`
         );
 
-        // Every number is written, so a number no longer drawn resets to 0/NULL.
         for (let num = MEGASENA_CONSTANTS.MIN_NUMBER; num <= MEGASENA_CONSTANTS.MAX_NUMBER; num++) {
-          const row = byNumber.get(num);
-          updateStatement.run(row?.frequency ?? 0, row?.last_contest ?? null, row?.last_date ?? null, num);
+          const last = snap.lastIdx[num]!;
+          updateStatement.run(
+            snap.freq[num]!,
+            last >= 0 ? snap.contests[last]! : null,
+            last >= 0 ? snap.dates[last]! : null,
+            num
+          );
         }
       });
     } catch (error) {
@@ -100,17 +76,14 @@ export class StatisticsEngine {
   }
 
   /**
-   * Draw count and latest draw: all the health check reports. It also touches the
-   * frequency cache table, so health still fails when the analytics schema is
-   * unreadable, as it did when it built the full statistics.
+   * Draw count and latest draw for `/api/health`. Also touches `number_frequency`
+   * so health still fails 503 when the analytics cache table is unreadable.
    */
   getDrawSummary(): Pick<DrawStatistics, 'totalDraws' | 'lastDrawDate' | 'lastContestNumber'> {
     this.db.prepare('SELECT 1 FROM number_frequency LIMIT 1').get();
-
     const totalDraws = (
       this.db.prepare('SELECT COUNT(*) as count FROM draws').get() as { count: number }
     ).count;
-
     const lastDraw = this.db
       .prepare('SELECT contest_number, draw_date FROM draws ORDER BY contest_number DESC LIMIT 1')
       .get() as { contest_number: number; draw_date: string } | undefined;
@@ -123,29 +96,43 @@ export class StatisticsEngine {
   }
 
   getDrawStatistics(): DrawStatistics {
-    const { totalDraws, lastDrawDate, lastContestNumber } = this.getDrawSummary();
+    const snap = getDrawSnapshot(this.db);
+    const totalDraws = snap.count;
+    const lastContestNumber = totalDraws > 0 ? snap.contests[totalDraws - 1]! : null;
+    const lastDrawDate = totalDraws > 0 ? snap.dates[totalDraws - 1]! : null;
 
     const frequencies = this.getNumberFrequencies();
     const mostFrequent = frequencies.slice(0, STATISTICS_DISPLAY.DASHBOARD_TOP_COUNT);
     const leastFrequent = [...frequencies].reverse().slice(0, STATISTICS_DISPLAY.DASHBOARD_TOP_COUNT);
 
-    const avgSena = (
-      this.db
-        .prepare('SELECT AVG(prize_sena) as avg FROM draws WHERE prize_sena > 0')
-        .get() as { avg: number | null }
-    ).avg || 0;
+    // Kahan compensated summation matches SQLite's AVG() accuracy across thousands of rows.
+    let senaSum = 0;
+    let senaErr = 0;
+    let senaCount = 0;
+    let quinaSum = 0;
+    let quinaErr = 0;
+    let quinaCount = 0;
+    let accumulated = 0;
 
-    const avgQuina = (
-      this.db
-        .prepare('SELECT AVG(prize_quina) as avg FROM draws WHERE prize_quina > 0')
-        .get() as { avg: number | null }
-    ).avg || 0;
-
-    const accumulated = (
-      this.db.prepare('SELECT COUNT(*) as count FROM draws WHERE accumulated = 1').get() as {
-        count: number;
+    for (let i = 0; i < totalDraws; i++) {
+      const ps = snap.prizeSena[i]!;
+      if (ps > 0) {
+        const y = ps - senaErr;
+        const t = senaSum + y;
+        senaErr = t - senaSum - y;
+        senaSum = t;
+        senaCount++;
       }
-    ).count;
+      const pq = snap.prizeQuina[i]!;
+      if (pq > 0) {
+        const y = pq - quinaErr;
+        const t = quinaSum + y;
+        quinaErr = t - quinaSum - y;
+        quinaSum = t;
+        quinaCount++;
+      }
+      if ((snap.flags[i]! & FLAG_ACCUMULATED) !== 0) accumulated++;
+    }
 
     return {
       totalDraws,
@@ -153,86 +140,53 @@ export class StatisticsEngine {
       lastContestNumber,
       mostFrequentNumbers: mostFrequent,
       leastFrequentNumbers: leastFrequent,
-      averagePrizeSena: avgSena,
-      averagePrizeQuina: avgQuina,
+      averagePrizeSena: senaCount > 0 ? senaSum / senaCount : 0,
+      averagePrizeQuina: quinaCount > 0 ? quinaSum / quinaCount : 0,
       accumulatedCount: accumulated,
       accumulationRate: totalDraws > 0 ? (accumulated / totalDraws) * 100 : 0,
     };
   }
 
   detectPatterns(): Pattern[] {
-    const patterns: Pattern[] = [];
+    const snap = getDrawSnapshot(this.db);
+    let consecutiveCount = 0;
+    let consecutiveLast: string | null = null;
+    let allEvenCount = 0;
+    let allEvenLast: string | null = null;
 
-    // Consecutive numbers pattern
-    const consecutiveQuery = `
-      SELECT 
-        COUNT(*) as occurrences,
-        (
-          SELECT draw_date
-          FROM draws AS latest
-          WHERE
-            (latest.number_2 = latest.number_1 + 1) OR
-            (latest.number_3 = latest.number_2 + 1) OR
-            (latest.number_4 = latest.number_3 + 1) OR
-            (latest.number_5 = latest.number_4 + 1) OR
-            (latest.number_6 = latest.number_5 + 1)
-          ORDER BY latest.contest_number DESC
-          LIMIT 1
-        ) as last_seen
-      FROM draws
-      WHERE 
-        (number_2 = number_1 + 1) OR
-        (number_3 = number_2 + 1) OR
-        (number_4 = number_3 + 1) OR
-        (number_5 = number_4 + 1) OR
-        (number_6 = number_5 + 1)
-    `;
+    for (let i = 0; i < snap.count; i++) {
+      const b = i * 6;
+      const n1 = snap.numbers[b]!;
+      const n2 = snap.numbers[b + 1]!;
+      const n3 = snap.numbers[b + 2]!;
+      const n4 = snap.numbers[b + 3]!;
+      const n5 = snap.numbers[b + 4]!;
+      const n6 = snap.numbers[b + 5]!;
 
-    const consecutive = this.db.prepare(consecutiveQuery).get() as {
-      occurrences: number;
-      last_seen: string | null;
-    };
+      if (n2 === n1 + 1 || n3 === n2 + 1 || n4 === n3 + 1 || n5 === n4 + 1 || n6 === n5 + 1) {
+        consecutiveCount++;
+        consecutiveLast = snap.dates[i]!;
+      }
+      if (((n1 | n2 | n3 | n4 | n5 | n6) & 1) === 0) {
+        allEvenCount++;
+        allEvenLast = snap.dates[i]!;
+      }
+    }
 
-    patterns.push({
-      type: 'consecutive',
-      description: 'Números consecutivos no sorteio',
-      occurrences: consecutive.occurrences,
-      lastSeen: consecutive.last_seen,
-    });
-
-    // Even/Odd distribution patterns
-    const evenOddQuery = `
-      SELECT 
-        COUNT(*) as occurrences,
-        (
-          SELECT draw_date
-          FROM draws AS latest
-          WHERE
-            latest.number_1 % 2 = 0 AND latest.number_2 % 2 = 0 AND
-            latest.number_3 % 2 = 0 AND latest.number_4 % 2 = 0 AND
-            latest.number_5 % 2 = 0 AND latest.number_6 % 2 = 0
-          ORDER BY latest.contest_number DESC
-          LIMIT 1
-        ) as last_seen
-      FROM draws
-      WHERE 
-        (number_1 % 2 = 0 AND number_2 % 2 = 0 AND number_3 % 2 = 0 AND 
-         number_4 % 2 = 0 AND number_5 % 2 = 0 AND number_6 % 2 = 0)
-    `;
-
-    const allEven = this.db.prepare(evenOddQuery).get() as {
-      occurrences: number;
-      last_seen: string | null;
-    };
-
-    patterns.push({
-      type: 'all_even',
-      description: 'Todos os números pares',
-      occurrences: allEven.occurrences,
-      lastSeen: allEven.last_seen,
-    });
-
-    return patterns;
+    return [
+      {
+        type: 'consecutive',
+        description: 'Números consecutivos no sorteio',
+        occurrences: consecutiveCount,
+        lastSeen: consecutiveLast,
+      },
+      {
+        type: 'all_even',
+        description: 'Todos os números pares',
+        occurrences: allEvenCount,
+        lastSeen: allEvenLast,
+      },
+    ];
   }
 
   getDrawHistory(limit: number = STATISTICS_DISPLAY.RECENT_DRAWS_DEFAULT): Array<{
@@ -242,44 +196,36 @@ export class StatisticsEngine {
     prizeSena: number;
     accumulated: boolean;
   }> {
-    const draws = this.db
-      .prepare(
-        `SELECT 
-          contest_number as contestNumber,
-          draw_date as drawDate,
-          number_1, number_2, number_3, number_4, number_5, number_6,
-          prize_sena as prizeSena,
-          accumulated
-         FROM draws 
-         ORDER BY contest_number DESC 
-         LIMIT ?`
-      )
-      .all(limit) as Array<{
+    const snap = getDrawSnapshot(this.db);
+    const take = Math.max(0, Math.min(limit, snap.count));
+    const result = new Array<{
       contestNumber: number;
       drawDate: string;
-      number_1: number;
-      number_2: number;
-      number_3: number;
-      number_4: number;
-      number_5: number;
-      number_6: number;
+      numbers: number[];
       prizeSena: number;
       accumulated: boolean;
-    }>;
+    }>(take);
 
-    return draws.map((draw) => ({
-      contestNumber: draw.contestNumber,
-      drawDate: draw.drawDate,
-      numbers: [
-        draw.number_1,
-        draw.number_2,
-        draw.number_3,
-        draw.number_4,
-        draw.number_5,
-        draw.number_6,
-      ],
-      prizeSena: draw.prizeSena,
-      accumulated: Boolean(draw.accumulated),
-    }));
+    for (let k = 0; k < take; k++) {
+      const i = snap.count - 1 - k;
+      const b = i * 6;
+      const ps = snap.prizeSena[i]!;
+      result[k] = {
+        contestNumber: snap.contests[i]!,
+        drawDate: snap.dates[i]!,
+        numbers: [
+          snap.numbers[b]!,
+          snap.numbers[b + 1]!,
+          snap.numbers[b + 2]!,
+          snap.numbers[b + 3]!,
+          snap.numbers[b + 4]!,
+          snap.numbers[b + 5]!,
+        ],
+        prizeSena: Number.isNaN(ps) ? 0 : ps,
+        accumulated: (snap.flags[i]! & FLAG_ACCUMULATED) !== 0,
+      };
+    }
+
+    return result;
   }
 }
