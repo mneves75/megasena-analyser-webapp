@@ -276,4 +276,13 @@ Em 2026-11-29 o repositório inteiro passou por uma auditoria só de código-fon
 - A action `setup-bun-pinned` recebe a entrada por variável de ambiente, nunca interpolada no script.
 - `.dockerignore` exclui `.scratch/`, `.cloudflare/` e `.wrangler/`; o perfil Caddy sem uso saiu do `docker-compose.yml`.
 
+### Acompanhamento 1.23.1
+
+Fechamento dos achados de baixa severidade da auditoria de 12 áreas sobre a árvore 1.23.0:
+
+- `lib/cloudflare/edge-cache.ts`: o avanço monotônico de `fetchedAt` em `writeColoVersion` é mantido intencionalmente (operações da Cache API não têm cobrança por chamada) como barreira temporal contra RPCs atrasados de outros isolates, agora coberto por teste de regressão dedicado.
+- `lib/api/handler.ts`: caminhos não mapeados são normalizados como `/api/*` (ou `(non-api)`) em `log_events`, sem persistir segmentos arbitrários da URL enviados pelo visitante; a resolução de rotas usa `Object.prototype.hasOwnProperty`.
+- `/privacy`, `docs/PRIVACY.md` e `docs/LGPD-COMPLIANCE.md`: transparência explícita dos parâmetros técnicos de `/api/generate-bets` na auditoria (`budget`, `mode`, `strategy`, `betsCount`, `totalCost`, `totalNumbers`, 400 dias) e nos logs (`remainingBudget`, `budgetUtilization`, 30 dias — nunca dezenas), sob o fluxo de acesso/eliminação do Art. 18.
+- Procedimento de restauração (`docs/DEPLOY.md`, `docs/perf/CACHE.md`, `AGENTS.md`): sequência obrigatória em quatro etapas (pausa com override `DAILY_REFRESH_ENABLED=0` e verificação em `/api/health`, restauração, nova `APP_VERSION` inédita em 100% do tráfego, retomada).
+
 Ficam para validação do dono, sem severidade porque dependem de fatos de implantação que o código não mostra: um limite antes do Durable Object (o quota roda dentro do objeto único, então uma enxurrada ainda custa uma invocação por requisição) e o crescimento da auditoria de 400 dias frente ao limite de armazenamento do objeto. Também cabe ao dono conferir, fora do repositório, se os endereços `workers.dev` e de preview estão desativados ou protegidos, se o `workflow_dispatch` de CI que publica imagem exige proteção de ambiente, e as configurações do GitHub (proteção de branch, permissão padrão do token, aprovação de forks e visibilidade do pacote).

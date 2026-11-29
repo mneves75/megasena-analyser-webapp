@@ -1,6 +1,6 @@
 # Contratos de cache
 
-Estado em 2026-11-29 (1.23.0). Fonte: `lib/cloudflare/edge-cache.ts`,
+Estado em 2026-11-29 (1.23.1). Fonte: `lib/cloudflare/edge-cache.ts`,
 `lib/state-machines/edge-cache-fsm.ts` (classificação e elegibilidade, funções puras),
 `cloudflare/worker.ts`; testes em `tests/lib/cloudflare-edge-cache.test.ts`,
 `tests/lib/edge-cache-authoritative-key.test.ts` e `tests/formal/state-machines-formal.test.ts`.
@@ -65,11 +65,11 @@ As classes A e B não esperam mais o RPC `drawsVersion()` em todo HIT.
 | Janelas | Fresco por 30 s (HIT sem RPC); de 30 s a 120 s, HIT com uma revalidação em segundo plano; acima de 120 s, ou relógio para trás, expirado: RPC antes do lookup (`cloudflare/worker.ts`) |
 | Fusão | Vence o registro com `fetchedAt` maior (o RPC iniciado por último); o instante é tomado antes do RPC, então uma resposta lenta não estende a validade |
 | Revalidação | Uma por chave de isolate: uma rajada de HITs velhos custa um RPC |
-| MISS | Sempre consulta o DO e grava sob o valor que essa requisição leu, nunca sob um ponteiro vindo de outra leitura; uma página velha não entra no cache sob a revisão nova |
+| MISS | Sempre consulta o DO (`drawsVersion()`, leitura de 1 linha sem escrita de rate-limit para evitar amplificação de escritas SQLite em páginas frias) e grava sob o valor que essa requisição leu, nunca sob um ponteiro vindo de outra leitura; uma página velha não entra no cache sob a revisão nova. `writeColoVersion` sempre avança `fetchedAt` no ponteiro do colo (operações da Cache API não têm cobrança por chamada) para servir de barreira temporal contra RPCs atrasados de outros isolates |
 | Staleness aceitável | ≤ 120 s por colo após um novo sorteio ou correção. A ingestão roda uma vez por dia (06:00 UTC) |
 | Falha | Ponteiro corrompido ou ausente → RPC direto; erro no RPC → render sem cache |
 | Isolamento | Valor global e público; não depende de requisição nem de usuário |
-| Restauração de dados | A fusão compara o instante do RPC, não o valor: uma revisão menor (restauração de backup) substitui a anterior no ponteiro dentro dos mesmos 120 s. Isso não basta: a revisão restaurada volta a crescer e pode repetir um número já usado com outros dados, e as entradas sob esse número duram 24 h. Depois de restaurar, publique uma `APP_VERSION` nova antes de qualquer escrita ([DEPLOY.md](../DEPLOY.md)) |
+| Restauração de dados | A fusão compara o instante do RPC, não o valor: uma revisão menor (restauração de backup) substitui a anterior no ponteiro dentro dos mesmos 120 s. Isso não basta: a revisão restaurada volta a crescer e pode repetir um número já usado com outros dados, e as entradas sob esse número duram 24 h. Sequência obrigatória: (1) publique com override `DAILY_REFRESH_ENABLED=0`, verifique `scheduler.enabled=false` e `scheduler.nextAlarmAt=null` em `/api/health` e retenha `refresh()`/importações; (2) restaure o DO; (3) **depois** da restauração, publique uma nova `APP_VERSION` que nunca serviu dados pré-restauração em 100% do tráfego antes de qualquer escrita; (4) só então retome escritas e reabilite `DAILY_REFRESH_ENABLED=1` ([DEPLOY.md](../DEPLOY.md)) |
 | Relógios | `fetchedAt` vem do relógio de cada máquina. Se o relógio de outra máquina do colo estiver adiantado, o ponteiro dela vence a leitura local mais nova até o relógio local alcançá-lo: o HIT fica mais velho, aproximadamente o desvio a mais. Nenhuma página é gravada sob revisão errada, porque o MISS usa a própria leitura |
 
 Testes de isolamento exigidos antes de qualquer classe nova: mesma URL com e sem

@@ -401,7 +401,7 @@ export const pt = {
   },
   privacy: {
     title: 'Política de Privacidade',
-    updatedAt: '25 de outubro de 2026',
+    updatedAt: '29 de novembro de 2026',
     summaryTitle: 'Resumo: Coletamos o mínimo necessário para operar o serviço.',
     summaryBody:
       'Sem cadastro, sem autenticação, sem cookies HTTP, sem analytics de marketing. Pseudonimizamos identificadores técnicos (HMAC-SHA256) e mantemos apenas telemetria operacional mínima para segurança, auditoria e disponibilidade.',
@@ -447,7 +447,8 @@ export const pt = {
       {
         title: '3. Dados operacionais processados no servidor',
         paragraphs: [
-          'Para operar a API com segurança, gravamos telemetria técnica mínima: pseudônimo HMAC-SHA256 do IP com salt rotativo (janela de 30 dias), user-agent truncado em 120 caracteres, rota, método HTTP, status, duração, identificador da requisição (UUID) e metadata estruturada sanitizada.',
+          'Para operar a API com segurança, gravamos telemetria técnica mínima: pseudônimo HMAC-SHA256 do IP com salt rotativo (janela de 30 dias), user-agent truncado em 120 caracteres, rota (caminhos inexistentes são normalizados como /api/*), método HTTP, status, duração, identificador da requisição (UUID) e metadata estruturada sanitizada.',
+          'Nas chamadas ao gerador de apostas (/api/generate-bets), a metadata de auditoria (400 dias) registra os parâmetros técnicos da requisição (orçamento, modo, estratégia, custo total e quantidades de apostas e dezenas geradas) vinculados ao pseudônimo rotativo; os logs da aplicação (30 dias) registram ainda saldo restante e taxa de aproveitamento — nunca as dezenas sorteadas ou geradas nem dados de identificação direta. Esses registros seguem o mesmo fluxo de acesso e eliminação do Art. 18 da LGPD.',
           'Esses dados servem para rate limiting (100 req/min), auditoria das chamadas à API, diagnóstico técnico e continuidade do serviço.',
           'Base legal: Art. 7º, IX da LGPD — legítimo interesse do controlador.',
         ],

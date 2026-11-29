@@ -918,4 +918,78 @@ describe('Static HTML routes and monotonic bounded-SWR drawsVersion cache', () =
     const pointer2 = await cache.match(new Request(`https://example.com/__megasena/draws-version?build=${APP_INFO.VERSION}`));
     expect((await pointer2?.json())?.version).toBe('1.24.0:11');
   });
+
+  it('advances the colo pointer timestamp fence on fresh same-version MISS so a delayed cross-isolate RPC cannot overwrite it', async () => {
+    let clock = 5_000_000;
+    const { cache, flush } = setup('1.23.1:10');
+    const render = renderStatic();
+    const pointerReq = new Request(`https://example.com/__megasena/draws-version?build=${APP_INFO.VERSION}`);
+
+    // Load two distinct module instances to simulate two separate Worker isolates sharing only the colo cache.
+    vi.resetModules();
+    const isolateA = await import('../../lib/cloudflare/edge-cache');
+    vi.resetModules();
+    const isolateB = await import('../../lib/cloudflare/edge-cache');
+    expect(isolateA.withDrawsEdgeCache).not.toBe(isolateB.withDrawsEdgeCache);
+
+    const pending: Promise<unknown>[] = [];
+    const waitUntil = (p: Promise<unknown>) => { pending.push(p); };
+    const flushAll = async () => {
+      await flush();
+      while (pending.length) {
+        await Promise.all(pending.splice(0));
+      }
+    };
+    const makeOpts = (drawsVersion: () => Promise<string | null>) => ({
+      cache,
+      buildVersion: APP_INFO.VERSION,
+      drawsVersion,
+      waitUntil,
+      drawsVersionCache: { freshTtlMs: 30_000, maxStaleMs: 120_000, now: () => clock },
+    });
+
+    // Prime colo pointer with :10@t0 via isolate B.
+    await isolateB.withDrawsEdgeCache(
+      clientRequest('https://example.com/concurso/3000'),
+      render,
+      makeOpts(async () => '1.23.1:10')
+    );
+    await flushAll();
+
+    // Isolate A starts a MISS RPC at t1 (t0+1s) and will resolve late with pre-rollback :11.
+    clock += 1_000;
+    let markRpcAStarted!: () => void;
+    const rpcAStarted = new Promise<void>((r) => { markRpcAStarted = r; });
+    let releaseIsolateA!: () => void;
+    const gateA = new Promise<void>((r) => { releaseIsolateA = r; });
+    const reqA = isolateA.withDrawsEdgeCache(
+      clientRequest('https://example.com/concurso/3001'),
+      render,
+      makeOpts(async () => {
+        markRpcAStarted();
+        await gateA;
+        return '1.23.1:11';
+      })
+    );
+    // Guarantee isolate A captured fetchedAt = t1 before advancing the clock.
+    await rpcAStarted;
+
+    // After rollback, isolate B starts a MISS RPC at t2 (t0+2s) and confirms :10@t2 (same version, fresh).
+    // Advancing fetchedAt to t2 in the colo cache is the fence that rejects A's delayed :11@t1.
+    clock += 1_000;
+    await isolateB.withDrawsEdgeCache(
+      clientRequest('https://example.com/concurso/3002'),
+      render,
+      makeOpts(async () => '1.23.1:10')
+    );
+    await flushAll();
+
+    // Now isolate A's delayed :11@t1 resolves: it must NOT overwrite :10@t2 in the shared colo cache.
+    releaseIsolateA();
+    await reqA;
+    await flushAll();
+
+    const finalPointer = await cache.match(pointerReq);
+    expect(await finalPointer?.json()).toEqual({ version: '1.23.1:10', fetchedAt: 5_002_000 });
+  });
 });

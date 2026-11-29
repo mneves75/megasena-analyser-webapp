@@ -7,6 +7,15 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [1.23.1] - 2026-11-29
+
+Fechamento dos achados de acompanhamento da auditoria de 1.23.0, sem mudar nenhuma URL, layout ou contrato de resposta da API.
+
+- Cache de borda: adicionado teste de regressão em `tests/lib/cloudflare-edge-cache.test.ts` comprovando que o avanço de `fetchedAt` em `writeColoVersion` atua como barreira temporal contra RPCs atrasados entre isolates concorrentes (documentado em `docs/perf/CACHE.md`).
+- Logs da API: caminhos não mapeados em `/api/*` e fora da API passam a ser registrados como `/api/*` e `(non-api)` em `log_events`, evitando persistir segmentos arbitrários da URL enviados pelo visitante sem vínculo com `audit_logs`.
+- Privacidade e LGPD: a página `/privacy`, `docs/PRIVACY.md` e `docs/LGPD-COMPLIANCE.md` informam explicitamente os parâmetros técnicos de `/api/generate-bets` retidos na auditoria (`budget`, `mode`, `strategy`, `betsCount`, `totalCost`, `totalNumbers`, 400 dias) e nos logs da aplicação (`remainingBudget` e `budgetUtilization`, 30 dias — nunca as dezenas), sob o mesmo fluxo de acesso/eliminação do Art. 18.
+- Procedimento de restauração: `docs/DEPLOY.md`, `docs/perf/CACHE.md`, `AGENTS.md` e `.cursor/rules/megasena-context.mdc` passam a exigir a sequência completa (pausa com override `DAILY_REFRESH_ENABLED=0` verificando `scheduler.enabled=false`/`nextAlarmAt=null` e retenção de `refresh()`/importações → restauração → publicação de nova `APP_VERSION` que nunca serviu dados pré-restauração em 100% do tráfego → retomada de escritas e reabilitação do agendamento).
+
 ## [1.23.0] - 2026-11-29
 
 Mais rápido e mais barato no Cloudflare, com as mesmas páginas, URLs, metadados e respostas da API, e as correções de uma auditoria de segurança do repositório inteiro.

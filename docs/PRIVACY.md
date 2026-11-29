@@ -1,7 +1,7 @@
 # Política de Privacidade
 
-**Última atualização:** 25 de outubro de 2026
-**Versão:** 2.2 (produção na Cloudflare Workers)
+**Última atualização:** 29 de novembro de 2026
+**Versão:** 2.3 (produção na Cloudflare Workers)
 
 ---
 
@@ -59,9 +59,9 @@ Para operar a API com segurança, gravamos telemetria técnica mínima:
 |-------|----------|------------------|
 | Pseudônimo do cliente | HMAC-SHA256 do IP com salt rotativo (janela de 30 dias) | Sim — `IP_HASH_SECRET` é segredo do servidor; sem ele, o hash não é reversível por dicionário |
 | User-agent | Texto truncado em 120 caracteres, sem caracteres de controle | Sim — sem parser de fingerprint |
-| Rota, método HTTP, status, duração | Texto simples | Não aplicável |
+| Rota, método HTTP, status, duração | Texto simples (rotas inexistentes normalizadas como `/api/*` ou `(non-api)`) | Não aplicável |
 | Identificador da requisição | UUID v4 gerado no servidor | Não correlaciona com identidade do titular |
-| Metadata estruturada | Objeto JSON sanitizado recursivamente | Chaves sensíveis são redigidas |
+| Metadata estruturada | Objeto JSON sanitizado recursivamente. Em `/api/generate-bets`, a auditoria (400 dias) inclui `budget`, `mode`, `strategy`, `betsCount`, `totalCost` e `totalNumbers`; os logs da aplicação (30 dias) registram ainda `remainingBudget` e `budgetUtilization` — nunca as dezenas escolhidas ou geradas | Chaves sensíveis são redigidas; vinculada apenas ao pseudônimo rotativo, sujeita a acesso e eliminação (Art. 18) |
 
 Esses dados são usados para:
 
