@@ -70,6 +70,7 @@ As classes A e B não esperam mais o RPC `drawsVersion()` em todo HIT.
 | Falha | Ponteiro corrompido ou ausente → RPC direto; erro no RPC → render sem cache |
 | Isolamento | Valor global e público; não depende de requisição nem de usuário |
 | Restauração de dados | A fusão compara o instante do RPC, não o valor: uma revisão menor (restauração de backup) substitui a anterior na próxima revalidação, dentro dos mesmos 120 s |
+| Relógios | `fetchedAt` vem do relógio de cada máquina. Se o relógio de outra máquina do colo estiver adiantado, o ponteiro dela vence a leitura local mais nova até o relógio local alcançá-lo: o HIT fica mais velho, aproximadamente o desvio a mais. Nenhuma página é gravada sob revisão errada, porque o MISS usa a própria leitura |
 
 Testes de isolamento exigidos antes de qualquer classe nova: mesma URL com e sem
 `Cookie`, duas origens/hosts, `Set-Cookie` nunca armazenado, query não vaza para a

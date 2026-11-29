@@ -247,6 +247,17 @@ describe('StatisticsEngine', () => {
       expect(history[4].contestNumber).toBe(6);
     });
 
+    it('keeps a missing Sena prize as null, as /api/dashboard always sent it', () => {
+      db.prepare(`
+        INSERT INTO draws (
+          contest_number, draw_date,
+          number_1, number_2, number_3, number_4, number_5, number_6, accumulated
+        ) VALUES (1, '2025-01-01', 1, 2, 3, 4, 5, 6, 1)
+      `).run();
+
+      expect(stats.getDrawHistory(1)[0]?.prizeSena).toBeNull();
+    });
+
     it('should default to RECENT_DRAWS_DEFAULT limit', () => {
       // Insert more draws than default limit
       for (let i = 1; i <= 100; i++) {

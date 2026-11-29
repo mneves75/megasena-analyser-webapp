@@ -193,7 +193,7 @@ export class StatisticsEngine {
     contestNumber: number;
     drawDate: string;
     numbers: number[];
-    prizeSena: number;
+    prizeSena: number | null;
     accumulated: boolean;
   }> {
     const snap = getDrawSnapshot(this.db);
@@ -202,7 +202,7 @@ export class StatisticsEngine {
       contestNumber: number;
       drawDate: string;
       numbers: number[];
-      prizeSena: number;
+      prizeSena: number | null;
       accumulated: boolean;
     }>(take);
 
@@ -221,7 +221,8 @@ export class StatisticsEngine {
           snap.numbers[b + 4]!,
           snap.numbers[b + 5]!,
         ],
-        prizeSena: Number.isNaN(ps) ? 0 : ps,
+        // /api/dashboard has always sent a stored NULL as null, not 0.
+        prizeSena: Number.isNaN(ps) ? null : ps,
         accumulated: (snap.flags[i]! & FLAG_ACCUMULATED) !== 0,
       };
     }
