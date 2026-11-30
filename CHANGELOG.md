@@ -7,6 +7,14 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [1.23.2] - 2026-11-30
+
+Otimização do `Dockerfile` e do `.dockerignore` para cache de camadas e builds incrementais, sem alterar nenhuma URL, layout, contrato de API ou comportamento de runtime.
+
+- Stage `deps`: instalação de `corepack@0.36.0` movida para antes dos manifestos (`package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `patches/`) e adição de cache mounts BuildKit para `COREPACK_HOME` e `--store-dir=/pnpm/store`.
+- Stage `runtime`: atualização de OpenSSL (`libssl3`/`libcrypto3`) e instalação de `curl` combinadas em uma única camada `apk`; `ENV`, `EXPOSE` e `HEALTHCHECK` elevados; `COPY --from=deps --link /deps/node_modules ./node_modules`, configs, `public/`, migrations e scripts posicionados antes das camadas voláteis (`package.json`, `lib/`, `server.ts`, standalone); remoção de `pnpm-lock.yaml`, `pnpm-workspace.yaml` e `patches/` do runtime.
+- Isolamento do standalone e contexto menor: `Dockerfile` copia explicitamente `dist/standalone/.next` e `dist/standalone/server.js` (nunca `dist/standalone/node_modules`), protegendo `/app/node_modules` Linux-musl mesmo em builds via tarball sem `.dockerignore`; `.dockerignore` passa a excluir `node_modules/`, `dist/standalone/node_modules/` e `dist/standalone/package.json`.
+
 ## [1.23.1] - 2026-11-29
 
 Fechamento dos achados de acompanhamento da auditoria de 1.23.0, sem mudar nenhuma URL, layout ou contrato de resposta da API.

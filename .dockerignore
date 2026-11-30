@@ -1,5 +1,6 @@
 # Dependencies
-# NOTE: node_modules is included for API server dependencies (zod, etc.)
+# Production node_modules are installed inside the Linux-musl `deps` stage.
+node_modules/
 # .pnp
 .pnp.js
 
@@ -12,6 +13,11 @@ dist/
 # Exclude other dist files but keep dist/standalone/
 !dist/standalone/
 !dist/standalone/**
+# Runtime dependencies come from the Linux-musl `deps` stage, never from the
+# host-traced standalone tree (avoids sending host/macOS node_modules in context).
+dist/standalone/node_modules/
+dist/standalone/node_modules/**
+dist/standalone/package.json
 # The re-include above wins over the root .env rules below; re-exclude any env
 # file the Next output tracing may have dragged into the standalone tree.
 dist/standalone/**/.env*

@@ -364,11 +364,12 @@ Saída esperada nos logs:
 
 ## Dockerfile
 
-O `Dockerfile` atual:
+O `Dockerfile` atual (`# syntax=docker/dockerfile:1.4`, multi-stage `deps` + `runtime`, otimizado para cache de camadas):
 
-- copia `dist/standalone/`
-- copia `public/`
-- copia `server.ts`, `lib/`, `package.json` e `tsconfig.json`
+- no stage `deps`, instala `corepack@0.36.0` antes dos manifestos e usa cache mounts BuildKit (`COREPACK_HOME` e `--store-dir=/pnpm/store`) para instalar dependências de produção Linux-musl via `pnpm install --prod --frozen-lockfile`
+- no stage `runtime`, combina o pin de segurança do OpenSSL e `curl` em uma única camada `apk` e ordena as camadas da menos volátil para a mais volátil: `node_modules` (`COPY --from=deps --link`), `bunfig.toml`/`tsconfig.json`, `public/`, migrations, scripts CLI, `package.json`, `lib/`, `server.ts` e por último `dist/standalone/.next` + `dist/standalone/server.js`
+- copia explicitamente apenas `dist/standalone/.next` e `dist/standalone/server.js` (e exclui `node_modules/`, `dist/standalone/node_modules/` e `dist/standalone/package.json` no `.dockerignore`), evitando sobrescrever `/app/node_modules` Linux-musl mesmo em builds por tarball sem `.dockerignore`
+- não leva `pnpm-lock.yaml`, `pnpm-workspace.yaml` nem `patches/` para o stage `runtime` (usados apenas no stage `deps`)
 - sobe `scripts/start-docker.ts`, que inicia o `server.ts` em Bun e o `server.js` standalone do Next
 - encerra filhos com `SIGTERM`, aguarda `process.exited` e escala para `SIGKILL` após o período de graça; `proc.killed` não deve ser usado como prova de que o processo saiu
 - usa health check em `http://localhost:3201/api/health`

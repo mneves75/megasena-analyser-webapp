@@ -20,12 +20,19 @@ FROM node:26.13.0-alpine@sha256:8996bb5821d62a8fd9bb27c1cb07462f3fdce6e47d640c6a
 
 WORKDIR /deps
 
+# Node 25+ não traz mais o corepack: instalamos a versão fixada antes dos
+# manifestos para manter esta camada em cache quando package.json/lockfile mudam.
+RUN npm install -g corepack@0.36.0 && corepack enable
+
 # pnpm gerencia dependências (nodeLinker: hoisted gera node_modules plano,
 # copiável para a imagem de runtime Bun). corepack respeita packageManager
-# (versão e hash sha512). Node 25+ não traz mais o corepack: instalamos a versão fixada.
+# (versão e hash sha512).
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY patches ./patches
-RUN npm install -g corepack@0.36.0 && corepack enable && pnpm install --prod --frozen-lockfile
+RUN --mount=type=cache,id=megasena-corepack,target=/root/.cache/node/corepack \
+    --mount=type=cache,id=megasena-pnpm-store,target=/pnpm/store \
+    COREPACK_HOME=/root/.cache/node/corepack \
+    pnpm install --prod --frozen-lockfile --store-dir=/pnpm/store
 
 # Stable Bun runtime pinned by immutable image digest.
 # Digest verified: 2026-09-15 / 1.4.2 via `docker buildx imagetools inspect oven/bun:1.4.2-alpine`
@@ -37,39 +44,13 @@ WORKDIR /app
 # The pinned base (re-verified 2026-09-25: upstream digest unchanged) still ships
 # OpenSSL 3.5.7, flagged HIGH by the blocking Trivy gate (CVE-2026-14456). The
 # version constraint fails the build if the fixed package is ever unavailable.
-# Drop it once the base image carries >= 3.5.8.
-RUN apk add --no-cache --upgrade 'libssl3>=3.5.8-r0' 'libcrypto3>=3.5.8-r0'
-
-# Install curl for healthcheck
-RUN apk add --no-cache curl
+# Drop the OpenSSL constraints once the base image carries >= 3.5.8.
+# Combined with curl (for HEALTHCHECK) in one layer to avoid a duplicate APK index fetch.
+RUN apk add --no-cache --upgrade 'libssl3>=3.5.8-r0' 'libcrypto3>=3.5.8-r0' curl
 
 # Runtime state must be writable by the non-root Bun user; application code stays
 # root-owned so a compromised process cannot persist by rewriting it.
 RUN mkdir -p /app/db /app/logs && chown bun:bun /app/db /app/logs
-
-# Copy pre-built Next.js standalone output
-# NOTE: Gere `dist/standalone/` com `bun run dist:standalone` antes do build da imagem
-COPY dist/standalone ./
-COPY public ./public
-
-# Copy API server source and dependencies (runs with Bun at runtime)
-COPY server.ts ./server.ts
-COPY lib ./lib
-COPY package.json ./package.json
-COPY pnpm-lock.yaml ./pnpm-lock.yaml
-COPY pnpm-workspace.yaml ./pnpm-workspace.yaml
-COPY patches ./patches
-COPY bunfig.toml ./bunfig.toml
-COPY tsconfig.json ./tsconfig.json
-
-# Copy production dependencies installed inside the Linux image build.
-COPY --from=deps /deps/node_modules ./node_modules
-
-# Copy database migrations to BOTH locations:
-# 1. /app/db/migrations - will be overwritten by volume mount (for fallback)
-# 2. /app/migrations-source - backup that won't be overwritten
-COPY db/migrations ./db/migrations
-COPY db/migrations ./migrations-source
 
 # Environment variables with defaults
 ENV NODE_ENV=production \
@@ -89,18 +70,45 @@ EXPOSE 80 3201
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
     CMD curl -f http://localhost:3201/api/health || exit 1
 
-# Copy startup script
-COPY scripts/start-docker.ts ./scripts/start-docker.ts
-COPY scripts/check-production-freshness.ts ./scripts/check-production-freshness.ts
-COPY scripts/check-edge-csp.ts ./scripts/check-edge-csp.ts
-# Operational data repair: re-hydrates prize columns on an already-populated
-# volume. Must run inside the container because the database lives in the volume,
-# not in the repository.
-COPY scripts/backfill-prizes.ts ./scripts/backfill-prizes.ts
+# Copy production dependencies installed inside the Linux image build.
+# Placed before volatile app/standalone layers (and linked independently) so
+# code or UI changes never invalidate or re-upload node_modules.
+COPY --from=deps --link /deps/node_modules ./node_modules
+
+# Rarely-changing runtime config and static assets
+COPY bunfig.toml tsconfig.json ./
+COPY public ./public
+
+# Copy database migrations to BOTH locations (no --link on /app/db so its
+# bun:bun ownership from the mkdir/chown layer above is preserved):
+# 1. /app/db/migrations - will be overwritten by volume mount (for fallback)
+# 2. /app/migrations-source - backup that won't be overwritten
+COPY db/migrations ./db/migrations
+COPY db/migrations ./migrations-source
+
+# Startup and operational CLI scripts (rarely change):
+# - backfill-prizes.ts + cli-args.ts: re-hydrate prize columns on a live volume
+# - import-draws.ts: append new draws from db/seed/draws.json without a file swap
+COPY scripts/start-docker.ts \
+     scripts/check-production-freshness.ts \
+     scripts/check-edge-csp.ts \
+     scripts/backfill-prizes.ts \
+     scripts/import-draws.ts \
+     ./scripts/
 COPY scripts/cli-args.ts ./scripts/cli-args.ts
-# Appends new draws from db/seed/draws.json to the live volume without a file
-# swap, so server-side audit/log rows survive (see docs/DEPLOY.md).
-COPY scripts/import-draws.ts ./scripts/import-draws.ts
+
+# Application metadata and API/shared source (change more often than deps/scripts)
+COPY package.json ./package.json
+COPY lib ./lib
+COPY server.ts ./server.ts
+
+# Copy pre-built Next.js standalone output last (most volatile layer).
+# Copy only .next and server.js (not dist/standalone/node_modules or package.json)
+# so host-traced files cannot overwrite the Linux-musl /app/node_modules even
+# when building from a tarball without .dockerignore.
+# NOTE: Gere `dist/standalone/` com `bun run dist:standalone` antes do build da imagem
+COPY dist/standalone/.next ./.next
+COPY dist/standalone/server.js ./server.js
 
 # Next.js writes optimized images and fetch-cache entries here at runtime.
 RUN mkdir -p /app/.next/cache && chown bun:bun /app/.next/cache

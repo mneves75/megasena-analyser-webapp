@@ -409,7 +409,11 @@ targets. Keep custom-domain bindings on subsequent builds and verify public
 version, data, CSP and Argent behavior after deployment. See `docs/DEPLOY.md`.
 
 Legacy Docker recovery path: manual (not auto-deploy). Docker runtime image is **runtime-only** — build locally,
-run `bun run dist:standalone`, ship `dist/standalone/`. Reverse proxy Traefik v3
+run `bun run dist:standalone`, ship `dist/standalone/`. The multi-stage `Dockerfile` caches
+`corepack@0.36.0` + BuildKit `pnpm` store mounts in `deps`, places Linux-musl `node_modules`
+(`COPY --from=deps --link`), configs, `public/`, migrations and scripts ahead of volatile app code,
+and copies only `dist/standalone/.next` + `dist/standalone/server.js` last so host-traced
+`node_modules` never overwrite `/app/node_modules`. Reverse proxy Traefik v3
 (Coolify), CDN Cloudflare; container `megasena-analyzer`; prod
 `https://megasena-analyzer.com.br`. After deploy, `bun run deploy:verify` must pass
 against public `/api/health` (stale version = not deployed). Staging requires an
