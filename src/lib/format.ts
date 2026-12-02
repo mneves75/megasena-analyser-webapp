@@ -1,12 +1,15 @@
 // Client components import this module: keep it free of zod and navigation hooks
 // (zod v4 probes eval on load, which the production CSP reports).
 import type { DrawNumberHistory, DrawRecord } from '@/lib/api/archive-contract';
-import { formatCurrency, formatNumber } from '@/lib/utils';
+import {
+  dezena,
+  formatBrl,
+  formatDrawDateBrasiliaPtBr,
+  formatDrawWeekdayPtBr,
+  formatNumberPtBr,
+} from '@/lib/format';
 
-/** Mega-Sena numbers are always written with two digits ("dezenas"). */
-export function dezena(number: number): string {
-  return String(number).padStart(2, '0');
-}
+export { dezena };
 
 /** Which of four equal bands of [min, max] a frequency falls in: 0 (rarest) to 3. */
 export function frequencyBand(value: number, min: number, max: number): 0 | 1 | 2 | 3 {
@@ -25,12 +28,10 @@ export function joinPtBr(items: readonly string[]): string {
 }
 
 export function countLabel(count: number, singular: string, plural: string): string {
-  return `${formatNumber(count)} ${count === 1 ? singular : plural}`;
+  return `${formatNumberPtBr(count)} ${count === 1 ? singular : plural}`;
 }
 
 const FIXED_DECIMAL_FORMATTERS = new Map<number, Intl.NumberFormat>();
-let brasiliaDateFormatter: Intl.DateTimeFormat | null = null;
-let weekdayUtcFormatter: Intl.DateTimeFormat | null = null;
 
 function getFixedDecimalFormatter(fractionDigits: number): Intl.NumberFormat {
   let formatter = FIXED_DECIMAL_FORMATTERS.get(fractionDigits);
@@ -44,24 +45,6 @@ function getFixedDecimalFormatter(fractionDigits: number): Intl.NumberFormat {
     }
   }
   return formatter;
-}
-
-function getBrasiliaDateFormatter(): Intl.DateTimeFormat {
-  brasiliaDateFormatter ??= new Intl.DateTimeFormat('pt-BR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    timeZone: 'America/Sao_Paulo',
-  });
-  return brasiliaDateFormatter;
-}
-
-function getWeekdayUtcFormatter(): Intl.DateTimeFormat {
-  weekdayUtcFormatter ??= new Intl.DateTimeFormat('pt-BR', {
-    weekday: 'long',
-    timeZone: 'UTC',
-  });
-  return weekdayUtcFormatter;
 }
 
 export function formatDecimal(value: number, fractionDigits = 1): string {
@@ -80,16 +63,16 @@ export function senaOutcome(draw: DrawRecord): string {
   }
   return `${countLabel(winners, 'aposta acertou', 'apostas acertaram')} as seis dezenas e ${
     winners === 1 ? 'recebeu' : 'receberam'
-  } ${formatCurrency(prize)}${winners > 1 ? ' cada' : ''}.`;
+  } ${formatBrl(prize)}${winners > 1 ? ' cada' : ''}.`;
 }
 
 /** Calendar date of an instant as seen in Brasília (the archive's audience). */
 export function formatDateInBrasilia(instant: string): string {
-  return getBrasiliaDateFormatter().format(new Date(instant));
+  return formatDrawDateBrasiliaPtBr(instant);
 }
 
 export function weekdayPtBr(isoDate: string): string {
-  return getWeekdayUtcFormatter().format(new Date(`${isoDate}T12:00:00Z`));
+  return formatDrawWeekdayPtBr(isoDate);
 }
 
 /** The drawn number that had been absent the longest before this draw, if any returned. */

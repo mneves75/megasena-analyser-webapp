@@ -2,22 +2,22 @@
 
 ## Superfícies de execução
 
-Produção e staging rodam num Worker Cloudflare (vinext) cuja API vive no Durable Object SQLite privado `MegaSenaData`; o caminho Next.js standalone + API Bun em Docker continua disponível apenas para uso local e recuperação. As seções Bun/proxy abaixo valem para esse caminho de recuperação, e versão pública, CSP e hidratação são verificadas no Worker depois de cada deploy.
+Produção e staging rodam num Worker Cloudflare (**TanStack Start** sobre `@cloudflare/vite-plugin`) cuja API vive no Durable Object SQLite privado `MegaSenaData`. Os caminhos legados Next.js/`vinext`, `standalone` e Docker foram aposentados na versão `2.0.0` (as referências históricas abaixo ficam apenas como registro das auditorias anteriores).
 
-No Worker, `lib/api/handler.ts` mantém validação, CORS, pseudonimização e headers defensivos. `cloudflare/worker.ts` usa `cf-connecting-ip` como metadado do visitante e encaminha a API para o Durable Object privado `MegaSenaData`. Chamadas server-side usam o binding `DATA`; um header público não autoriza bypass de rate limit. O Worker não marca chamada nenhuma como interna: uma chamada server-side sem IP de visitante entra no bucket compartilhado `unknown`. A isenção interna existe só no adaptador Bun (destino loopback com `INTERNAL_API_SECRET`). Os buckets de 100 requisições/minuto persistem no SQLite do objeto. `IP_HASH_SECRET` continua obrigatório, com no mínimo 32 caracteres.
+No Worker, `lib/api/handler.ts` mantém validação, CORS, pseudonimização e headers defensivos. `cloudflare/worker.ts` aplica resposta `404` imediata para sondagens de scanners (`lib/security/scanner-guard.ts`), usa `cf-connecting-ip` como metadado do visitante e encaminha a API para o Durable Object privado `MegaSenaData`. Chamadas server-side usam o binding `DATA`; um header público não autoriza bypass de rate limit. O Worker não marca chamada nenhuma como interna: uma chamada server-side sem IP de visitante entra no bucket compartilhado `unknown`. A isenção interna existe só no adaptador Bun local (`server.ts`, destino loopback com `INTERNAL_API_SECRET`). Os buckets de 100 requisições/minuto persistem no SQLite do objeto. `IP_HASH_SECRET` continua obrigatório, com no mínimo 32 caracteres.
 
 Banco e sinks de log são selecionados por contexto, sem reutilizar um banco global entre operações concorrentes. Ingestão valida antes da transação e grava concursos/caches atomicamente. Importação, status e atualização ficam privados ao binding; verificar a impossibilidade de acesso por HTTP público como controle negativo de staging. Logs, auditoria e backup mantêm os limites existentes. A observabilidade do Worker está habilitada; os logs do provedor são distintos da retenção SQL da aplicação (ver docs/LGPD-COMPLIANCE.md); não registrar segredos, IPs brutos ou dados privados em logs públicos.
 
 ## CSP em produção
 
-O projeto usa CSP nonce-based em `proxy.ts` e `lib/security/csp.ts`.
+O projeto usa CSP nonce-based em `cloudflare/worker.ts`, `src/lib/csp-nonce.ts` e `lib/security/csp.ts`.
 
 - `script-src` de produção usa `nonce` + `strict-dynamic` e não usa `unsafe-inline`.
 - `style-src` de produção usa o mesmo `nonce`, não usa `unsafe-inline` e não libera hosts externos. Não há exceção `style-src-attr`: sem diretiva própria, os atributos `style` seguem `style-src`, que não aceita `unsafe-inline`. O HTML do servidor não renderiza `style=`.
-- `font-src` e `connect-src` aceitam só a própria origem (`font-src` também `data:`): `next/font` hospeda a fonte no site e só o servidor fala com a CAIXA.
-- O código do navegador não importa `zod`: o zod v4 testa `eval` ao carregar e a CSP, sem `unsafe-eval`, registra violação. Validação com zod fica no servidor (`app/_lib/route-params.ts`, `lib/api/`); `tests/components/client-bundle-boundary.test.tsx` guarda essa fronteira.
-- `proxy.ts` não emite `upgrade-insecure-requests` nem HSTS, porque o standalone do Next pode derivar `request.url` de headers encaminhados antes do middleware validar o peer; aplique HSTS no reverse proxy que termina TLS.
-- JSON-LD deve passar pelos componentes em `components/seo/json-ld.tsx`, que aplicam nonce e escapam `<`.
+- `font-src` e `connect-src` aceitam só a própria origem (`font-src` também `data:`): a fonte `Archivo` é auto-hospedada em `public/fonts/` e só o servidor fala com a CAIXA.
+- O código do navegador não importa `zod` nem módulos server-only (`AsyncLocalStorage`, `lib/logger.ts`): o zod v4 testa `eval` ao carregar e a CSP, sem `unsafe-eval`, registra violação. Validação com zod fica nos handlers de servidor (`src/lib/*.server.ts`, `lib/api/`); `tests/components/client-bundle-boundary.test.tsx` guarda essa fronteira.
+- HSTS (`Strict-Transport-Security`) é aplicado em `cloudflare/worker.ts` somente para requisições HTTPS reais em produção (`ENVIRONMENT=production`).
+- JSON-LD passa pelos componentes em `components/seo/json-ld.tsx`, que aplicam nonce e escapam `<`, `>`, `&`, U+2028 e U+2029.
 
 ### Verificação de CSP na borda
 
@@ -186,24 +186,17 @@ não estiverem instaladas, rode `pnpm install --frozen-lockfile`.
 
 Os overrides em `pnpm-workspace.yaml` (chave `overrides`) existem para manter `pnpm audit` limpo contra vulnerabilidades transitivas enquanto os pacotes ascendentes ainda não resolvem versões seguras. O campo `overrides` top-level do `package.json` (formato npm/Bun) é ignorado silenciosamente pelo pnpm — nunca declare pins lá.
 
-Overrides atuais de segurança:
+Overrides atuais de segurança em `pnpm-workspace.yaml` mantêm `pnpm audit` limpo contra vulnerabilidades transitivas (o override/patch legado de `braces@3.0.3` foi removido em `2.0.0` após a eliminação da árvore de dependências do Next.js/`eslint-config-next`, restando apenas a exceção documentada e testada de `minimatch` `3.1.4` em ferramentas dev via `bun run security:audit-exceptions`):
 
-Next.js e eslint-config-next usam 16.4.6, fora do intervalo afetado por
-[GHSA-vcvr-r3jv-pc5j](https://github.com/advisories/GHSA-vcvr-r3jv-pc5j) e dos avisos corrigidos em 16.4.1,
-como os críticos [GHSA-2464-fhr4-w9xw](https://github.com/advisories/GHSA-2464-fhr4-w9xw) e
-[GHSA-673q-mjm6-r5xr](https://github.com/advisories/GHSA-673q-mjm6-r5xr).
-Os peers de desenvolvimento têm overrides específicos para `ajv-formats>ajv`
-(API AJV 8, preservando AJV 6 no ESLint) e `css-tree >=3.2.1 <4`.
-`pnpm peers check` deve confirmar compatibilidade além do audit de segurança.
-
-- `@babel/core`
 - `brace-expansion >=5.0.12` (GHSA-q2hr-2g5m-vwhr, GHSA-qhr7-859c-m2p7, GHSA-6j4f-fj2g-mc7p)
+- `cross-spawn >=7.0.6`
 - `fast-uri >=3.1.8 <4` (GHSA-hrr3-gc8f-f4qj)
 - `flatted`
 - `js-yaml`
 - `picomatch`
 - `postcss`
-- `ws`
+- `terser`
+- `ws >=8.17.1`
 
 Remova um override apenas quando:
 
@@ -211,31 +204,9 @@ Remova um override apenas quando:
 2. `pnpm install` atualizar o `pnpm-lock.yaml` sem reintroduzir a versão vulnerável;
 3. `pnpm audit` continuar retornando `No known vulnerabilities found`;
 4. `bun run lint`, `bun run typecheck`, `bun run test -- --run --coverage`, `bun run test:sqlite` e `bun run build` passarem, com verificação de UI pelo Argent nesta revisão conforme o README.
-### Mitigação local de `braces`
+### Remoção do patch legado de `braces` (2.0.0)
 
-[GHSA-vfj7-8cjw-p6xm](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm)
-afeta `braces <=3.0.3` por esgotamento da pilha. Em 2026-10-03, o registro
-não publica uma versão corrigida. O pacote entra pelas ferramentas de build.
-O limite de caracteres existente não limita a profundidade dos padrões.
-
-O override fixa `3.0.3` e o patch pnpm limita chaves e parênteses a 100 níveis.
-Antes de `compile`, `expand` e `stringify`, uma validação iterativa também
-protege ASTs fornecidas diretamente: rejeita profundidade excessiva, ciclos,
-cadeias cíclicas de pais e árvores acima de 20.000 visitas. Opções do chamador
-não aumentam esses limites. Campos escalares da AST têm seus tipos validados
-antes de qualquer coerção. Padrões comuns, ranges, literais e o limite aceito
-têm controles positivos em `tests/security/braces.test.ts`.
-
-O audit do registro enxerga a versão original, sem avaliar patches locais.
-Por isso, `auditConfig.ignoreGhsas` tem uma exceção somente para esse advisory.
-Todos os caminhos de audit no CI executam **antes** `bun run security:audit-exceptions`,
-contra a dependência realmente instalada. A suíte falha sem a proteção; a
-exceção não libera outro advisory. Localmente, execute esse gate antes de
-`pnpm audit`. A proteção deve ser reavaliada em cada atualização de dependências.
-
-Quando houver versão oficial corrigida, atualize o lockfile e remova juntos o
-override, o patch e essa exceção, após executar a regressão e os gates completos.
-Mantenha testes relevantes para provar que a correção oficial cobre os casos.
+Até a versão 1.23.2, ferramentas ligadas ao Next.js/`eslint-config-next` puxavam `braces <=3.0.3` ([GHSA-vfj7-8cjw-p6xm](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm)) e exigiam override, patch pnpm e exceção em `auditConfig.ignoreGhsas`. Com a migração para TanStack Start/Vite na versão 2.0.0, esse ramo de dependências saiu do `pnpm-lock.yaml`, e tanto o patch quanto a exceção de `braces` foram removidos mantendo `pnpm audit` limpo.
 
 ### Exceção de audit para `minimatch` 3.1.4
 

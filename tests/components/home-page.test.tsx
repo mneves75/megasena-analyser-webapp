@@ -1,9 +1,16 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
-import { HomePageView, fetchHomeSnapshot } from '@/src/routes/index';
+import { HomePageView } from '@/src/routes/index';
+import { fetchHomeSnapshot } from '@/src/lib/page-loaders.server';
 
 async function HomePage() {
-  return <HomePageView {...(await fetchHomeSnapshot())} />;
+  const savedWindow = globalThis.window;
+  vi.stubGlobal('window', undefined);
+  try {
+    return <HomePageView {...(await fetchHomeSnapshot())} />;
+  } finally {
+    vi.stubGlobal('window', savedWindow);
+  }
 }
 
 vi.mock('@/components/seo/page-json-ld', () => ({ PageJsonLd: () => null }));

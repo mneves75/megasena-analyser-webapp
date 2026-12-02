@@ -2,9 +2,7 @@ import { Link, createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { PageJsonLd } from '@/components/seo/page-json-ld';
 import { Button } from '@/components/ui/button';
-import { fetchApi } from '@/lib/api/api-fetch';
-import { forwardedClientIpHeaders } from '@/lib/api/forwarded-client-ip';
-import { logger } from '@/lib/logger';
+import type { HomeSnapshot, LatestDraw } from '@/src/lib/page-loaders.server';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { pt } from '@/lib/i18n';
 import { generateFAQSchema } from '@/lib/seo/schemas';
@@ -58,54 +56,10 @@ const homeFaqs = [
   },
 ] as const;
 
-interface LatestDraw {
-  contestNumber: number;
-  drawDate: string;
-  numbers: number[];
-  prizeSena: number;
-  accumulated: boolean;
-}
-
-interface HomeSnapshot {
-  latestDraw: LatestDraw | null;
-  lastContestNumber: number | null;
-  /** True only when this request fetched the latest draw; false for every fallback. */
-  fresh: boolean;
-}
-
-export async function fetchHomeSnapshot(): Promise<HomeSnapshot> {
-  try {
-    const response = await fetchApi('/api/dashboard', {
-      headers: await forwardedClientIpHeaders(),
-      cache: 'no-store',
-      timeoutMs: 8000,
-    });
-
-    if (!response.ok) {
-      throw new Error(`Home snapshot request failed: ${response.status}`);
-    }
-
-    const data = (await response.json()) as {
-      statistics?: { lastContestNumber?: number };
-      recentDraws?: LatestDraw[];
-    };
-
-    const latestDraw = data.recentDraws?.[0] ?? null;
-    return {
-      latestDraw,
-      lastContestNumber: data.statistics?.lastContestNumber ?? latestDraw?.contestNumber ?? null,
-      fresh: latestDraw !== null,
-    };
-  } catch (error) {
-    logger.warn('home.snapshot_fallback', {
-      route: '/api/dashboard',
-      errorMessage: error instanceof Error ? error.message : String(error),
-    });
-    return { latestDraw: null, lastContestNumber: null, fresh: false };
-  }
-}
-
-const getHomeSnapshot = createServerFn({ method: 'GET' }).handler(() => fetchHomeSnapshot());
+const getHomeSnapshot = createServerFn({ method: 'GET' }).handler(async () => {
+  const { fetchHomeSnapshot } = await import('@/src/lib/page-loaders.server');
+  return fetchHomeSnapshot();
+});
 
 export const Route = createFileRoute('/')({
   loader: () => getHomeSnapshot(),
@@ -214,7 +168,9 @@ function HomeLatestDraw({
       <dl className="border-t border-border pt-4">
         <dt className="text-sm text-muted-foreground">Prêmio da sena</dt>
         <dd className="font-condensed text-2xl font-semibold tabular-nums">
-          {draw.accumulated || draw.prizeSena <= 0 ? 'Acumulou' : formatCurrency(draw.prizeSena)}
+          {draw.accumulated || draw.prizeSena === null || draw.prizeSena <= 0
+            ? 'Acumulou'
+            : formatCurrency(draw.prizeSena)}
         </dd>
       </dl>
       <p>

@@ -95,12 +95,18 @@ export async function fetchApi(
 
   try {
     if (serverTransport) {
-      return await serverTransport(new Request(url, { ...init, headers, signal: controller.signal }));
+      const requestInit: RequestInit = {
+        ...init,
+        ...(init.redirect === 'error' ? { redirect: 'manual' as const } : {}),
+        headers,
+        signal: controller.signal,
+      };
+      return await serverTransport(new Request(url, requestInit));
     }
     return await fetch(url, { ...init, headers, signal: controller.signal });
   } catch (error) {
     logger.warn('api.fetch_failed', {
-      targetUrl: url,
+      targetUrl: serverTransport ? path : url,
       errorMessage: error instanceof Error ? error.message : String(error),
     });
     throw error;

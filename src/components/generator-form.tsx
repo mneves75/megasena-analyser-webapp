@@ -36,6 +36,20 @@ export function GeneratorForm(): React.JSX.Element {
     };
   }, []);
 
+  useEffect(() => {
+    if (formState.error) {
+      errorRef.current?.focus({ preventScroll: true });
+      errorRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+    }
+  }, [formState.error]);
+
+  useEffect(() => {
+    if (formState.result) {
+      resultsRef.current?.focus({ preventScroll: true });
+      resultsRef.current?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+    }
+  }, [formState.result]);
+
   const maxBudget =
     mode === BET_GENERATION_MODE.OPTIMIZED
       ? BET_GENERATION_LIMITS.OPTIMIZED_MAX_BUDGET
@@ -53,15 +67,12 @@ export function GeneratorForm(): React.JSX.Element {
 
       if ('error' in data) {
         dispatch({ type: 'FAIL', requestId, message: data.error });
-        requestAnimationFrame(() => errorRef.current?.focus());
         return;
       }
       dispatch({ type: 'SUCCEED', requestId, result: data });
-      requestAnimationFrame(() => resultsRef.current?.focus());
     } catch {
       if (!isMountedRef.current) return;
       dispatch({ type: 'FAIL', requestId, message: pt.generatorForm.errorFallback });
-      requestAnimationFrame(() => errorRef.current?.focus());
     }
   }
 
@@ -101,7 +112,7 @@ export function GeneratorForm(): React.JSX.Element {
         ref={resultsRef}
         tabIndex={-1}
         aria-live="polite"
-        className="mt-8 min-h-[26rem] focus-visible:outline-none"
+        className="mt-8 min-h-[100svh] scroll-mt-20 focus-visible:outline-none"
       >
         {formState.error && (
           <div

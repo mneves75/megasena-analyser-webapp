@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-Statistical analyzer for Brazil's Mega-Sena lottery, built with Next.js 16, React 19,
+Statistical analyzer for Brazil's Mega-Sena lottery, built with TanStack Start, React 19,
 TypeScript, and SQLite. It fetches historical draws from the official CAIXA API into a
 local database, runs frequency/pattern statistics, and generates budget-constrained
 betting strategies. It makes **no predictions** — lottery outcomes are random and the
@@ -29,18 +29,16 @@ domain attachment after data and rollback acceptance. Ordinary builds do not cut
 
 ## Architecture
 
-- **Framework**: Next.js 16 with App Router (`app/` holds pages only)
-- **API**: `lib/api/handler.ts` owns the shared contract. The local/VPS Bun adapter
-  `server.ts` listens on port 3201; `next.config.js` forwards requests to it. The
-  production and staging Worker uses private `DATA` binding to `MegaSenaData`. No `app/api/`.
-- **Middleware**: `proxy.ts` (Next 16 renamed `middleware` → `proxy`) mints the
-  per-request CSP nonce and sets page security headers
+- **Framework**: TanStack Start (`@tanstack/react-start` + `@tanstack/react-router`) over `@cloudflare/vite-plugin` (`src/routes/` holds routes, `src/lib/*.server.ts` holds `.handler()` dynamic-imported server loaders)
+- **API**: `lib/api/handler.ts` owns the shared contract. The local Bun adapter
+  `server.ts` listens on port 3201. The production and staging Worker uses private `DATA` binding to `MegaSenaData`.
+- **CSP & Edge Cache**: `cloudflare/worker.ts` mints the per-request CSP nonce (`src/lib/csp-nonce.ts`), applies page security headers (`buildCsp` + `buildSecurityHeaders`), drops scanner probes with fast 404 (`lib/security/scanner-guard.ts`), serves pre-rendered PNGs from `ASSETS` with pure-TS PNG fallback, and wraps cacheable HTML in `lib/cloudflare/edge-cache.ts`; the API handler uses `buildApiSecurityHeaders`.
 - **Database**: SQLite via Bun's native `bun:sqlite` (not `better-sqlite3`), WAL mode,
   migrations in `db/migrations/`
-- **Runtime**: Bun `>=1.4.2` on local/VPS; production and staging Cloudflare paths use Workers
-  with vinext/Vite and SQLite Durable Object storage.
+- **Runtime**: Bun `>=1.4.2` for local scripts/SQLite; production and staging Cloudflare paths use Workers
+  with TanStack Start/Vite and SQLite Durable Object storage (with lazy seed bootstrap in `cloudflare/data-object.ts`).
 - **Deps**: pnpm 11 (`pnpm-lock.yaml`); overrides live in `pnpm-workspace.yaml`
-- **Styling**: Tailwind CSS with a semantic-token design system
+- **Styling**: Tailwind CSS 4 with a semantic-token design system (`src/styles/globals.css`)
 - **Type Safety**: strict TypeScript throughout
 
 ## Key Modules
@@ -88,10 +86,10 @@ domain attachment after data and rollback acceptance. Ordinary builds do not cut
   in `proxy.ts`) and the API header set (`buildApiSecurityHeaders` in `lib/api/handler.ts`)
 - `pseudonymize.ts` HMACs client IPs with `IP_HASH_SECRET`
 
-### UI Components (`components/`)
+### UI Components (`components/`, `src/components/`)
 
-- A hand-written `Button` in `components/ui/` (no shadcn/ui), `number-field.tsx` (the 6×10 field of sixty), `figures.tsx` (server-rendered SVG `Bar`/`Columns`; no chart library), `error-state.tsx`, and the archive vocabulary in `app/_components/archive-ui.tsx` and `app/_components/latest-draw-figure.tsx`
-- Design tokens in `app/globals.css`
+- A hand-written `Button` in `components/ui/` (no shadcn/ui), `number-field.tsx` (the 6×10 field of sixty), `figures.tsx` (server-rendered SVG `Bar`/`Columns`; no chart library), `error-state.tsx`, and the archive vocabulary in `src/components/archive-ui.tsx`, `src/components/latest-draw-figure.tsx`, `src/components/edge-cacheable.tsx`, `src/components/generator-form.tsx`
+- Design tokens in `src/styles/globals.css`
 
 ## Important Patterns
 
@@ -144,11 +142,13 @@ verify it with `bun run test:cloudflare`; the Bun CLI does not migrate remote st
 
 ## Testing
 
-- Vitest: `tests/lib/`, `tests/components/`, `tests/scripts/`; Playwright: `tests/app/`
+- Vitest: `tests/lib/`, `tests/components/`, `tests/routes/`, `tests/scripts/`, `tests/formal/`, `tests/properties/`, `tests/cloudflare/`; legacy Playwright specs in `tests/app/`
 - Coverage thresholds over `components/**` and `lib/**` ratchet toward 80% (`vitest.config.ts`)
 - `bun run test -- --run`
 - `bun run test:sqlite` verifies real SQLite delay analytics through the guarded disposable fixture reset.
-- For this review, browser/UI acceptance uses Argent; do not run Playwright.
+- For UI verification, use Argent Chromium (`bun run test:argent` and `qa-generator-ptbr-budget`).
+
+The Cloudflare path adds `build:cloudflare`, `build:cloudflare:production` and `test:cloudflare` for Worker/DO runtime evidence, including persistence, atomic ingestion and private-binding controls. Run Argent against this runtime. Existing coverage and Bun SQLite gates remain binding.
 
 ## Security Considerations
 

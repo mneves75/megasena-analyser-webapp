@@ -32,6 +32,26 @@ describe('archive UI in the client graph', () => {
   it('the error state stays out of archive-ui: error boundaries load on every route', async () => {
     const { readFileSync } = await import('node:fs');
     const source = readFileSync('components/error-state.tsx', 'utf8');
-    expect(source).not.toMatch(/from '@\/app\/_components\/archive-ui'/);
+    expect(source).not.toMatch(/from '@\/(?:src|app)\/_?components\/archive-ui'/);
+  });
+
+  it('page routes and shared UI never import server-only transport or request headers directly', async () => {
+    const { readFileSync, readdirSync, statSync } = await import('node:fs');
+    const path = await import('node:path');
+    const collectTsx = (dir: string): string[] =>
+      readdirSync(dir).flatMap((entry) => {
+        const full = path.join(dir, entry);
+        return statSync(full).isDirectory()
+          ? collectTsx(full)
+          : full.endsWith('.tsx')
+            ? [full]
+            : [];
+      });
+    const offenders = [...collectTsx('src/routes'), ...collectTsx('components')].filter((file) =>
+      /@\/lib\/api\/(?:forwarded-client-ip|archive-loader)|@tanstack\/react-start\/server/.test(
+        readFileSync(file, 'utf8')
+      )
+    );
+    expect(offenders).toEqual([]);
   });
 });

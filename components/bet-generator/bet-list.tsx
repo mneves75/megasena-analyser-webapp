@@ -116,6 +116,13 @@ export function BetList({ result, className }: BetListProps) {
 
       {totalPages > 1 && (
         <nav aria-label="Páginas de apostas" className="space-y-3">
+          <p className="text-center text-sm tabular-nums text-muted-foreground">
+            {pt.betGenerator.summary.pageInfoPrefix} {startIndex + 1}{' '}
+            {pt.betGenerator.summary.pageInfoMiddle} {Math.min(endIndex, result.bets.length)}{' '}
+            {pt.betGenerator.summary.pageInfoSuffix} {result.bets.length}{' '}
+            {pt.betGenerator.summary.betsLabel}
+          </p>
+
           {/* Mobile: Anterior/Próxima share the first row and the page numbers take a
               full row, so the pager keeps one height on every page. */}
           <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap sm:justify-center">
@@ -175,13 +182,6 @@ export function BetList({ result, className }: BetListProps) {
               {pt.betGenerator.summary.next}
             </Button>
           </div>
-
-          <p className="text-center text-sm tabular-nums text-muted-foreground">
-            {pt.betGenerator.summary.pageInfoPrefix} {startIndex + 1}{' '}
-            {pt.betGenerator.summary.pageInfoMiddle} {Math.min(endIndex, result.bets.length)}{' '}
-            {pt.betGenerator.summary.pageInfoSuffix} {result.bets.length}{' '}
-            {pt.betGenerator.summary.betsLabel}
-          </p>
         </nav>
       )}
     </div>

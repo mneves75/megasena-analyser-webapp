@@ -36,7 +36,7 @@ async function read<T>(
   const response = await fetchApi(path, {
     ...(headers && { headers }),
     cache: 'no-store',
-    redirect: 'error',
+    redirect: 'manual',
     timeoutMs,
   }, 'server');
   if (!response.ok) {

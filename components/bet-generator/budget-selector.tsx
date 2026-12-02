@@ -32,7 +32,7 @@ export function BudgetSelector({
   isOptimizedMode = false,
   className,
 }: BudgetSelectorProps) {
-  const [inputValue, setInputValue] = useState(value.toString().replace('.', ','));
+  const [inputValue, setInputValue] = useState(() => value.toString().replace('.', ','));
   const presetsLabelId = useId();
   const numericInputValue = parseBudget(inputValue);
   // An empty or unparseable field reads as 0, so it shows the minimum message:
@@ -118,7 +118,7 @@ export function BudgetSelector({
       {value >= min && (
         <dl className="flex items-baseline justify-between border-y-2 border-y-primary py-3">
           <dt className="text-sm text-muted-foreground">{pt.betGenerator.budget.selectedBudget}</dt>
-          <dd className="font-condensed text-2xl font-semibold tabular-nums text-foreground">
+          <dd className="min-w-36 text-right font-condensed text-2xl font-semibold tabular-nums text-foreground">
             {formatCurrency(value)}
           </dd>
         </dl>

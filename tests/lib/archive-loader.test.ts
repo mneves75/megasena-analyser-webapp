@@ -55,20 +55,22 @@ describe('trusted SSR archive reads', () => {
       expect(new URL(String(url)).pathname).toMatch(/^\/api\//);
       expect(new Headers(options?.headers).get('cf-connecting-ip')).toBe('203.0.113.1');
       expect(options?.cache).toBe('no-store');
-      expect(options?.redirect).toBe('error');
+      expect(options?.redirect).toBe('manual');
     }
   });
 
-  it('maps expected missing views to null and propagates all other HTTP failures', async () => {
+  it('maps expected missing views to null and propagates all other HTTP and redirect failures', async () => {
     vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(new Response('missing', { status: 404 }))
       .mockResolvedValueOnce(new Response('missing', { status: 404 }))
       .mockResolvedValueOnce(new Response('missing', { status: 404 }))
+      .mockResolvedValueOnce(new Response('redirect', { status: 302 }))
       .mockResolvedValueOnce(new Response('slow down', { status: 429 }))
       .mockResolvedValueOnce(new Response('unavailable', { status: 503 }));
     await expect(fetchContestDetail(99)).resolves.toBeNull();
     await expect(fetchDrawsArchivePage(2030)).resolves.toBeNull();
     await expect(fetchNumbersIndex()).rejects.toMatchObject({ status: 404 });
+    await expect(fetchDashboardSummary()).rejects.toMatchObject({ status: 302 });
     await expect(fetchContestDetail(1)).rejects.toMatchObject({ status: 429 });
     await expect(fetchDashboardSummary()).rejects.toMatchObject({ status: 503 });
   });

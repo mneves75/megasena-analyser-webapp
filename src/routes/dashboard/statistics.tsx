@@ -6,12 +6,9 @@ import { PageJsonLd } from '@/components/seo/page-json-ld';
 import { cn, formatCurrency, formatDate, formatDecimal, formatNumber } from '@/lib/utils';
 import { SectionNav, type StatisticsSection } from '@/components/statistics/section-nav';
 import { STATISTICS_DISPLAY } from '@/lib/constants';
-import type { DrawStatistics, NumberFrequency, Pattern } from '@/lib/analytics/statistics';
+import type { NumberFrequency, Pattern } from '@/lib/analytics/statistics';
 import type { DelayStats } from '@/lib/analytics/delay-analysis';
-import type { DecadeStats } from '@/lib/analytics/decade-analysis';
 import type { PairStats } from '@/lib/analytics/pair-analysis';
-import type { ParityStats } from '@/lib/analytics/parity-analysis';
-import type { PrimeStats } from '@/lib/analytics/prime-analysis';
 import type { SumStats } from '@/lib/analytics/sum-analysis';
 import type { StreakStats } from '@/lib/analytics/streak-analysis';
 import type { PrizeCorrelation } from '@/lib/analytics/prize-correlation';
@@ -35,104 +32,14 @@ import {
   wideCellClass,
 } from '@/src/components/archive-ui';
 import { EdgeCacheable } from '@/src/components/edge-cacheable';
-import { logger } from '@/lib/logger';
+import type { StatisticsLoaderData } from '@/src/lib/page-loaders.server';
 import { pt } from '@/lib/i18n';
 import { buildPageMetadata } from '@/lib/seo/metadata';
-import { buildApiUrl, fetchApi } from '@/lib/api/api-fetch';
-import { forwardedClientIpHeaders } from '@/lib/api/forwarded-client-ip';
 
-interface StatisticsApiResponse {
-  summary: DrawStatistics;
-  frequencies: NumberFrequency[];
-  patterns: Pattern[];
-  delays?: DelayStats[];
-  delayDistribution?: Array<{ category: string; count: number }>;
-  decades?: DecadeStats[];
-  pairs?: PairStats[];
-  parity?: ParityStats[];
-  parityStats?: {
-    mostCommon: ParityStats;
-    leastCommon: ParityStats;
-    balancedPercentage: number;
-  };
-  primes?: PrimeStats;
-  sumStats?: SumStats;
-  hotNumbers?: StreakStats[];
-  coldNumbers?: StreakStats[];
-  luckyNumbers?: PrizeCorrelation[];
-  unluckyNumbers?: PrizeCorrelation[];
-}
-
-const STATISTICS_CACHE_TTL_MS = 10 * 60 * 1000;
-let cachedStatistics: { data: StatisticsApiResponse; fetchedAt: number } | null = null;
-
-export interface StatisticsLoaderData {
-  data: StatisticsApiResponse;
-  fresh: boolean;
-}
-
-export async function fetchStatisticsData(): Promise<StatisticsLoaderData> {
-  const params = new URLSearchParams({
-    delays: 'true',
-    decades: 'true',
-    pairs: 'true',
-    parity: 'true',
-    primes: 'true',
-    sum: 'true',
-    streaks: 'true',
-    prize: 'true',
-  });
-
-  const url = buildApiUrl(`/api/statistics?${params}`);
-  let responseErrorLogged = false;
-
-  try {
-    const response = await fetchApi(`/api/statistics?${params}`, {
-      headers: await forwardedClientIpHeaders(),
-      cache: 'no-store',
-      timeoutMs: 15000,
-    });
-
-    if (!response.ok) {
-      const text = await response.text();
-      logger.error('statistics.api_response_error', new Error('Statistics API error'), {
-        statusCode: response.status,
-        statusText: response.statusText,
-        route: '/api/statistics',
-        responseBodyLength: text.length,
-        responseBodySnippet: text.slice(0, 120),
-      });
-      responseErrorLogged = true;
-      throw new Error(`Não foi possível carregar as estatísticas: ${response.statusText}`);
-    }
-
-    const data = (await response.json()) as StatisticsApiResponse;
-    cachedStatistics = { data, fetchedAt: Date.now() };
-    return { data, fresh: true };
-  } catch (error) {
-    const cached = cachedStatistics;
-    const now = Date.now();
-    if (cached && now - cached.fetchedAt <= STATISTICS_CACHE_TTL_MS) {
-      logger.warn('statistics.fetch_fallback_cache', {
-        route: '/api/statistics',
-        targetUrl: url,
-        cacheAgeMs: now - cached.fetchedAt,
-        errorMessage: error instanceof Error ? error.message : String(error),
-      });
-      return { data: cached.data, fresh: false };
-    }
-
-    if (!responseErrorLogged) {
-      logger.error('statistics.fetch_failed', error, {
-        route: '/api/statistics',
-        targetUrl: url,
-      });
-    }
-    throw error;
-  }
-}
-
-const getStatisticsDataFn = createServerFn({ method: 'GET' }).handler(() => fetchStatisticsData());
+const getStatisticsDataFn = createServerFn({ method: 'GET' }).handler(async () => {
+  const { fetchStatisticsData } = await import('@/src/lib/page-loaders.server');
+  return fetchStatisticsData();
+});
 
 const SECTION_SCROLL_MARGIN = 'scroll-mt-[calc(var(--app-header-height,4rem)_+_3.5rem)]';
 

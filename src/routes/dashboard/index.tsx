@@ -9,7 +9,7 @@ import {
   formatNumber,
   formatPercentage,
 } from '@/lib/utils';
-import type { DrawStatistics, NumberFrequency } from '@/lib/analytics/statistics';
+import type { NumberFrequency } from '@/lib/analytics/statistics';
 import { countLabel, dezena } from '@/src/lib/format';
 import {
   ArchiveLink,
@@ -32,97 +32,17 @@ import {
 } from '@/src/components/archive-ui';
 import { LatestDrawFigure } from '@/src/components/latest-draw-figure';
 import { EdgeCacheable } from '@/src/components/edge-cacheable';
-import { logger } from '@/lib/logger';
+import type { DashboardLoaderData, HotNumber, RecentDraw } from '@/src/lib/page-loaders.server';
 import { pt } from '@/lib/i18n';
 import { buildPageMetadata } from '@/lib/seo/metadata';
-import { buildApiUrl, fetchApi } from '@/lib/api/api-fetch';
-import { forwardedClientIpHeaders } from '@/lib/api/forwarded-client-ip';
-
-interface RecentDraw {
-  contestNumber: number;
-  drawDate: string;
-  numbers: number[];
-  prizeSena: number;
-  accumulated: boolean;
-}
 
 const senaPrize = (draw: RecentDraw): string =>
   draw.accumulated ? 'Acumulou' : formatCurrency(draw.prizeSena);
 
-interface HotNumber {
-  number: number;
-  recentOccurrences: number;
-  trend: 'hot' | 'normal' | 'cold';
-  streakIntensity: number;
-}
-
-interface DashboardApiResponse {
-  statistics: DrawStatistics;
-  recentDraws: RecentDraw[];
-  hotNumbers?: HotNumber[];
-}
-
-const DASHBOARD_CACHE_TTL_MS = 5 * 60 * 1000;
-let cachedDashboard: { data: DashboardApiResponse; fetchedAt: number } | null = null;
-
-export interface DashboardLoaderData {
-  data: DashboardApiResponse;
-  fresh: boolean;
-}
-
-export async function fetchDashboardData(): Promise<DashboardLoaderData> {
-  const url = buildApiUrl('/api/dashboard');
-  let responseErrorLogged = false;
-
-  try {
-    const response = await fetchApi('/api/dashboard', {
-      headers: await forwardedClientIpHeaders(),
-      cache: 'no-store',
-      timeoutMs: 12000,
-    });
-
-    if (!response.ok) {
-      const text = await response.text();
-      logger.error('dashboard.api_response_error', new Error('Dashboard API error'), {
-        statusCode: response.status,
-        statusText: response.statusText,
-        route: '/api/dashboard',
-        responseBodyLength: text.length,
-        responseBodySnippet: text.slice(0, 120),
-      });
-      responseErrorLogged = true;
-      throw new Error(
-        `Não foi possível carregar os dados do painel: ${response.status} ${response.statusText}`
-      );
-    }
-
-    const data = (await response.json()) as DashboardApiResponse;
-    cachedDashboard = { data, fetchedAt: Date.now() };
-    return { data, fresh: true };
-  } catch (error) {
-    const cached = cachedDashboard;
-    const now = Date.now();
-    if (cached && now - cached.fetchedAt <= DASHBOARD_CACHE_TTL_MS) {
-      logger.warn('dashboard.fetch_fallback_cache', {
-        route: '/api/dashboard',
-        targetUrl: url,
-        cacheAgeMs: now - cached.fetchedAt,
-        errorMessage: error instanceof Error ? error.message : String(error),
-      });
-      return { data: cached.data, fresh: false };
-    }
-
-    if (!responseErrorLogged) {
-      logger.error('dashboard.fetch_failed', error, {
-        route: '/api/dashboard',
-        targetUrl: url,
-      });
-    }
-    throw error;
-  }
-}
-
-const getDashboardDataFn = createServerFn({ method: 'GET' }).handler(() => fetchDashboardData());
+const getDashboardDataFn = createServerFn({ method: 'GET' }).handler(async () => {
+  const { fetchDashboardData } = await import('@/src/lib/page-loaders.server');
+  return fetchDashboardData();
+});
 
 export const Route = createFileRoute('/dashboard/')({
   loader: () => getDashboardDataFn(),

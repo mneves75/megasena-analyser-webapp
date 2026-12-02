@@ -3,6 +3,12 @@ import handler from '@tanstack/react-start/server-entry';
 import type { MegaSenaData } from './data-object';
 import { buildCsp, buildSecurityHeaders, HSTS_HEADER_VALUE } from '../lib/security/csp';
 import { withDrawsEdgeCache, type EdgeCache } from '../lib/cloudflare/edge-cache';
+import {
+  CONTEST_OG_CACHE_CONTROL,
+  renderBrandIconPng,
+  renderDefaultOgPng,
+} from '../lib/og/contest-png';
+import { isScannerProbePath } from '../lib/security/scanner-guard';
 import { BASE_URL } from '../lib/constants';
 import siteDomains from '../lib/site-domains.json';
 
@@ -10,11 +16,21 @@ export { MegaSenaData } from './data-object';
 
 interface WorkerEnv {
   DATA: DurableObjectNamespace<MegaSenaData>;
-  ASSETS: Fetcher;
+  ASSETS?: Fetcher;
   APP_VERSION?: string;
   DEPLOYMENT_STAGE?: string;
   ENVIRONMENT?: string;
 }
+
+const STATIC_BRAND_IMAGE_ASSETS = new Map<
+  string,
+  { assetPath: string; fallback: () => Promise<Uint8Array<ArrayBuffer>> }
+>([
+  ['/opengraph-image', { assetPath: '/og-default.png', fallback: renderDefaultOgPng }],
+  ['/twitter-image', { assetPath: '/og-default.png', fallback: renderDefaultOgPng }],
+  ['/icon', { assetPath: '/icon.png', fallback: () => renderBrandIconPng(32) }],
+  ['/apple-icon', { assetPath: '/apple-icon.png', fallback: () => renderBrandIconPng(180) }],
+]);
 
 function database() {
   const namespace = (env as unknown as WorkerEnv).DATA;
@@ -36,6 +52,46 @@ function generateNonce(): string {
     binary += String.fromCharCode(byte);
   }
   return btoa(binary);
+}
+
+async function serveBrandImage(
+  request: Request,
+  url: URL,
+  workerEnv: WorkerEnv,
+): Promise<Response | null> {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return null;
+  }
+  const entry = STATIC_BRAND_IMAGE_ASSETS.get(url.pathname);
+  if (!entry) {
+    return null;
+  }
+
+  if (workerEnv.ASSETS) {
+    const assetUrl = new URL(entry.assetPath, url.origin);
+    const assetResponse = await workerEnv.ASSETS.fetch(
+      new Request(assetUrl.toString(), { method: request.method, headers: request.headers }),
+    );
+    if (assetResponse.ok) {
+      const headers = new Headers(assetResponse.headers);
+      headers.set('Content-Type', 'image/png');
+      headers.set('Cache-Control', CONTEST_OG_CACHE_CONTROL);
+      return new Response(request.method === 'HEAD' ? null : assetResponse.body, {
+        status: 200,
+        headers,
+      });
+    }
+    await assetResponse.body?.cancel().catch(() => {});
+  }
+
+  const png = await entry.fallback();
+  return new Response(request.method === 'HEAD' ? null : png, {
+    status: 200,
+    headers: {
+      'Content-Type': 'image/png',
+      'Cache-Control': CONTEST_OG_CACHE_CONTROL,
+    },
+  });
 }
 
 async function renderPageWithSecurity(
@@ -76,18 +132,30 @@ const worker = {
     const preventIndexing = workerEnv.DEPLOYMENT_STAGE !== 'production';
     // The Worker receives the edge's actual URL; forwarded headers cannot assert TLS.
     const secure = workerEnv.ENVIRONMENT === 'production' && url.protocol === 'https:';
-    const response = !preventIndexing && siteDomains.redirectDomains.includes(url.hostname)
-      ? canonicalRedirect(url)
-      : preventIndexing && url.pathname === '/robots.txt'
-      ? new Response('User-agent: *\nDisallow: /\n', {
+
+    let response: Response;
+    if (!preventIndexing && siteDomains.redirectDomains.includes(url.hostname)) {
+      response = canonicalRedirect(url);
+    } else if (preventIndexing && url.pathname === '/robots.txt') {
+      response = new Response('User-agent: *\nDisallow: /\n', {
         headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-      })
-      : url.pathname.startsWith('/api/')
-      ? await database().handle(request, {
+      });
+    } else if (isScannerProbePath(url.pathname)) {
+      response = new Response('Not Found', {
+        status: 404,
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Cache-Control': 'no-store',
+        },
+      });
+    } else if (url.pathname.startsWith('/api/')) {
+      response = await database().handle(request, {
         clientIp: request.headers.get('cf-connecting-ip'),
         secure: url.protocol === 'https:',
-      })
-      : await withDrawsEdgeCache(
+      });
+    } else {
+      const staticImage = await serveBrandImage(request, url, workerEnv);
+      response = staticImage ?? await withDrawsEdgeCache(
         request,
         () => renderPageWithSecurity(request, generateNonce(), secure),
         {
@@ -99,6 +167,8 @@ const worker = {
           waitUntil: promise => context.waitUntil(promise),
         },
       );
+    }
+
     if (!preventIndexing && !secure) return response;
     const headers = new Headers(response.headers);
     if (preventIndexing) headers.set('X-Robots-Tag', 'noindex, nofollow');

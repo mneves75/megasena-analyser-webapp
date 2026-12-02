@@ -7,6 +7,18 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-02
+
+Migração completa do frontend para **TanStack Start** (`@tanstack/react-start` + `@tanstack/react-router` sobre `@cloudflare/vite-plugin`), eliminação de WASM na borda e redução expressiva de CPU e tempo de resposta no Cloudflare Worker, preservando URLs, metadados, contrato da API e privacidade/LGPD.
+
+- **Frontend TanStack Start (`src/`)**: substituição do runtime Next.js/`vinext` e dos caminhos aposentados `app/`, `proxy.ts`, `next.config.js`, `Dockerfile`, `docker-compose.yml` e `standalone` por roteamento em `src/routes/`, server functions em `src/lib/*.server.ts` com isolamento estrito da fronteira cliente/servidor e streaming SSR (`@tanstack/react-start/server-entry`).
+- **Open Graph e ícones sem WASM**: geração dinâmica de cards Open Graph/Twitter por concurso (`/concurso/:numero/opengraph-image`) em PNG puro via TypeScript (`lib/og/contest-png.ts`, ~9 ms em `workerd` vs ~145 ms na arquitetura anterior), além de PNGs estáticos pré-renderizados em `public/` (`/opengraph-image`, `/twitter-image`, `/icon`, `/apple-icon`) servidos diretamente por `ASSETS` (~0,6 ms).
+- **Injeção de semente e formatadores sob demanda**: `cloudflare/data-object.ts` importa `db/seed/draws.json` apenas quando o banco do Durable Object está vazio (`BOOTSTRAP_PUBLIC_SEED=1`), evitando ~1 MB de parse JSON por cold start; `lib/format.ts` e `src/lib/format.ts` inicializam `Intl.*` sob demanda.
+- **Proteção contra sondagens e loader dedicado**: caminhos de scanner conhecidos (`/wp-login.php`, `.env`, etc.) respondem `404` imediato antes do SSR/DO (`lib/security/scanner-guard.ts`); loaders SSR e `Mega da Virada` usam `lib/api/archive-loader.ts` com `redirect: 'manual'` (compatível com `workerd`) e sem `zod` no bundle do navegador.
+- **Cache de borda e modelos formais**: suporte a bypass de `x-tsr-*`, gravação serializada do ponteiro no cache do colo (`coloWrites`) e verificação exaustiva em TLA+ (`docs/formal/`) e testes de propriedade (`tests/properties/`).
+- **Estabilidade visual e higiene**: redução de CLS interativo no gerador (`0,587` → `0,000172`) com `min-h-[100svh]`, foco pós-commit e largura fixa de resumo, `doctor.config.json` ignorando artefatos gerados, e atualização de overrides em `pnpm-workspace.yaml` sem o patch legado de `braces`.
+- **Resultados locais verificados (Miniflare + Chrome headless, 15 execuções)**: `/` de `104,55 ms` → `38,70 ms` MISS (`1,04 ms` warm HIT, 17 → 6 assets), `/dashboard/statistics` `54,20 ms` → `19,08 ms`, `/dashboard/generator` `20,91 ms` → `3,19 ms`, e `/concurso/3065` `40,53 ms` → `10,67 ms` (`0,97 ms` warm HIT).
+
 ## [1.23.2] - 2026-11-30
 
 Otimização do `Dockerfile` e do `.dockerignore` para cache de camadas e builds incrementais, sem alterar nenhuma URL, layout, contrato de API ou comportamento de runtime.

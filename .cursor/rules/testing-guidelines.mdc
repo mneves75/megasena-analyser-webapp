@@ -4,10 +4,8 @@ description: Testing layout, tools, and coverage expectations
 ---
 ## Testing Guidelines
 
-- Unit tests: `tests/lib/**/*.test.ts` and `tests/components/**/*.test.tsx` (Vitest,
-  jsdom). CLI coverage lives in `tests/scripts/`.
-- UI flows: `tests/app/**/*.spec.ts` (Playwright). `vitest.config.ts` excludes
-  `tests/app/**`, so Vitest and Playwright cover disjoint sets.
+- Unit and route tests: `tests/lib/**/*.test.ts`, `tests/components/**/*.test.tsx`, `tests/routes/*.test.ts` (Vitest, jsdom/node). CLI coverage lives in `tests/scripts/` and formal models/properties in `tests/formal/`, `tests/properties/`.
+- Legacy Playwright specs remain under `tests/app/**` (`vitest.config.ts` excludes `tests/app/**`).
 - Under Vitest, `lib/db.ts` opens a fresh `node:sqlite` `:memory:` database with the
   real migrations (`process.env.VITEST`). Force the Bun file DB with `VITEST_FORCE_FILE_DB=1`.
 - Coverage: thresholds over `components/**` and `lib/**` ratchet from the measured
@@ -20,12 +18,12 @@ Commands:
 - `bun run test -- --run` for one Vitest pass (omit `-- --run` for watch).
 - Single file: `bun x vitest tests/lib/bet-generator.test.ts --run`.
 - `bun run test:argent` for the saved generator Chromium regression; inspect other
-  UI paths with Argent. The owner's current instruction prohibits Playwright.
+  UI paths with Argent.
 - `bun run lint` with `--max-warnings=0`; `bun run lint:fix` for autofix.
 
-The Cloudflare path adds build:cloudflare, build:cloudflare:production and
-test:cloudflare for Worker/DO runtime evidence, including persistence, atomic
+The Cloudflare path adds `build:cloudflare`, `build:cloudflare:production` and
+`test:cloudflare` for Worker/DO runtime evidence, including persistence, atomic
 ingestion and private-binding controls. Run Argent against this runtime. Existing
-coverage, Bun SQLite and standalone build gates remain binding.
+coverage and Bun SQLite gates remain binding.
 
 See: `AGENTS.md` → "Done-when" for the full gate list.

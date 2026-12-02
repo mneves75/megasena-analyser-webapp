@@ -50,7 +50,7 @@ jobs:
           bun run lint
           bun run lint:ast
           bun run typecheck
-          bun run doctor -- --blocking error
+          bun run doctor -- -y --no-telemetry --blocking error
 
   tests:
     runs-on: ubuntu-latest

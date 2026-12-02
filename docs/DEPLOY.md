@@ -2,7 +2,7 @@
 
 ## Hospedagem Worker e migração
 
-A aplicação executa em um Worker vinext/App Router, com SQLite
+A aplicação executa em um Worker Cloudflare (TanStack Start via `@cloudflare/vite-plugin`), com SQLite
 no Durable Object `MegaSenaData` pelo binding privado `DATA`. Não há API
 administrativa pública do banco. O caminho Docker abaixo permite execução local
 e recuperação durante a migração.
@@ -26,7 +26,7 @@ Dimensione importação e consultas antes da transferência; monitore leituras,
 gravações, CPU e armazenamento sem publicar dados de assinatura ou consumo.
 
 1. Confirmar conta e zonas antes de cada escrita. Uma troca de credencial exige repetir a conferência.
-2. Rodar lint, lint estrutural, typecheck, Vitest com cobertura, SQLite real Bun, `bun run security:audit-exceptions`, `pnpm audit` e build standalone. A regressão da mitigação local deve preceder o audit, conforme SECURITY.md. Acrescentar `bun run build:cloudflare`, `bun run build:cloudflare:production` e `bun run test:cloudflare`. Verificar persistência Worker/DO, ingestão inválida, rollback transacional, rate limit e controles negativos de acesso interno. Inspecionar páginas, hidratação e Server Actions com Argent Chromium; não usar Playwright nesta migração.
+2. Rodar lint, lint estrutural, typecheck, Vitest com cobertura, SQLite real Bun, `bun run security:audit-exceptions`, `pnpm audit`, `bun run doctor -- -y --no-telemetry --blocking error`, `bun run build:cloudflare`, `bun run build:cloudflare:production` e `bun run test:cloudflare`. Verificar persistência Worker/DO, ingestão inválida, rollback transacional, rate limit e controles negativos de acesso interno. Inspecionar páginas, hidratação e geração de apostas em desktop e celular com Argent Chromium (`bun run test:argent` duas vezes e `qa-generator-ptbr-budget`).
 3. Preparar staging distinto, com `IP_HASH_SECRET` de pelo menos 32 caracteres e origens CORS correspondentes ao domínio de staging. Configuração é por ambiente. Deploy é ação externa e exige autorização para o alvo exato. Usar o fluxo `cf` e descobrir comandos com `cf cli search`. Os scripts explícitos são `bun run deploy:cloudflare:staging` e `bun run deploy:cloudflare:production`.
 4. Validar em staging `/api/health`, versão do artefato, dados, CSP por requisição, hidratação, Server Actions, 404/308, metadata, sitemap e robots. Repetir controles negativos, reinicialização do objeto e retenção. Build local não comprova comportamento publicado.
 5. Verificar backup recuperável dos dados existentes e prova de restauração/retenção do destino antes de trocar DNS. Gerar snapshot consistente do SQLite do VPS com `VACUUM INTO`; não copiar o arquivo vivo. Importar por caminho privado validado, sem substituir silenciosamente registros existentes. O bootstrap público não migra auditoria ou logs privados; transferi-los exige escopo e destino aprovados.
@@ -109,7 +109,7 @@ CLOUDFLARE_ACCOUNT_ID=00000000000000000000000000000000 node ../../node_modules/v
 ```
 
 O Vite fixa a raiz nesta unidade, desabilita `publicDir` e usa somente o plugin
-instalado `@cloudflare/vite-plugin`, sem vinext nem geração de tipos de runtime. O output fica em
+instalado `@cloudflare/vite-plugin` com TanStack Start (sem vinext nem geração de tipos `.next`), cuja saída fica em
 `cloudflare/staging-off/.cloudflare/output/v0/`: conferir `config.json`,
 `workers/default/worker.config.json` e `workers/default/bundle/index.js`.
 Outros modos e conta ausente/vazia são rejeitados.
@@ -140,7 +140,7 @@ Cada novo desligamento exige build, inventário, backup/restauração e gates no
 
 ### CI e evidência local
 
-O workflow `Cloudflare Runtime` executa automaticamente os gates de código, auditoria, cobertura, SQLite Bun, seis runtimes workerd, build standalone e builds Cloudflare staging/produção, sem credenciais de deploy. O runtime do agendador inclui interrupção durante uma chamada de rede e retomada em outro processo. Ele não publica automaticamente. Os builds devem rodar em sequência: geram tipos de rotas em `.next`. A verificação visual desta migração usa Argent. O workflow Docker legado contém Playwright e agora só pode ser iniciado manualmente; não substitui o aceite visual exigido.
+O workflow `Cloudflare Runtime` executa automaticamente os gates de código, auditoria, cobertura, SQLite Bun, seis runtimes workerd e builds Cloudflare staging/produção, sem credenciais de deploy. O runtime do agendador inclui interrupção durante uma chamada de rede e retomada em outro processo. Ele não publica automaticamente. Os builds devem rodar em sequência no diretório `.cloudflare/output/`. A verificação visual utiliza Argent Chromium (`test:argent` duas vezes e `qa-generator-ptbr-budget`). O workflow Docker legado foi aposentado na 2.0.0.
 
 Ao transportar um build pronto, preserve os bytes de `.cloudflare/output/v0` e
 verifique versão, ambiente, domínios e hash antes de `cf deploy --prebuilt`.
@@ -155,13 +155,13 @@ Revisão de 02/10/2026 com os eixos Standards/Spec do code-review e avaliação 
 
 | Solução | Benefício | Custo e decisão |
 | --- | --- | --- |
-| vinext + SQLite Durable Object | Reutiliza páginas, analytics e transações síncronas; já testado em staging | Escolha atual. Compatibilidade do framework exige gates reais; um objeto concentra as operações de banco. |
+| TanStack Start + SQLite Durable Object | Elimina WASM/cold overhead, reutiliza páginas/analytics em `src/` e transações síncronas no DO | Escolha atual (v2.0.0). Um objeto concentra as operações de banco com cache em borda por revisão. |
 | Next/OpenNext + D1 | Reutiliza o build Next; D1 oferece transações em batch e replicação de leitura | Exige adaptar o contrato assíncrono e a consistência das consultas. Sem necessidade demonstrada, não justifica outra migração. |
 | Arquivo público estático + API Worker/SQLite DO | Retira consultas de leitura do caminho de cada página do arquivo | Requer publicar páginas, sitemap, metadados e links de forma coerente após cada sorteio. Reavaliar se medições mostrarem gargalo de leituras. |
 
 Renderer e armazenamento são decisões independentes: uma eventual troca para um [Worker customizado OpenNext](https://opennext.js.org/cloudflare/howtos/custom-worker) pode preservar o Durable Object. O olhar de manutenção em cinco anos favorece essa separação, migrações pequenas, dados exportáveis e restauração comprovada. As melhorias aplicadas agora são a gravação atômica do retry, a preservação da retenção configurada e o controle negativo que impede um falso positivo no teste de indisponibilidade. Não há evidência de saturação que justifique cache ou particionamento adicionais.
 
-Fontes primárias consultadas: [guia Next.js da Cloudflare](https://developers.cloudflare.com/workers/framework-guides/web-apps/nextjs/), [limitações do vinext](https://github.com/cloudflare/vinext), [transações SQLite e recuperação PITR](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/), [semântica de alarmes](https://developers.cloudflare.com/durable-objects/api/alarms/), [Malcolm Featonby sobre retries idempotentes](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/) e [Pramod Sadalage/Martin Fowler sobre evolução de bancos](https://martinfowler.com/articles/evodb.html). São orientações publicadas, não entrevistas nem endosso deste projeto. A documentação atual recomenda vinext, mas reconhece lacunas; por isso, build e teste de fronteira não substituem a verificação do site real.
+Fontes primárias consultadas: [guia Cloudflare Workers Vite](https://developers.cloudflare.com/workers/vite-plugin/), [documentação TanStack Start](https://tanstack.com/start/latest), [transações SQLite e recuperação PITR](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/), [semântica de alarmes](https://developers.cloudflare.com/durable-objects/api/alarms/), [Malcolm Featonby sobre retries idempotentes](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/) e [Pramod Sadalage/Martin Fowler sobre evolução de bancos](https://martinfowler.com/articles/evodb.html). São orientações publicadas, não entrevistas nem endosso deste projeto; build e teste de fronteira não substituem a verificação do site real.
 
 SQLite Durable Objects oferece recuperação para pontos dos últimos 30 dias; essa capacidade do provedor não comprova que nossa restauração foi exercitada. Antes do corte, registrar um ponto recuperável e testar restauração num destino isolado autorizado, com comparação de conteúdo. Nunca executar restauração sobre o objeto de produção como teste.
 
@@ -179,8 +179,12 @@ Calcule as chamadas de importação e releitura a partir dos lotes gerados; o li
 
 O caminho legado permite restaurar um ambiente isolado com Docker e Traefik, usando:
 
-- frontend Next.js em `output: 'standalone'`
-- superfície `/api/*` em `server.ts`, executada com Bun
+## Caminho legado aposentado (Docker / Coolify — pré-2.0.0)
+
+> **Aposentado na versão 2.0.0:** `Dockerfile`, `docker-compose.yml`, `next.config.js` e `dist/standalone` foram removidos do repositório. As notas abaixo ficam apenas para referência histórica e contexto de regras de Traefik/domínios.
+
+- frontend Next.js em `output: 'standalone'` (removido em 2.0.0)
+- superfície `/api/*` em `server.ts`, executada com Bun (usada hoje apenas em scripts locais/CLI)
 - build local e imagem Docker apenas de runtime
 
 ## Arquitetura

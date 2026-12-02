@@ -1,9 +1,9 @@
 # Contratos de cache
 
-Estado em 2026-11-29 (1.23.1). Fonte: `lib/cloudflare/edge-cache.ts`,
+Estado em 2026-12-02 (2.0.0). Fonte: `lib/cloudflare/edge-cache.ts`,
 `lib/state-machines/edge-cache-fsm.ts` (classificação e elegibilidade, funções puras),
 `cloudflare/worker.ts`; testes em `tests/lib/cloudflare-edge-cache.test.ts`,
-`tests/lib/edge-cache-authoritative-key.test.ts` e `tests/formal/state-machines-formal.test.ts`.
+`tests/lib/edge-cache-authoritative-key.test.ts` e `tests/formal/state-machines-formal.test.ts` (além dos modelos TLA+ em `docs/formal/`).
 Nenhuma camada de cache compartilhado da zona armazena respostas do Worker: o HTML sai
 com `Cache-Control: private, no-cache, no-store`. A única camada de armazenamento é a
 **Cache API do colo** (`caches.default`), local a cada data center, sem replicação nem
@@ -27,7 +27,7 @@ partir do DO antigo grave sob outra chave.
 | Invalidação | Implícita: nova revisão ou nova versão de build mudam a chave |
 | Misses concorrentes | Cada miss renderiza e grava (sem coalescência); o último `put` vence, com conteúdo idêntico |
 | Falha da origem | Não-200 não é armazenado; falha de lookup/revisão renderiza sem cache |
-| Bypass | Método ≠ GET, `Authorization`, `Cookie`, `Range`, `If-*`, headers de framework/RSC, `_rsc` |
+| Bypass | Método ≠ GET, `Authorization`, `Cookie`, `Range`, `If-*`, headers de framework/RSC/`x-tsr-*`, `_rsc` |
 
 ## Classe B — HTML de arquivo
 
@@ -41,7 +41,7 @@ partir do DO antigo grave sob outra chave.
 | Staleness aceitável | ≤ 120 s por colo (ponteiro de revisão, abaixo) |
 | Invalidação | Implícita pela chave |
 | Nonce CSP | Todo HIT troca o nonce armazenado por um novo, nos headers e em todo o HTML/RSC; um nonce armazenado nunca é reenviado |
-| Não armazena | Não-200, `Set-Cookie`, sem nonce, `Content-Encoding` (em qualquer classe, HTML ou não), `no-transform`, `Vary` não reconhecido, e HTML cujo corpo não traz exatamente uma vez o marcador de completude `data-edge-cache="complete"` (`app/_components/edge-cacheable.tsx`), que a página só renderiza com dados obtidos na própria requisição; sem ele a resposta sai como `MISS` e `no-store`. No `MISS` o HTML segue em streaming para o visitante (`tee()`) e a cópia é conferida e gravada depois que termina. Requisições HTML sem `User-Agent` não leem nem gravam: o vinext ainda transmite os metadados no corpo para elas, apesar de `htmlLimitedBots: /.*/` |
+| Não armazena | Não-200, `Set-Cookie`, sem nonce, `Content-Encoding` (em qualquer classe, HTML ou não), `no-transform`, `Vary` não reconhecido, e HTML cujo corpo não traz exatamente uma vez o marcador de completude `data-edge-cache="complete"` (`src/components/edge-cacheable.tsx`), que a página só renderiza com dados obtidos na própria requisição; sem ele a resposta sai como `MISS` e `no-store`. No `MISS` o HTML segue em streaming para o visitante (`tee()`) e a cópia é conferida e gravada depois que termina. Requisições HTML sem `User-Agent` não leem nem gravam no cache. |
 | Falha da origem | Igual à classe A |
 
 ## Classe C — HTML estático (desde a 1.23.0)

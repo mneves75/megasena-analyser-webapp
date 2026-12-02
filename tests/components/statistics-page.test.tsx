@@ -1,9 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
-import { StatisticsPageView, fetchStatisticsData } from '@/src/routes/dashboard/statistics';
+import { StatisticsPageView } from '@/src/routes/dashboard/statistics';
+import { fetchStatisticsData } from '@/src/lib/page-loaders.server';
 
 async function StatisticsPage() {
-  return <StatisticsPageView {...(await fetchStatisticsData())} />;
+  const savedWindow = globalThis.window;
+  vi.stubGlobal('window', undefined);
+  try {
+    return <StatisticsPageView {...(await fetchStatisticsData())} />;
+  } finally {
+    vi.stubGlobal('window', savedWindow);
+  }
 }
 import { pt } from '@/lib/i18n';
 

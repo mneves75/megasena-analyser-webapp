@@ -195,7 +195,7 @@ export function runMigrations(): void {
   const appliedRows = database
     .prepare("SELECT name FROM migrations WHERE status = 'success'")
     .all() as Array<{ name: string }>;
-  const appliedMigrations = appliedRows.map((row) => row.name);
+  const appliedMigrations = new Set(appliedRows.map((row) => row.name));
 
   // Get list of migration files
   if (!fs.existsSync(MIGRATIONS_DIR)) {
@@ -210,7 +210,7 @@ export function runMigrations(): void {
 
   // Apply pending migrations with transaction support
   for (const file of migrationFiles) {
-    if (!appliedMigrations.includes(file)) {
+    if (!appliedMigrations.has(file)) {
       logger.migration(file, 'start');
       const migrationPath = path.join(MIGRATIONS_DIR, file);
       const migration = fs.readFileSync(migrationPath, 'utf-8');

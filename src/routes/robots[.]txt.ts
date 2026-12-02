@@ -1,26 +1,16 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { BASE_URL as baseUrl } from '@/lib/constants';
+import { buildRobotsTxt } from '@/lib/seo/robots';
 
 export const Route = createFileRoute('/robots.txt')({
   server: {
     handlers: {
       GET: () =>
-        new Response(
-          [
-            'User-Agent: *',
-            'Allow: /',
-            'Disallow: /api/',
-            '',
-            `Sitemap: ${baseUrl}/sitemap.xml`,
-            '',
-          ].join('\n'),
-          {
-            headers: {
-              'Content-Type': 'text/plain; charset=utf-8',
-              'Cache-Control': 'public, max-age=3600',
-            },
-          }
-        ),
+        new Response(buildRobotsTxt(), {
+          headers: {
+            'Content-Type': 'text/plain; charset=utf-8',
+            'Cache-Control': 'public, max-age=3600',
+          },
+        }),
     },
   },
 });
