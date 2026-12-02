@@ -11,6 +11,9 @@ export function resolveIntegerParam(
   max: number,
   canonicalPath: (value: number) => string
 ): number {
+  if (typeof raw !== 'string') {
+    throw notFound();
+  }
   const value = parseCanonicalInteger(raw, min, max);
   if (value !== null) {
     return value;

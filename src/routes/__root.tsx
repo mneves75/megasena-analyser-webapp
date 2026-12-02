@@ -82,7 +82,9 @@ export function PageErrorFallback({ error, reset }: ErrorComponentProps): React.
   return (
     <ErrorState
       title={pt.errors.generic.title}
-      description={error instanceof Error ? error.message : pt.errors.generic.description}
+      description={
+        import.meta.env.DEV && error instanceof Error ? error.message : pt.errors.generic.description
+      }
     >
       <Button type="button" onClick={reset}>
         {pt.errors.generic.action}

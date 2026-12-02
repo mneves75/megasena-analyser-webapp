@@ -32,6 +32,24 @@ const STATIC_BRAND_IMAGE_ASSETS = new Map<
   ['/apple-icon', { assetPath: '/apple-icon.png', fallback: () => renderBrandIconPng(180) }],
 ]);
 
+const brandImageFallbackCache = new Map<string, Promise<Uint8Array<ArrayBuffer>>>();
+
+function getBrandImageFallback(
+  assetPath: string,
+  render: () => Promise<Uint8Array<ArrayBuffer>>,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const existing = brandImageFallbackCache.get(assetPath);
+  if (existing) {
+    return existing;
+  }
+  const promise = render().catch((error) => {
+    brandImageFallbackCache.delete(assetPath);
+    throw error;
+  });
+  brandImageFallbackCache.set(assetPath, promise);
+  return promise;
+}
+
 function database() {
   const namespace = (env as unknown as WorkerEnv).DATA;
   return namespace.get(namespace.idFromName('megasena'));
@@ -69,27 +87,43 @@ async function serveBrandImage(
 
   if (workerEnv.ASSETS) {
     const assetUrl = new URL(entry.assetPath, url.origin);
+    // Omit conditional/Range request headers so ASSETS serves a full 200 instead of
+    // triggering a CPU-heavy PNG fallback on 304 or status corruption on 206.
     const assetResponse = await workerEnv.ASSETS.fetch(
-      new Request(assetUrl.toString(), { method: request.method, headers: request.headers }),
+      new Request(assetUrl.toString(), { method: request.method }),
     );
-    if (assetResponse.ok) {
+    if (assetResponse.status === 200) {
       const headers = new Headers(assetResponse.headers);
       headers.set('Content-Type', 'image/png');
       headers.set('Cache-Control', CONTEST_OG_CACHE_CONTROL);
+      headers.set('X-Content-Type-Options', 'nosniff');
       return new Response(request.method === 'HEAD' ? null : assetResponse.body, {
         status: 200,
         headers,
       });
     }
+    if (assetResponse.status === 304 || assetResponse.status === 206) {
+      const headers = new Headers(assetResponse.headers);
+      headers.set('X-Content-Type-Options', 'nosniff');
+      return new Response(
+        request.method === 'HEAD' || assetResponse.status === 304 ? null : assetResponse.body,
+        {
+          status: assetResponse.status,
+          statusText: assetResponse.statusText,
+          headers,
+        },
+      );
+    }
     await assetResponse.body?.cancel().catch(() => {});
   }
 
-  const png = await entry.fallback();
+  const png = await getBrandImageFallback(entry.assetPath, entry.fallback);
   return new Response(request.method === 'HEAD' ? null : png, {
     status: 200,
     headers: {
       'Content-Type': 'image/png',
       'Cache-Control': CONTEST_OG_CACHE_CONTROL,
+      'X-Content-Type-Options': 'nosniff',
     },
   });
 }
@@ -107,7 +141,13 @@ async function renderPageWithSecurity(
   });
   const contentType = response.headers.get('Content-Type') ?? '';
   if (!/^text\/html(?:;|$)/i.test(contentType)) {
-    return response;
+    const headers = new Headers(response.headers);
+    headers.set('X-Content-Type-Options', 'nosniff');
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
   }
   const headers = new Headers(response.headers);
   const csp = buildCsp({ isDev: false, nonce, isSecure: secure });
@@ -138,7 +178,10 @@ const worker = {
       response = canonicalRedirect(url);
     } else if (preventIndexing && url.pathname === '/robots.txt') {
       response = new Response('User-agent: *\nDisallow: /\n', {
-        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'X-Content-Type-Options': 'nosniff',
+        },
       });
     } else if (isScannerProbePath(url.pathname)) {
       response = new Response('Not Found', {
@@ -146,6 +189,7 @@ const worker = {
         headers: {
           'Content-Type': 'text/plain; charset=utf-8',
           'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
         },
       });
     } else if (url.pathname.startsWith('/api/')) {

@@ -12,7 +12,7 @@ over `@cloudflare/vite-plugin`) and SQLite Durable Object storage.
 - Dev servers: `bun run dev` → TanStack Start dev server on `http://localhost:3000` + Bun API on `:3201`
 - Worker: `bun run dev:cloudflare`, `bun run build:cloudflare` (staging),
   `bun run build:cloudflare:production`, `bun run test:cloudflare`,
-  `bun run build` (alias to production Worker build). Use the cf-cli
+  `bun run build` (`vite build`). Use the cf-cli
   skill for authorized Cloudflare operations; deploy is never implied by a build.
   Domain attachment additionally requires `CLOUDFLARE_BIND_CUSTOM_DOMAINS=1` at
   build time and accepted data/rollback gates; see `docs/DEPLOY.md` before applying triggers.

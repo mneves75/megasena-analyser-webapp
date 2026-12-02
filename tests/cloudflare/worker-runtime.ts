@@ -120,7 +120,19 @@ try {
       assert(probe.status === 404 && probe.headers.get('Cache-Control') === 'no-store', `${stage ?? 'missing'} scanner probe returns fast 404`);
       const ogImage = await fetch(new URL('/opengraph-image', fixtureUrl), { tls: { rejectUnauthorized: false } });
       assert(ogImage.status === 200 && ogImage.headers.get('Content-Type') === 'image/png', `${stage ?? 'missing'} default opengraph image serves PNG`);
+      assert(ogImage.headers.get('X-Content-Type-Options') === 'nosniff', `${stage ?? 'missing'} default opengraph image emits nosniff`);
       await ogImage.body?.cancel();
+      const ogConditional = await fetch(new URL('/opengraph-image', fixtureUrl), {
+        headers: { 'If-None-Match': '"stale-etag"', Range: 'bytes=0-15' },
+        tls: { rejectUnauthorized: false },
+      });
+      assert(
+        ogConditional.status === 200 &&
+          ogConditional.headers.get('Content-Type') === 'image/png' &&
+          ogConditional.headers.get('X-Content-Type-Options') === 'nosniff',
+        `${stage ?? 'missing'} conditional/range opengraph request serves full 200 PNG with nosniff`,
+      );
+      await ogConditional.body?.cancel();
       const appWorker = await aliasRuntime.getWorker();
       for (const hostname of ['www.megasena-analyzer.com.br', 'megasena-analyzer.com', 'www.megasena-analyzer.com', 'megasena-analyzer.online', 'www.megasena-analyzer.online']) {
         const response = await appWorker.fetch(`https://${hostname}/resultados?utm_source=chatgpt.com`, { redirect: 'manual' });

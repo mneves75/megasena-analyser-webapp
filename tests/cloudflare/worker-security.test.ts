@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { isNotFound } from '@tanstack/react-router';
 import { buildApiSecurityHeaders, buildCsp, buildSecurityHeaders } from '@/lib/security/csp';
+import { resolveIntegerParam } from '@/src/lib/route-params';
 
 describe('Worker security headers (replaces proxy.ts tests)', () => {
   it('binds production script-src and style-src to per-request nonces without unsafe-inline', () => {
@@ -29,5 +31,15 @@ describe('Worker security headers (replaces proxy.ts tests)', () => {
 
     expect(apiHeaders['X-Content-Type-Options']).toBe('nosniff');
     expect(apiHeaders['X-Frame-Options']).toBe('DENY');
+  });
+
+  it('rejects non-string route parameter inputs with notFound rather than TypeError', () => {
+    let caught: unknown;
+    try {
+      resolveIntegerParam(['007'] as unknown as string, 1, 999_999, (n) => `/concurso/${n}`);
+    } catch (error) {
+      caught = error;
+    }
+    expect(isNotFound(caught)).toBe(true);
   });
 });

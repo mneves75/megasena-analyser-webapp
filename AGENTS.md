@@ -152,7 +152,7 @@ bun run test:sqlite          # delay analytics on bun:sqlite, isolated disposabl
 bun x vitest tests/lib/bet-generator.test.ts --run   # single test file
 bun run test:cloudflare      # workerd runtime verification for MegaSenaData + Worker routes
 bun run test:argent          # Argent Chromium mobile generator regression
-bun run build                # alias to build:cloudflare:production
+bun run build                # Vite TanStack Start build (`vite build`)
 bun run build:cloudflare     # Worker staging build via cf build --mode staging
 bun run build:cloudflare:production  # Worker production build via cf build --mode production
 bun run db:migrate           # apply SQLite migrations

@@ -95,7 +95,7 @@ O repositório usa `bunfig.toml` com `run.noOrphans = true`, disponível no base
 
 - `bun run dev` - Iniciar servidor de desenvolvimento local (TanStack Start + API Bun)
 - `bun run dev:cloudflare` - Iniciar Worker local via `cf dev`
-- `bun run build` - Alias para `build:cloudflare:production` (build de produção Cloudflare)
+- `bun run build` - Build Vite/TanStack Start (`vite build`)
 - `bun run build:cloudflare` - Build de staging do Worker Cloudflare
 - `bun run build:cloudflare:production` - Build de produção do Worker Cloudflare
 - `bun run test:cloudflare` - Verificar runtime `workerd` + SQLite Durable Object (`MegaSenaData`)
