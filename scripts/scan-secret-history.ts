@@ -115,6 +115,7 @@ export function historySourceRoot(gitCommonDir: string): string {
 
 /** The "N commits scanned." count gitleaks logs, or null when it logged none. */
 export function scannedCommitCount(log: string): number | null {
+  // eslint-disable-next-line no-control-regex -- strips ANSI color escape sequences from gitleaks CLI output
   const match = /(\d+) commits scanned/.exec(log.replace(/\u001b\[[0-9;]*m/g, ''));
   return match ? Number(match[1]) : null;
 }

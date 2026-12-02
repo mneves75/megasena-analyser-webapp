@@ -1,6 +1,10 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
-import HomePage from '@/app/(home)/page';
+import { HomePageView, fetchHomeSnapshot } from '@/src/routes/index';
+
+async function HomePage() {
+  return <HomePageView {...(await fetchHomeSnapshot())} />;
+}
 
 vi.mock('@/components/seo/page-json-ld', () => ({ PageJsonLd: () => null }));
 vi.mock('@/lib/api/forwarded-client-ip', () => ({ forwardedClientIpHeaders: async () => ({}) }));

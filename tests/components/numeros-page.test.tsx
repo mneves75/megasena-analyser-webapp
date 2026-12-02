@@ -1,9 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
-import NumbersHubPage from '@/app/numeros/page';
+import { NumbersHubPageView } from '@/src/routes/numeros/index';
+import { loadNumbersIndex } from '@/src/lib/archive';
+
+async function NumbersHubPage() {
+  const data = await loadNumbersIndex();
+  if (!data) throw new Error('Numbers index missing');
+  return <NumbersHubPageView archive={data.archive} numbers={data.numbers} />;
+}
 
 vi.mock('@/components/seo/page-json-ld', () => ({ PageJsonLd: () => null }));
-vi.mock('@/app/_lib/archive', () => ({
+vi.mock('@/src/lib/archive', () => ({
   loadNumbersIndex: async () => ({
     archive: {
       totalDraws: 100,

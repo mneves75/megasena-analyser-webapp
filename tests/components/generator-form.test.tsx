@@ -1,13 +1,23 @@
 import { StrictMode } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { GeneratorForm } from '@/app/dashboard/generator/generator-form';
+import { GeneratorForm } from '@/src/components/generator-form';
 
-vi.mock('@/app/dashboard/generator/actions', () => ({
-  generateBets: vi.fn(),
-}));
+vi.mock('@/src/lib/generator-actions', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/src/lib/generator-actions')>();
+  const generateBets = vi.fn();
+  return {
+    ...actual,
+    generateBets,
+    generateBetsServerFn: ({
+      data,
+    }: {
+      data: { budget: number; strategy: string; mode: string };
+    }) => generateBets(data.budget, data.strategy, data.mode),
+  };
+});
 
-import { generateBets } from '@/app/dashboard/generator/actions';
+import { generateBets } from '@/src/lib/generator-actions';
 
 type DeferredResult = {
   promise: Promise<unknown>;

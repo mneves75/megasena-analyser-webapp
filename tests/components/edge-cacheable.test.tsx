@@ -2,14 +2,10 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { EdgeCacheable } from '@/app/_components/edge-cacheable';
+import { EdgeCacheable } from '@/src/components/edge-cacheable';
 import { EDGE_CACHE_MARKER } from '@/lib/cloudflare/edge-cache';
-import AppError from '@/app/error';
-import DashboardError from '@/app/dashboard/error';
-import NotFound from '@/app/not-found';
-import HomeLoading from '@/app/(home)/loading';
-import DashboardLoading from '@/app/dashboard/loading';
-import StatisticsLoading from '@/app/dashboard/statistics/loading';
+import { PageErrorFallback, PageNotFoundFallback } from '@/src/routes/__root';
+import { LoadingState } from '@/components/loading-state';
 
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
 
@@ -24,12 +20,9 @@ describe('EdgeCacheable completeness marker', () => {
   });
 
   it.each([
-    ['app/error.tsx', () => <AppError error={new Error('x')} reset={() => {}} />],
-    ['app/dashboard/error.tsx', () => <DashboardError error={new Error('x')} reset={() => {}} />],
-    ['app/not-found.tsx', () => <NotFound />],
-    ['app/(home)/loading.tsx', () => <HomeLoading />],
-    ['app/dashboard/loading.tsx', () => <DashboardLoading />],
-    ['app/dashboard/statistics/loading.tsx', () => <StatisticsLoading />],
+    ['src/routes/__root.tsx (error)', () => <PageErrorFallback error={new Error('x')} reset={() => {}} info={{ componentStack: '' }} />],
+    ['src/routes/__root.tsx (notFound)', () => <PageNotFoundFallback />],
+    ['components/loading-state.tsx', () => <LoadingState title="Carregando" />],
   ])('%s never emits the marker', (_name, element) => {
     const { container } = render(element());
     expect(container.querySelector(MARKER_SELECTOR)).toBeNull();
@@ -38,12 +31,12 @@ describe('EdgeCacheable completeness marker', () => {
   // Pages whose marker is unconditional: their loaders throw instead of degrading,
   // so a rendered page always came from data fetched in this request.
   it.each([
-    'app/resultados/page.tsx',
-    'app/numeros/page.tsx',
-    'app/mega-da-virada/page.tsx',
-    'app/concurso/[numero]/page.tsx',
-    'app/numeros/[numero]/page.tsx',
-    'app/resultados/[ano]/page.tsx',
+    'src/routes/resultados/index.tsx',
+    'src/routes/numeros/index.tsx',
+    'src/routes/mega-da-virada.tsx',
+    'src/routes/concurso/$numero/index.tsx',
+    'src/routes/numeros/$numero.tsx',
+    'src/routes/resultados/$ano.tsx',
   ])('%s renders the marker once', (file) => {
     expect(readFileSync(file, 'utf8').match(/<EdgeCacheable \/>/g)).toHaveLength(1);
   });
@@ -51,17 +44,17 @@ describe('EdgeCacheable completeness marker', () => {
   // Static pages read no data, so the build alone determines their HTML; they must
   // stay fetch-free or the unconditional marker would store a degraded copy.
   it.each([
-    'app/about/page.tsx',
-    'app/privacy/page.tsx',
-    'app/privacy/direitos/page.tsx',
-    'app/terms/page.tsx',
+    'src/routes/about.tsx',
+    'src/routes/privacy/index.tsx',
+    'src/routes/privacy/direitos.tsx',
+    'src/routes/terms.tsx',
   ])('%s renders the marker once and fetches no data', (file) => {
     const source = readFileSync(file, 'utf8');
     expect(source.match(/<EdgeCacheable \/>/g)).toHaveLength(1);
     expect(source).not.toMatch(/fetchApi|fetch\(|await /);
   });
 
-  it('app/dashboard/generator/page.tsx stays outside the edge cache and renders no marker', () => {
-    expect(readFileSync('app/dashboard/generator/page.tsx', 'utf8')).not.toContain('EdgeCacheable');
+  it('src/routes/dashboard/generator.tsx stays outside the edge cache and renders no marker', () => {
+    expect(readFileSync('src/routes/dashboard/generator.tsx', 'utf8')).not.toContain('EdgeCacheable');
   });
 });

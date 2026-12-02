@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
-import vinext from "vinext";
+import viteReact from "@vitejs/plugin-react";
+import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import path from 'node:path';
 
@@ -7,6 +8,11 @@ process.env['CLOUDFLARE_WORKER'] = '1';
 const root = import.meta.dirname;
 
 export default defineConfig({
+  resolve: {
+    alias: {
+      '@': root,
+    },
+  },
   plugins: [
     {
       name: 'megasena-worker-runtime',
@@ -22,12 +28,12 @@ export default defineConfig({
         return replacement ? path.join(root, replacement) : null;
       },
     },
-    vinext(),
     cloudflare({
       viteEnvironment: {
-        name: "rsc",
-        childEnvironments: ["ssr"],
+        name: "ssr",
       },
     }),
+    tanstackStart(),
+    viteReact(),
   ],
 });

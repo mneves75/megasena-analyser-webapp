@@ -1,16 +1,4 @@
-import { headers } from 'next/headers';
-
-async function resolveNonce(nonce: string | null | undefined): Promise<string | undefined> {
-  if (nonce !== undefined) {
-    return nonce ?? undefined;
-  }
-
-  try {
-    return (await headers()).get('x-nonce') ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
+import { getRequestNonce } from '@/src/lib/csp-nonce';
 
 export function serializeJsonLd(data: unknown): string {
   return JSON.stringify(data).replace(/[<>&\u2028\u2029]/g,
@@ -26,8 +14,8 @@ interface MultiJsonLdProps {
   nonce?: string | null | undefined;
 }
 
-export async function MultiJsonLd({ schemas, nonce }: MultiJsonLdProps) {
-  const resolvedNonce = await resolveNonce(nonce);
+export function MultiJsonLd({ schemas, nonce }: MultiJsonLdProps): React.JSX.Element {
+  const resolvedNonce = nonce !== undefined ? (nonce ?? undefined) : getRequestNonce();
   const graph = {
     '@context': 'https://schema.org',
     '@graph': schemas.map(({ '@context': _, ...rest }) => rest),

@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
-import StatisticsPage from '@/app/dashboard/statistics/page';
+import { StatisticsPageView, fetchStatisticsData } from '@/src/routes/dashboard/statistics';
+
+async function StatisticsPage() {
+  return <StatisticsPageView {...(await fetchStatisticsData())} />;
+}
 import { pt } from '@/lib/i18n';
 
 const api = vi.hoisted(() => ({ payload: {} as Record<string, unknown>, fail: false }));

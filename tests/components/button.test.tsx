@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import Link from 'next/link';
+import { Link } from '@tanstack/react-router';
 import { Button } from '@/components/ui/button';
 
 describe('Button', () => {
@@ -15,7 +15,7 @@ describe('Button', () => {
   it('renders the child element instead of nesting interactive elements when using asChild', () => {
     render(
       <Button asChild>
-        <Link href="/dashboard">Ir para dashboard</Link>
+        <Link to="/dashboard">Ir para dashboard</Link>
       </Button>
     );
 

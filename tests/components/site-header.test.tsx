@@ -19,9 +19,26 @@ import { fireEvent, render, screen } from '@testing-library/react';
 
 const mockUsePathname = vi.fn<() => string | null>(() => '/');
 
-vi.mock('next/navigation', () => ({
-  usePathname: () => mockUsePathname(),
-}));
+vi.mock('@tanstack/react-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@tanstack/react-router')>();
+  const { createElement } = await import('react');
+  return {
+    ...actual,
+    Link: ({
+      to,
+      preload: _preload,
+      children,
+      ...rest
+    }: {
+      to: string;
+      preload?: unknown;
+      children: unknown;
+      [key: string]: unknown;
+    }) => createElement('a', { href: to, ...rest }, children),
+    useRouterState: ({ select }: { select: (s: { location: { pathname: string } }) => string }) =>
+      select({ location: { pathname: mockUsePathname() ?? '/' } }),
+  };
+});
 
 vi.mock('@/components/theme-toggle', () => ({
   ThemeToggle: () => null,

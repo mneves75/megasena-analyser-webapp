@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { DezenaChips } from '@/app/_components/archive-ui';
+import { DezenaChips } from '@/src/components/archive-ui';
 import { type Bet } from '@/lib/analytics/bet-generator.types';
 import { formatCurrency } from '@/lib/utils';
 import { formatBetTypeLabel, formatStrategyLabel, pt } from '@/lib/i18n';

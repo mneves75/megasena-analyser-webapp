@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { generateBets } from '@/app/dashboard/generator/actions';
+import { generateBets } from '@/src/lib/generator-actions';
 import { fetchApi } from '@/lib/api/api-fetch';
 
 vi.mock('@/lib/api/api-fetch', () => ({ fetchApi: vi.fn() }));

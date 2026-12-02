@@ -55,14 +55,14 @@ const waitForApiHealth = async (): Promise<void> => {
 await ensureProcessIsAlive('API server', apiServer);
 await waitForApiHealth();
 
-// Start the Next.js dev server with Bun runtime (--bun flag)
-console.log(`Starting Next.js dev server on port ${NEXT_PORT} (Bun runtime)...\n`);
-const nextServer = spawn(['bun', 'run', 'dev:next-only', '--', '-p', NEXT_PORT], {
+// Start the Vite + TanStack Start dev server on port 3000
+console.log(`Starting Vite dev server on port ${NEXT_PORT}...\n`);
+const devServer = spawn(['bun', 'x', 'vite', 'dev', '--port', NEXT_PORT], {
   stdout: 'inherit',
   stderr: 'inherit',
   env: { ...process.env, NODE_ENV: 'development', API_PORT, PORT: NEXT_PORT },
 });
-await ensureProcessIsAlive('Next.js dev server', nextServer);
+await ensureProcessIsAlive('Vite dev server', devServer);
 
 let shuttingDown = false;
 
@@ -70,9 +70,9 @@ const shutdown = async (signal: string, exitCode: number, alreadyExited?: string
   if (!shuttingDown) {
     shuttingDown = true;
     console.log(`\n\nShutting down servers (${signal})...`);
-    if (alreadyExited !== 'Next.js dev server') {
-      await stopSubprocess(nextServer, {
-        label: 'Next.js dev server',
+    if (alreadyExited !== 'Vite dev server') {
+      await stopSubprocess(devServer, {
+        label: 'Vite dev server',
         graceMs: 2000,
       });
     }
@@ -96,7 +96,7 @@ process.on('SIGTERM', () => {
 
 const crashed = await Promise.race([
   apiServer.exited.then((code) => ({ label: 'API server', code })),
-  nextServer.exited.then((code) => ({ label: 'Next.js dev server', code })),
+  devServer.exited.then((code) => ({ label: 'Vite dev server', code })),
 ]);
 
 if (!shuttingDown) {

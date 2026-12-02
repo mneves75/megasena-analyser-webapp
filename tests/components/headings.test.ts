@@ -20,12 +20,12 @@ function sources(dir: string, pattern: RegExp): string[] {
   });
 }
 
-const pages = sources('app', /^page\.tsx$/);
+const pages = sources('src/routes', /\.tsx$/).filter((file) => !file.endsWith('__root.tsx'));
 
 describe('headings', () => {
   it('no file uses the redundant font-title family (same font as font-sans)', () => {
     const files = [
-      ...sources('app', /\.(tsx?|css)$/),
+      ...sources('src', /\.(tsx?|css)$/),
       ...sources('components', /\.tsx?$/),
       'tailwind.config.cjs',
     ];
@@ -48,7 +48,7 @@ describe('headings', () => {
   });
 
   it('every subsection is set at text-lg font-semibold', () => {
-    const classes = sources('app', /\.tsx$/).flatMap((file) =>
+    const classes = sources('src', /\.tsx$/).flatMap((file) =>
       [...read(file).matchAll(/<h3\s[^>]*className="([^"]*)"/g)].map((match) => match[1])
     );
     expect(classes.length).toBeGreaterThan(0);

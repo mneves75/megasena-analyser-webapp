@@ -9,7 +9,7 @@ vi.mock('zod', () => {
 describe('client module graph', () => {
   it('loads the generator components and the archive UI without zod', async () => {
     await expect(import('@/components/bet-generator')).resolves.toBeDefined();
-    await expect(import('@/app/_components/archive-ui')).resolves.toBeDefined();
+    await expect(import('@/src/components/archive-ui')).resolves.toBeDefined();
   });
 });
 
@@ -19,13 +19,13 @@ describe('archive UI in the client graph', () => {
   // server-only figure and must stay out of that graph.
   it('archive-ui does not import the number field', async () => {
     const { readFileSync } = await import('node:fs');
-    const source = readFileSync('app/_components/archive-ui.tsx', 'utf8');
+    const source = readFileSync('src/components/archive-ui.tsx', 'utf8');
     expect(source).not.toMatch(/from '@\/components\/number-field'/);
   });
 
   it('the generator form does not import the number field either', async () => {
     const { readFileSync } = await import('node:fs');
-    const source = readFileSync('app/dashboard/generator/generator-form.tsx', 'utf8');
+    const source = readFileSync('src/components/generator-form.tsx', 'utf8');
     expect(source).not.toMatch(/from '@\/components\/number-field'/);
   });
 

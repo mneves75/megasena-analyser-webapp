@@ -310,10 +310,9 @@ describe('Worker edge cache for archive HTML', () => {
   });
 
   it('renders one HTML variant: metadata goes in <head> for browsers and crawlers alike', async () => {
-    const { default: config } = await import('../../next.config.js');
-    for (const userAgent of [BROWSER_UA, 'facebookexternalhit/1.1', 'Mozilla/5.0 (compatible; Googlebot/2.1)', 'curl/8.7.1']) {
-      expect(config.htmlLimitedBots?.test(userAgent), userAgent).toBe(true);
-    }
+    const { readFileSync } = await import('node:fs');
+    const rootSource = readFileSync('src/routes/__root.tsx', 'utf8');
+    expect(rootSource).toMatch(/<head>\s*<HeadContent \/>\s*<\/head>/);
   });
 
   it('bypasses HTML reads and writes when the request has no User-Agent', async () => {

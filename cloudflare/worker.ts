@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
-import app from 'vinext/server/app-router-entry';
+import handler from '@tanstack/react-start/server-entry';
 import type { MegaSenaData } from './data-object';
-import { HSTS_HEADER_VALUE } from '../lib/security/csp';
+import { buildCsp, buildSecurityHeaders, HSTS_HEADER_VALUE } from '../lib/security/csp';
 import { withDrawsEdgeCache, type EdgeCache } from '../lib/cloudflare/edge-cache';
 import { BASE_URL } from '../lib/constants';
 import siteDomains from '../lib/site-domains.json';
@@ -29,6 +29,46 @@ function canonicalRedirect(url: URL): Response {
   return Response.redirect(target.href, 301);
 }
 
+function generateNonce(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  let binary = '';
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+  return btoa(binary);
+}
+
+async function renderPageWithSecurity(
+  request: Request,
+  nonce: string,
+  secure: boolean,
+): Promise<Response> {
+  const cleanedHeaders = new Headers(request.headers);
+  cleanedHeaders.delete('x-nonce');
+  const forwarded = new Request(request, { headers: cleanedHeaders });
+  const response = await handler.fetch(forwarded, {
+    context: { nonce },
+  });
+  const contentType = response.headers.get('Content-Type') ?? '';
+  if (!/^text\/html(?:;|$)/i.test(contentType)) {
+    return response;
+  }
+  const headers = new Headers(response.headers);
+  const csp = buildCsp({ isDev: false, nonce, isSecure: secure });
+  const secHeaders = buildSecurityHeaders(csp, false, secure);
+  for (const [key, value] of Object.entries(secHeaders)) {
+    headers.set(key, value);
+  }
+  if (!headers.has('Cache-Control')) {
+    headers.set('Cache-Control', 'no-store');
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 const worker = {
   async fetch(request: Request, workerEnv: WorkerEnv, context: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
@@ -47,14 +87,18 @@ const worker = {
         clientIp: request.headers.get('cf-connecting-ip'),
         secure: url.protocol === 'https:',
       })
-      : await withDrawsEdgeCache(request, () => app.fetch(request, env as unknown as WorkerEnv, context), {
-        buildVersion: workerEnv.APP_VERSION ?? 'unknown',
-        // The repo-wide bun-types CacheStorage hides the Workers-only default cache.
-        cache: (caches as unknown as { default: EdgeCache }).default,
-        drawsVersion: () => database().drawsVersion(),
-        drawsVersionCache: { freshTtlMs: 30_000, maxStaleMs: 120_000 },
-        waitUntil: promise => context.waitUntil(promise),
-      });
+      : await withDrawsEdgeCache(
+        request,
+        () => renderPageWithSecurity(request, generateNonce(), secure),
+        {
+          buildVersion: workerEnv.APP_VERSION ?? 'unknown',
+          // The repo-wide bun-types CacheStorage hides the Workers-only default cache.
+          cache: (caches as unknown as { default: EdgeCache }).default,
+          drawsVersion: () => database().drawsVersion(),
+          drawsVersionCache: { freshTtlMs: 30_000, maxStaleMs: 120_000 },
+          waitUntil: promise => context.waitUntil(promise),
+        },
+      );
     if (!preventIndexing && !secure) return response;
     const headers = new Headers(response.headers);
     if (preventIndexing) headers.set('X-Robots-Tag', 'noindex, nofollow');

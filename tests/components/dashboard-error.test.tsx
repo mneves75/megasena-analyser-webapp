@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import DashboardError from '@/app/dashboard/error';
+import { PageErrorFallback } from '@/src/routes/__root';
 
 describe('DashboardError', () => {
   it('renders the fallback UI and allows retrying', () => {
     const reset = vi.fn();
 
     render(
-      <DashboardError
+      <PageErrorFallback
         error={Object.assign(new Error('Falha simulada'), { digest: 'digest-1' })}
         reset={reset}
       />

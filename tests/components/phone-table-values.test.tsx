@@ -1,7 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
-import MegaDaViradaPage from '@/app/mega-da-virada/page';
-import DrawResultPage from '@/app/concurso/[numero]/page';
+import { MegaDaViradaPageView } from '@/src/routes/mega-da-virada';
+import { DrawResultPageView } from '@/src/routes/concurso/$numero/index';
+import { loadDrawPage, loadMegaDaVirada } from '@/src/lib/archive';
+
+async function MegaDaViradaPage() {
+  return <MegaDaViradaPageView {...(await loadMegaDaVirada())} />;
+}
+
+async function DrawResultPage({ params }: { params: Promise<{ numero: string }> }) {
+  const { numero } = await params;
+  const page = await loadDrawPage(Number(numero));
+  if (!page) throw new Error(`Draw ${numero} missing`);
+  return <DrawResultPageView page={page} />;
+}
 
 /*
  * A table that hides a column below `sm` stacks that value in a cell that
@@ -22,7 +34,7 @@ const record = (contestNumber: number, drawDate: string, winners: number, prize:
   totalCollection: null,
 });
 
-vi.mock('@/app/_lib/archive', () => ({
+vi.mock('@/src/lib/archive', () => ({
   loadMegaDaVirada: async () => ({
     lastModified: '2026-01-01T00:00:00.000Z',
     editions: [

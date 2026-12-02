@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { FactList, type Fact } from '@/app/_components/archive-ui';
+import { FactList, type Fact } from '@/src/components/archive-ui';
 import { BetRow } from './bet-row';
 import { type BetGenerationResult } from '@/lib/analytics/bet-generator.types';
 import { cn, formatCurrency, formatPercentage } from '@/lib/utils';

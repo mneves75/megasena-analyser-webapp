@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useSyncExternalStore } from 'react';
-import Link from 'next/link';
+import { Link } from '@tanstack/react-router';
 import { Button } from '@/components/ui/button';
 import { pt } from '@/lib/i18n';
 import { PRIVACY_ACK_KEY as STORAGE_KEY, PRIVACY_ACK_VERSION as STORAGE_VERSION } from '@/lib/privacy-ack';
@@ -85,14 +85,14 @@ export function StorageDisclosure(): React.ReactElement | null {
             <p>{pt.storageBanner.body}</p>
             <p>
               <Link
-                href={pt.storageBanner.learnMoreHref}
+                to={pt.storageBanner.learnMoreHref}
                 className="focus-ring rounded-sm underline underline-offset-2 hover:text-foreground focus-visible:ring-offset-tint"
               >
                 {pt.storageBanner.learnMore}
               </Link>
               <span aria-hidden> · </span>
               <Link
-                href={pt.storageBanner.rightsLinkHref}
+                to={pt.storageBanner.rightsLinkHref}
                 className="focus-ring rounded-sm underline underline-offset-2 hover:text-foreground focus-visible:ring-offset-tint"
               >
                 {pt.storageBanner.rightsLink}

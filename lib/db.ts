@@ -122,6 +122,7 @@ function initializeDatabase(): BunDatabase {
       const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
       database = new DatabaseSync(':memory:') as unknown as BunDatabase;
     } else {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- Bun native sqlite loaded only when not using node:sqlite memory tests
       const { Database } = require('bun:sqlite');
       database = new Database(DB_PATH) as BunDatabase;
     }

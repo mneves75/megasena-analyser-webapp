@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
-import DashboardPage from '@/app/dashboard/page';
+import { DashboardPageView, fetchDashboardData } from '@/src/routes/dashboard/index';
+
+async function DashboardPage() {
+  return <DashboardPageView {...(await fetchDashboardData())} />;
+}
 import { pt } from '@/lib/i18n';
 
 vi.mock('@/components/seo/page-json-ld', () => ({ PageJsonLd: () => null }));

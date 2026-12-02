@@ -16,7 +16,7 @@ function jobBlock(workflow: string, jobName: string): string {
   expect(start, `job ${jobName} ausente do workflow`).toBeGreaterThanOrEqual(0);
 
   const contentStart = start + marker.length;
-  const nextJob = workflow.slice(contentStart).search(/\n  [a-z][a-z0-9-]*:\n/);
+  const nextJob = workflow.slice(contentStart).search(/\n {2}[a-z][a-z0-9-]*:\n/);
   const end = nextJob === -1 ? workflow.length : contentStart + nextJob;
   return workflow.slice(start + 1, end);
 }
@@ -29,33 +29,6 @@ describe('controles de supply chain', () => {
     expect(scripts).toHaveLength(2);
     for (const script of scripts) expect(script).not.toContain('${{');
     expect(action.match(/BUN_VERSION_FILE: \$\{\{ inputs\.bun-version-file \}\}/g)).toHaveLength(2);
-  });
-
-  it('só publica as tags Docker depois de escanear o digest construído', async () => {
-    const workflow = await read('.github/workflows/ci-cd.yml');
-    const buildJob = jobBlock(workflow, 'build');
-    const securityJob = jobBlock(workflow, 'security');
-    const publishJob = jobBlock(workflow, 'publish');
-    const imageBuildStep = buildJob.slice(
-      buildJob.indexOf('- name: Build Docker image by digest'),
-      buildJob.indexOf('- name: Image digest')
-    );
-
-    expect(buildJob).toContain('digest: ${{ steps.build-push.outputs.digest }}');
-    expect(buildJob).toContain('push-by-digest=true');
-    expect(buildJob).toContain('name-canonical=true');
-    expect(imageBuildStep).not.toContain('push: ${{ github.event_name !=');
-    expect(imageBuildStep).not.toContain('tags: ${{ steps.meta.outputs.tags }}');
-
-    expect(securityJob).toContain(
-      'image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ needs.build.outputs.digest }}'
-    );
-    expect(securityJob).toContain("exit-code: '1'");
-    expect(securityJob).not.toContain(':latest');
-
-    expect(publishJob).toContain('needs: [build, security]');
-    expect(publishJob).toContain('docker buildx imagetools create');
-    expect(publishJob).toContain('IMAGE_DIGEST: ${{ needs.build.outputs.digest }}');
   });
 
   it('executa somente o React Doctor instalado pelo lockfile', async () => {
@@ -114,61 +87,36 @@ describe('controles de supply chain', () => {
   });
 
   it('bloqueia segredos na árvore e em todo o histórico alcançável', async () => {
-    const workflow = await read('.github/workflows/ci-cd.yml');
-    const secretsJob = jobBlock(workflow, 'secrets');
+    const workflow = await read('.github/workflows/cloudflare.yml');
+    const qualityJob = jobBlock(workflow, 'quality-security');
 
-    expect(secretsJob).toContain('fetch-depth: 0');
-    expect(secretsJob).toContain('bun run security:secrets');
-    expect(secretsJob).toContain('bun run security:secrets:history');
+    expect(qualityJob).toContain('fetch-depth: 0');
+    expect(qualityJob).toContain('bun run security:secrets');
+    expect(qualityJob).toContain('bun run security:secrets:history');
   });
 
-  it('mantém código do runtime Docker somente leitura para o usuário bun', async () => {
-    const dockerfile = await read('Dockerfile');
-    const compose = await read('docker-compose.yml');
-
-    expect(dockerfile).toContain('chown bun:bun /app/db /app/logs');
-    expect(dockerfile).toContain('chown bun:bun /app/.next/cache');
-    expect(dockerfile).not.toContain('COPY --chown=bun:bun');
-    expect(compose).toContain('cap_drop:');
-    expect(compose).toContain('- ALL');
-  });
-
-  it('compila o Next.js com Node pinado sem executar o build no Bun estável', async () => {
+  it('compila o bundle Vite/Cloudflare com o Node pinado em .nvmrc', async () => {
     const packageJson = JSON.parse(await read('package.json')) as {
       scripts: Record<string, string>;
+      engines: { node: string };
     };
-    const workflow = await read('.github/workflows/ci-cd.yml');
-    const deploy = await read('docs/DEPLOY.md');
-    const e2eJob = jobBlock(workflow, 'e2e');
-    const buildJob = jobBlock(workflow, 'build');
+    const workflow = await read('.github/workflows/cloudflare.yml');
+    const qualityJob = jobBlock(workflow, 'quality-security');
+    const testsJob = jobBlock(workflow, 'tests');
+    const buildJob = jobBlock(workflow, 'build-workers');
     const setupNode =
       'actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0';
 
-    expect(packageJson.scripts['build']).toBe(
-      'node node_modules/next/dist/bin/next build && bun run scripts/assert-standalone-clean.ts'
-    );
-    expect(packageJson.scripts['build']).not.toContain('bun --bun next build');
+    expect(packageJson.scripts['build']).toBe('vite build');
+    expect(packageJson.scripts['build:cloudflare:production']).toBe('cf build --mode production');
 
-    // The pin must track .nvmrc, not a literal: CI compiled with one Node patch
-    // behind the runtime image after the 22.23.4 security bump.
     const pinnedNode = (await read('.nvmrc')).trim();
-    for (const job of [e2eJob, buildJob]) {
+    for (const job of [qualityJob, testsJob, buildJob]) {
       expect(job).toContain(setupNode);
       expect(job).toContain(`node-version: ${pinnedNode}`);
     }
-    // The deploy guide states the same pin; derived from .nvmrc so the doc cannot lag it.
     const pinnedMajor = pinnedNode.split('.')[0];
-    expect(deploy).toContain(
-      `Node.js \`>= ${pinnedMajor}.0.0\` na máquina que compila o Next.js (CI fixa \`${pinnedNode}\`)`
-    );
     expect(packageJson.engines.node).toBe(`>=${pinnedMajor}.0.0 <${Number(pinnedMajor) + 1}.0.0`);
-  });
-
-  it('compila as dependências Docker com o Node de .nvmrc, pinado por digest', async () => {
-    const dockerfile = await read('Dockerfile');
-    const pinnedNode = (await read('.nvmrc')).trim();
-    const from = /^FROM node:(\S+?)-alpine@sha256:[0-9a-f]{64} AS deps$/m.exec(dockerfile);
-    expect(from?.[1]).toBe(pinnedNode);
   });
 
   it('só isenta da trustPolicy versões presentes no lockfile', async () => {
@@ -194,13 +142,6 @@ describe('controles de supply chain', () => {
     expect(manifest['patchedDependencies']).toBeUndefined();
     expect(workspace).toMatch(/^overrides:$/m);
     expect(workspace).toMatch(/^patchedDependencies:$/m);
-  });
-
-  it('empacota as dependências do CLI de backfill no Docker e nos tarballs', async () => {    const dockerfile = await read('Dockerfile');
-    const deploy = await read('docs/DEPLOY.md');
-
-    expect(dockerfile).toContain('COPY scripts/cli-args.ts ./scripts/cli-args.ts');
-    expect(deploy.match(/scripts\/cli-args\.ts/g)).toHaveLength(2);
   });
 
   it('não permite segredo HMAC efêmero no runtime de produção', async () => {

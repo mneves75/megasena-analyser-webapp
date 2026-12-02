@@ -13,7 +13,6 @@ trustPolicy: no-downgrade
 # provenance/attestation mudou no registry; são pacotes amplamente auditados e
 # mantidos. Reavalie a cada atualização major de dependências.
 trustPolicyExclude:
-  - 'eslint-import-resolver-typescript@3.10.1'
   - 'semver@6.3.1'
 allowBuilds:
   '@ast-grep/cli': true
@@ -64,25 +63,22 @@ overrides:
   # GHSA-5p4m-2wfm-xmqj (<4.3.1) e GHSA-2883-xcg3-v3hh (<4.3.2).
   js-yaml: '>=4.3.2 <5'
   minimatch: 3.1.4
-  # Temporary local mitigation; see docs/SECURITY.md before removing this pin.
-  braces: 3.0.3
   picomatch: '>=2.3.2'
   # GHSA-2v37-7h3g-55p8: nanoid <3.3.18 entra via next>postcss. 3.3.18 é
   # compatível com o range ^3.3 pedido pelo postcss.
   nanoid: '>=3.3.18 <4'
   postcss: '>=8.5.23'
   rollup: 4.68.2
-  ws: '>=8.21.0'
+  ws: '>=8.23.0'
+  cross-spawn: '>=7.1.0'
+  terser: '>=5.51.3'
 patchedDependencies:
-  braces@3.0.3: patches/braces@3.0.3.patch
   minimatch@3.1.4: patches/minimatch@3.1.4.patch
 # Each exception is proved against the installed dependency by
 # security:audit-exceptions, which every CI audit runs first; all other
 # advisories remain blocking. See docs/SECURITY.md for removal conditions.
 auditConfig:
   ignoreGhsas:
-    # braces 3.0.3: no upstream fix; the local patch bounds nesting depth.
-    - GHSA-vfj7-8cjw-p6xm
     # minimatch 3.1.4: the advisory range is <11.0.1, but the vulnerable
     # first-phase optimizer exists only from v7 (dev-only via ESLint).
     - GHSA-g3hv-75wg-m249
