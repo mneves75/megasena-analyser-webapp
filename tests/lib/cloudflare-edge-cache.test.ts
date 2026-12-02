@@ -6,6 +6,7 @@ import {
   type EdgeCache,
 } from '@/lib/cloudflare/edge-cache';
 import { APP_INFO } from '@/lib/constants';
+import { CONTEST_OG_CACHE_CONTROL } from '@/lib/og/contest-png';
 import { gzipSync } from 'node:zlib';
 
 // Real clients send a User-Agent; HTML requests without one bypass the cache.
@@ -44,6 +45,35 @@ const image = (body = 'png-1', cacheControl = 'public, max-age=0, must-revalidat
   vi.fn(async () => new Response(body, { headers: { 'Content-Type': 'image/png', 'Cache-Control': cacheControl } }));
 
 describe('Worker edge cache for deterministic draw-derived routes', () => {
+  it.each([
+    ['/_serverFn/hash', {}],
+    ['/concurso/3000', { 'x-tsr-serverfn': '' }],
+    ['/about', { 'X-TSR-Router': '1' }],
+    ['/concurso/3000/opengraph-image', { 'x-tsr-router': '1' }],
+  ] as const)('bypasses both cache layers for TanStack requests to %s', async (path, headers) => {
+    const { cache, deps, flush } = setup();
+    const match = vi.spyOn(cache, 'match');
+    const put = vi.spyOn(cache, 'put');
+    await withDrawsEdgeCache(clientRequest(`https://example.com${path}`, { headers }), image(), deps);
+    await flush();
+    expect(deps.drawsVersion).not.toHaveBeenCalled();
+    expect(match).not.toHaveBeenCalled();
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it('stores a contest PNG with the shared immutable policy and preserves the origin header on HIT', async () => {
+    const { deps, flush } = setup();
+    const request = clientRequest('https://example.com/concurso/3000/opengraph-image');
+    const render = image('png', CONTEST_OG_CACHE_CONTROL);
+    const miss = await withDrawsEdgeCache(request, render, deps);
+    await flush();
+    const hit = await withDrawsEdgeCache(request, render, deps);
+    expect(render).toHaveBeenCalledTimes(1);
+    expect(miss.headers.get('Cache-Control')).toBe(CONTEST_OG_CACHE_CONTROL);
+    expect(hit.headers.get('Cache-Control')).toBe(CONTEST_OG_CACHE_CONTROL);
+    expect(hit.headers.get('X-Megasena-Cache')).toBe('HIT');
+  });
+
   it('matches only public, draw-derived, request-independent routes', () => {
     for (const path of ['/concurso/3000/opengraph-image', '/concurso/1/twitter-image', '/opengraph-image', '/twitter-image', '/sitemap.xml', '/llms.txt']) {
       expect(isDeterministicRoute(new URL(`https://example.com${path}`)), path).toBe(true);
@@ -753,7 +783,8 @@ describe('Static HTML routes and monotonic bounded-SWR drawsVersion cache', () =
 
   it('skips DO RPC on warm HIT within freshTtlMs and refreshes in background during stale_revalidate', async () => {
     let clock = 1_000_000;
-    const { deps, state, flush } = setup('1.23.0:10');
+    const { cache, deps, state, flush } = setup('1.23.0:10');
+    const put = vi.spyOn(cache, 'put');
     const render = renderStatic();
     const cacheOpts = {
       ...deps,
@@ -766,6 +797,7 @@ describe('Static HTML routes and monotonic bounded-SWR drawsVersion cache', () =
     await flush();
     expect(miss.headers.get('X-Megasena-Cache')).toBe('MISS');
     expect(deps.drawsVersion).toHaveBeenCalledTimes(1);
+    expect(put.mock.calls.filter(([key]) => key.url.includes('/__megasena/draws-version'))).toHaveLength(1);
 
     // Warm HIT within freshTtlMs (t+10s): 0 DO RPCs.
     clock += 10_000;
@@ -774,6 +806,7 @@ describe('Static HTML routes and monotonic bounded-SWR drawsVersion cache', () =
     expect(hitFresh.headers.get('X-Megasena-Cache')).toBe('HIT');
     expect(deps.drawsVersion).toHaveBeenCalledTimes(1);
     expect(render).toHaveBeenCalledTimes(1);
+    expect(put.mock.calls.filter(([key]) => key.url.includes('/__megasena/draws-version'))).toHaveLength(1);
 
     // Stale window (t+45s): immediate HIT + background DO refresh picks up 1.23.0:11.
     state.version = '1.23.0:11';
@@ -782,6 +815,7 @@ describe('Static HTML routes and monotonic bounded-SWR drawsVersion cache', () =
     expect(hitStale.headers.get('X-Megasena-Cache')).toBe('HIT');
     await flush();
     expect(deps.drawsVersion).toHaveBeenCalledTimes(2);
+    expect(put.mock.calls.filter(([key]) => key.url.includes('/__megasena/draws-version'))).toHaveLength(2);
 
     // Next request sees 1.23.0:11 and misses cleanly to render fresh HTML.
     clock += 1_000;
@@ -789,6 +823,75 @@ describe('Static HTML routes and monotonic bounded-SWR drawsVersion cache', () =
     await flush();
     expect(afterRevalidate.headers.get('X-Megasena-Cache')).toBe('MISS');
     expect(render).toHaveBeenCalledTimes(2);
+  });
+
+  it('merges a delayed colo read against the latest isolate confirmation', async () => {
+    let clock = 1_000_000;
+    const { cache, deps, state, flush } = setup('build:10');
+    const render = renderStatic();
+    const opts = {
+      ...deps,
+      drawsVersionCache: { freshTtlMs: 30_000, maxStaleMs: 120_000, now: () => clock },
+    };
+    const firstPage = clientRequest('https://example.com/concurso/3000');
+    await withDrawsEdgeCache(firstPage, render, opts);
+    await flush();
+
+    const originalMatch = cache.match.bind(cache);
+    let release!: () => void;
+    const blocked = new Promise<void>(resolve => { release = resolve; });
+    vi.spyOn(cache, 'match').mockImplementationOnce(async key => {
+      const old = await originalMatch(key);
+      await blocked;
+      return old;
+    });
+    const delayed = withDrawsEdgeCache(firstPage, render, opts);
+
+    clock += 1_000;
+    state.version = 'build:11';
+    await withDrawsEdgeCache(clientRequest('https://example.com/concurso/3001'), render, opts);
+    await flush();
+    release();
+
+    expect((await delayed).headers.get('X-Megasena-Cache')).toBe('MISS');
+    await flush();
+    const revision = [...cache.entries.keys()].map(key => new URL(key))
+      .find(key => key.pathname === '/concurso/3000' && key.searchParams.get('draws') === 'build:11');
+    expect(revision).toBeDefined();
+  });
+
+  it('serializes local puts so a delayed write cannot replace a newer confirmation', async () => {
+    let clock = 1_000_000;
+    const { cache, deps, state, flush } = setup('build:10');
+    const render = renderStatic();
+    const apply = cache.put.bind(cache);
+    const opts = {
+      ...deps,
+      drawsVersionCache: { freshTtlMs: 30_000, maxStaleMs: 120_000, now: () => clock },
+    };
+    let begin!: () => void;
+    let release!: () => void;
+    const writing = new Promise<void>(resolve => { begin = resolve; });
+    const blocked = new Promise<void>(resolve => { release = resolve; });
+    const pointer = new Request(`https://example.com/__megasena/draws-version?build=${APP_INFO.VERSION}`);
+    let pointerWrites = 0;
+    vi.spyOn(cache, 'put').mockImplementation(async (key, response) => {
+      if (key.url === pointer.url && ++pointerWrites === 1) {
+        begin();
+        await blocked;
+      }
+      await apply(key, response);
+    });
+
+    await withDrawsEdgeCache(clientRequest('https://example.com/concurso/3000'), render, opts);
+    await writing;
+    clock += 1_000;
+    state.version = 'build:11';
+    await withDrawsEdgeCache(clientRequest('https://example.com/concurso/3001'), render, opts);
+    release();
+    await flush();
+    expect(pointerWrites).toBe(2);
+    expect(await (await cache.match(pointer))?.json()).toEqual({ version: 'build:11', fetchedAt: clock });
   });
 
   it('coalesces concurrent stale-window revalidations into one DO RPC per isolate', async () => {

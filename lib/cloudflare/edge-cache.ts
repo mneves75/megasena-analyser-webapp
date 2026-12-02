@@ -57,10 +57,13 @@ const isolateDrawsVersions = new Map<string, CachedDrawsVersion>();
 
 // One background revalidation per isolate key, so a burst of stale HITs costs one RPC.
 const revalidations = new Map<string, Promise<unknown>>();
+// Cache API match/put is not atomic. Serialize the writes this isolate owns.
+const coloWrites = new Map<string, Promise<void>>();
 
 export function resetDrawsVersionIsolateCache(): void {
   isolateDrawsVersions.clear();
   revalidations.clear();
+  coloWrites.clear();
 }
 
 export function isDeterministicRoute(url: URL): boolean {
@@ -271,18 +274,26 @@ export async function withDrawsEdgeCache(
         const fetchedAt = clock();
         const fresh = await drawsVersion();
         if (fresh === null) return null;
-        const merged = mergeDrawsVersion(isolateDrawsVersions.get(isolateKey) ?? null, { version: fresh, fetchedAt });
-        isolateDrawsVersions.set(isolateKey, merged);
-        waitUntil(
-          writeColoVersion(cache, pointerKey, merged, drawsVersionCache.maxStaleMs).catch(() => {
-            /* best effort */
-          })
-        );
+        const candidate = { version: fresh, fetchedAt };
+        const previous = isolateDrawsVersions.get(isolateKey) ?? null;
+        const merged = mergeDrawsVersion(previous, candidate);
+        if (merged !== previous) {
+          isolateDrawsVersions.set(isolateKey, merged);
+          const pending = (coloWrites.get(isolateKey) ?? Promise.resolve())
+            .then(() => writeColoVersion(cache, pointerKey, merged, drawsVersionCache.maxStaleMs))
+            .catch(() => { /* best effort */ })
+            .finally(() => {
+              if (coloWrites.get(isolateKey) === pending) coloWrites.delete(isolateKey);
+            });
+          coloWrites.set(isolateKey, pending);
+          waitUntil(pending);
+        }
         return fresh;
       };
 
-      let best = isolateDrawsVersions.get(isolateKey) ?? null;
       const colo = await readColoVersion(cache, pointerKey);
+      // Another request may confirm a newer value while the Cache API read is pending.
+      let best = isolateDrawsVersions.get(isolateKey) ?? null;
       if (colo) {
         best = mergeDrawsVersion(best, colo);
         isolateDrawsVersions.set(isolateKey, best);

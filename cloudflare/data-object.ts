@@ -23,7 +23,6 @@ import {
   planPreIoReservation,
   type PersistedSchedule,
 } from '@/lib/state-machines/ingestion-scheduler';
-import publicSeed from '../db/seed/draws.json';
 import migration001 from '../db/migrations/001_initial_schema.sql?raw';
 import migration002 from '../db/migrations/002_add_performance_indexes.sql?raw';
 import migration003 from '../db/migrations/003_pair_frequency_cache.sql?raw';
@@ -109,9 +108,6 @@ export class MegaSenaData extends DurableObject<DataEnvironment> {
       next_kind TEXT NOT NULL CHECK(next_kind IN ('daily', 'retry')),
       revision INTEGER NOT NULL
     )`);
-    if (env.BOOTSTRAP_PUBLIC_SEED === '1' && !this.database.prepare('SELECT 1 FROM draws LIMIT 1').get()) {
-      runWithDatabase(this.database, () => appendDraws(parseSeedDraws(publicSeed)));
-    }
     this.handler = createApiHandler({
       environment: env.ENVIRONMENT ?? 'production', appVersion: this.appVersion,
       ipHashSecret: env.IP_HASH_SECRET, allowedOrigins: env.ALLOWED_ORIGINS,
@@ -122,9 +118,14 @@ export class MegaSenaData extends DurableObject<DataEnvironment> {
         nextAlarmAt: await ctx.storage.getAlarm(),
       }),
     });
-    void ctx.blockConcurrencyWhile(() => this.dailyRefreshEnabled
-      ? this.initializeSchedule()
-      : ctx.storage.deleteAlarm());
+    void ctx.blockConcurrencyWhile(async () => {
+      if (env.BOOTSTRAP_PUBLIC_SEED === '1' && !this.database.prepare('SELECT 1 FROM draws LIMIT 1').get()) {
+        const { default: publicSeed } = await import('../db/seed/draws.json');
+        runWithDatabase(this.database, () => appendDraws(parseSeedDraws(publicSeed)));
+      }
+      if (this.dailyRefreshEnabled) await this.initializeSchedule();
+      else await ctx.storage.deleteAlarm();
+    });
   }
 
   private schedule(): PersistedSchedule | undefined {

@@ -17,7 +17,7 @@ const HTML_PAGE_ROUTES = new Set([
 ]);
 // Pages rendered from no data at all: keyed by build and calendar year (footer).
 const STATIC_HTML_ROUTES = new Set(['/about', '/privacy', '/privacy/direitos', '/terms']);
-export const FRAMEWORK_HEADER = /^(?:rsc$|next-|x-(?:vinext-|nextjs-|middleware-|rsc-))/i;
+export const FRAMEWORK_HEADER = /^(?:rsc$|next-|x-(?:vinext-|nextjs-|middleware-|rsc-|tsr-))/i;
 export const CONDITIONAL_OR_RANGE_HEADER = /^(?:range$|if-)/i;
 
 export type RouteCacheClass = 'bypass' | 'static_html' | 'draws_deterministic' | 'draws_html';

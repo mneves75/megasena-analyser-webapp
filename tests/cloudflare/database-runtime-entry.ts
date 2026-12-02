@@ -14,6 +14,9 @@ import { StreakAnalysisEngine } from '../../lib/analytics/streak-analysis';
 import { TimeSeriesEngine } from '../../lib/analytics/time-series';
 import { PrizeCorrelationEngine } from '../../lib/analytics/prize-correlation';
 import { DrawArchiveEngine } from '../../lib/analytics/draw-archive';
+import { benchmarkContestPng, verifyContestPng } from './contest-png-runtime';
+
+const seedImportProbe = Symbol.for('megasena.seed-import-test');
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -148,6 +151,10 @@ export class TestData extends DurableObject {
 }
 
 export class TestSeededData extends MegaSenaData {
+  evaluatedSeedImport(): boolean {
+    return Reflect.has(globalThis, seedImportProbe);
+  }
+
   rateLimitedRows(): { audit: number; logs: number } {
     const audit = this.ctx.storage.sql.exec("SELECT COUNT(*) AS count FROM audit_logs WHERE metadata_json LIKE '%rateLimited%'").one()['count'] as number;
     const logs = this.ctx.storage.sql.exec("SELECT COUNT(*) AS count FROM log_events WHERE event = 'api.rate_limit_exceeded'").one()['count'] as number;
@@ -202,6 +209,10 @@ export class TestPreloadedData extends MegaSenaData {
     applyMigrations(database);
     runWithDatabase(database, () => appendDraws([storedDraw]));
     super(ctx, env);
+  }
+
+  evaluatedSeedImport(): boolean {
+    return Reflect.has(globalThis, seedImportProbe);
   }
 }
 
@@ -279,14 +290,20 @@ export class TestDisabledRetention extends TestRetryData {
 }
 
 const worker = {
-  async fetch(_request: Request, env: { DATA: DurableObjectNamespace<TestData>; SEEDED: DurableObjectNamespace<TestSeededData>; PRELOADED: DurableObjectNamespace<TestPreloadedData>; VERSIONED: DurableObjectNamespace<TestVersionedData>; RETRY: DurableObjectNamespace<TestRetryData>; RETENTION: DurableObjectNamespace<TestConfiguredRetention>; RETENTION_INDEX: DurableObjectNamespace<TestRetentionIndex>; DISABLED_RETENTION: DurableObjectNamespace<TestDisabledRetention> }) {
+  async fetch(request: Request, env: { DATA: DurableObjectNamespace<TestData>; SEEDED: DurableObjectNamespace<TestSeededData>; PRELOADED: DurableObjectNamespace<TestPreloadedData>; VERSIONED: DurableObjectNamespace<TestVersionedData>; RETRY: DurableObjectNamespace<TestRetryData>; RETENTION: DurableObjectNamespace<TestConfiguredRetention>; RETENTION_INDEX: DurableObjectNamespace<TestRetentionIndex>; DISABLED_RETENTION: DurableObjectNamespace<TestDisabledRetention> }) {
+    if (new URL(request.url).pathname === '/benchmark-png') return benchmarkContestPng(request);
     try {
+      await verifyContestPng();
       const first = env.DATA.getByName('first');
       const second = env.DATA.getByName('second');
       const result = await first.verify();
       assert(await second.count() === 0, 'object isolation');
+      const warm = env.PRELOADED.getByName('already-has-draws');
+      assert((await warm.status()).draws === 1 && !await warm.evaluatedSeedImport(),
+        'warm initialization with existing draws must not evaluate the seed module');
       const seeded = env.SEEDED.getByName('seed');
       const initial = await seeded.status();
+      assert(await seeded.evaluatedSeedImport(), 'empty-table bootstrap evaluated the seed probe');
       assert(initial.draws === seed.length, 'public seed bootstrap');
       assert(initial.numberOccurrences === seed.length * 6 && initial.cachedPairs === 1770, 'public seed caches rebuilt');
       const seedMismatch = await seeded.seedMismatch();
@@ -379,6 +396,7 @@ const worker = {
       const unpruned = await disabled.status();
       assert(unpruned.auditRows === 2 && unpruned.logRows === 2, 'disabled or invalid retention preserves records like Bun');
       return Response.json({ pass: true, ...result, objectIsolation: true, publicSeedDraws: initial.draws,
+        warmSeedImportSkipped: true, contestPngZlibDecoded: true,
         seedOccurrences: initial.numberOccurrences, seedReadback: true, seedPairs: initial.cachedPairs,
         auditRows: afterHealth.auditRows, logRows: afterHealth.logRows, boundedAlarmRetries: true, alarmStorageFailureRecovery: true, outageRetention: true, configuredRetention: true, indexedRetention: true, disabledRetention: true, nativeBunTransactions: true });
     } catch (error) {

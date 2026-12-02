@@ -50,6 +50,7 @@ import {
   type SubprocessPhase,
 } from '@/lib/state-machines/subprocess-fsm';
 import type { BetGenerationResult } from '@/lib/analytics/bet-generator.types';
+import { isScannerProbePath } from '@/lib/security/scanner-guard';
 
 describe('Formal verification — exhaustive BFS model checking of all 6 state machines', () => {
   it('SM1 (Ingestion Scheduler): proves I1-I6 across all reachable schedule/retry/crash states', () => {
@@ -250,9 +251,10 @@ describe('Formal verification — exhaustive BFS model checking of all 6 state m
   });
 
   it('SM2 (Edge Cache): proves I7-I10 exhaustively over route matrix, monotonic merges, and store guards', () => {
-    // Exhaustive request classification over 3x6x2x2x2x2x2x2 = 1,152 combinations.
+    // Exhaustive product of representative request equivalence classes.
     const methods = ['GET', 'POST', 'HEAD'];
-    const paths = ['/', '/about', '/concurso/3065', '/sitemap.xml', '/dashboard/generator', '/api/health'];
+    const paths = ['/', '/about', '/concurso/3065', '/sitemap.xml', '/dashboard/generator', '/api/health', '/_serverFn/hash'];
+    const frameworkHeaders = [[], ['rsc'], ['if-none-match'], ['range'], ['x-tsr-serverfn'], ['X-TSR-Router']];
     let combos = 0;
 
     for (const method of methods) {
@@ -261,7 +263,7 @@ describe('Formal verification — exhaustive BFS model checking of all 6 state m
           for (const hasRscParam of [false, true]) {
             for (const hasAuthorization of [false, true]) {
               for (const hasCookie of [false, true]) {
-                for (const headerNames of [[], ['rsc'], ['if-none-match'], ['range']]) {
+                for (const headerNames of frameworkHeaders) {
                   for (const hasUserAgent of [false, true]) {
                     combos++;
                     const d = classifyCacheRequest({
@@ -300,7 +302,7 @@ describe('Formal verification — exhaustive BFS model checking of all 6 state m
         }
       }
     }
-    expect(combos).toBe(3 * 6 * 2 * 2 * 2 * 2 * 4 * 2);
+    expect(combos).toBe(methods.length * paths.length * frameworkHeaders.length * 2 ** 5);
 
     // Last-started read wins (I7) & No Late-Write TTL Extension (I8) over all pairs.
     const versions = ['1.22.0:10', '1.22.0:11', '1.22.0:12', '1.23.0:10', '1.23.0:11'];
@@ -364,6 +366,61 @@ describe('Formal verification — exhaustive BFS model checking of all 6 state m
         }
       }
     }
+  });
+
+  it('SM2 explores pointer interleavings and composes scanner and TanStack bypasses', () => {
+    type State = {
+      now: number;
+      authority: string;
+      pointer: CachedDrawsVersion | null;
+      pending: readonly CachedDrawsVersion[];
+    };
+    const queue: State[] = [{ now: 0, authority: 'build:2', pointer: null, pending: [] }];
+    const visited = new Set<string>();
+    let completions = 0;
+    const enqueue = (state: State) => {
+      const key = JSON.stringify(state);
+      if (!visited.has(key)) {
+        visited.add(key);
+        queue.push(state);
+      }
+    };
+    const paths = [
+      { pathname: '/.env.backup', scanner: true, deterministic: false },
+      { pathname: '/unlisted/status.php', scanner: true, deterministic: false },
+      { pathname: '/%2egit/HEAD', scanner: true, deterministic: false },
+      { pathname: '/_serverFn/abc.php', scanner: false, deterministic: false },
+      { pathname: '/assets/wp-admin/index.php', scanner: false, deterministic: false },
+      { pathname: '/api/draws', scanner: false, deterministic: false },
+      { pathname: '/concurso/3065/opengraph-image', scanner: false, deterministic: true },
+    ];
+    for (const state of queue) {
+      for (const { pathname, scanner, deterministic } of paths) {
+        expect(isScannerProbePath(pathname)).toBe(scanner);
+        for (const headerNames of [[], ['x-tsr-router']]) {
+          const decision = classifyCacheRequest({ method: 'GET', pathname, headerNames, search: '',
+            hasRscParam: false, hasAuthorization: false, hasCookie: false, hasUserAgent: true });
+          expect(decision.action).toBe(deterministic && headerNames.length === 0 ? 'lookup_draws' : 'bypass');
+        }
+      }
+
+      if (state.now < 3) enqueue({ ...state, now: state.now + 1 });
+      enqueue({ ...state, authority: state.authority === 'build:2' ? 'build:1' : 'build:2' });
+      if (state.pending.length < 2) {
+        enqueue({ ...state, pending: [...state.pending, { version: state.authority, fetchedAt: state.now }] });
+      }
+      for (const [index, incoming] of state.pending.entries()) {
+        completions++;
+        const pointer = mergeDrawsVersion(state.pointer, incoming);
+        expect(pointer).toBe(!state.pointer || incoming.fetchedAt > state.pointer.fetchedAt ? incoming : state.pointer);
+        expect(evaluateVersionFreshness(pointer, state.now, 1, 3)).toBe(
+          state.now - pointer.fetchedAt === 0 ? 'fresh' :
+            state.now - pointer.fetchedAt < 3 ? 'stale_revalidate' : 'expired'
+        );
+        enqueue({ ...state, pointer, pending: state.pending.filter((_, slot) => slot !== index) });
+      }
+    }
+    expect(completions).toBeGreaterThan(100);
   });
 
   it('SM3 (API Request Pipeline): proves I11-I13 exhaustively', () => {
