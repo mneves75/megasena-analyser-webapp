@@ -22,11 +22,11 @@ function sources(dir: string): string[] {
   });
 }
 
-const uiFiles = [...sources('app'), ...sources('components')];
+const uiFiles = [...sources('src'), ...sources('components')];
 
 describe('page shell', () => {
   it('defines one `page` utility: centred, full width, 72rem, 1rem gutter', () => {
-    const block = read('app/globals.css').match(/@utility page \{([^}]*)\}/)?.[1] ?? '';
+    const block = read('src/styles/globals.css').match(/@utility page \{([^}]*)\}/)?.[1] ?? '';
     expect(block).toMatch(/max-width:\s*72rem/);
     expect(block).toMatch(/padding-inline:\s*1rem/);
     expect(block).toMatch(/margin-inline:\s*auto/);
@@ -34,13 +34,13 @@ describe('page shell', () => {
   });
 
   it('the shell sits on <main> itself, with its vertical padding and no inner wrapper', () => {
-    const layout = read('app/layout.tsx');
+    const layout = read('src/routes/__root.tsx');
     expect(layout).toMatch(/<main\s+id="main-content"\s+className="page [^"]*\bp[tb]-\d+[^"]*"/);
     expect(layout).not.toMatch(/<div className="page/);
   });
 
   it('the skip link shows the shared focus ring and moves focus into <main>', () => {
-    const layout = read('app/layout.tsx');
+    const layout = read('src/routes/__root.tsx');
     const link = layout.match(/<a\s+href="#main-content"\s+className="([^"]*)"/)?.[1];
     expect(link).toBeDefined();
     expect(link).toMatch(/\bsr-only\b/);
@@ -56,7 +56,7 @@ describe('page shell', () => {
   });
 
   it('the storage band sits between the header and <main>, outside the page content', () => {
-    const layout = read('app/layout.tsx');
+    const layout = read('src/routes/__root.tsx');
     const header = layout.indexOf('<SiteHeader />');
     const band = layout.indexOf('<StorageDisclosure />');
     const main = layout.indexOf('<main');
@@ -86,12 +86,16 @@ describe('page shell', () => {
   });
 
   it('sections follow one rhythm, space-y-16 then lg:space-y-20', () => {
-    const offenders = sources('app').filter((file) => /\bspace-y-1[24]\b/.test(read(file)));
+    const offenders = sources('src/routes').filter((file) => /\bspace-y-1[24]\b/.test(read(file)));
     expect(offenders).toEqual([]);
-    expect(read('app/dashboard/page.tsx')).toContain('space-y-16 lg:space-y-20');
+    expect(read('src/routes/dashboard/index.tsx')).toContain('space-y-16 lg:space-y-20');
   });
 
-  it.each(['app/dashboard/page.tsx', 'app/resultados/page.tsx', 'app/mega-da-virada/page.tsx'])(
+  it.each([
+    'src/routes/dashboard/index.tsx',
+    'src/routes/resultados/index.tsx',
+    'src/routes/mega-da-virada.tsx',
+  ])(
     '%s sets its header and first figure as one opening, not two sections apart',
     (file) => {
       const source = read(file);

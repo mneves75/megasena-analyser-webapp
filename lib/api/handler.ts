@@ -6,7 +6,7 @@ import { BET_GENERATION_LIMITS, BET_GENERATION_MODE, MEGASENA_CONSTANTS } from '
 import siteDomains from '../site-domains.json';
 import { DelayAnalysisEngine } from '../analytics/delay-analysis';
 import { DecadeAnalysisEngine } from '../analytics/decade-analysis';
-import { TimeSeriesEngine } from '../analytics/time-series';
+import { TimeSeriesEngine, type TimePeriod } from '../analytics/time-series';
 import { PairAnalysisEngine } from '../analytics/pair-analysis';
 import { ParityAnalysisEngine } from '../analytics/parity-analysis';
 import { PrimeAnalysisEngine } from '../analytics/prime-analysis';
@@ -42,6 +42,36 @@ import {
   isRateLimitExempt,
   resolveApiRoutePhase,
 } from '@/lib/state-machines/api-request-fsm';
+
+export interface DashboardSummary {
+  statistics: ReturnType<StatisticsEngine['getDrawStatistics']>;
+  recentDraws: ReturnType<StatisticsEngine['getDrawHistory']>;
+  hotNumbers: ReturnType<StreakAnalysisEngine['getHotNumbers']>;
+}
+
+export interface StatisticsSummary {
+  summary: DashboardSummary['statistics'];
+  frequencies: ReturnType<StatisticsEngine['getNumberFrequencies']>;
+  patterns: ReturnType<StatisticsEngine['detectPatterns']>;
+  delays?: ReturnType<DelayAnalysisEngine['getNumberDelays']>;
+  delayDistribution?: ReturnType<DelayAnalysisEngine['getDelayDistribution']>;
+  decades?: ReturnType<DecadeAnalysisEngine['getDecadeDistribution']>;
+  pairs?: ReturnType<PairAnalysisEngine['getNumberPairs']>;
+  parity?: ReturnType<ParityAnalysisEngine['getParityDistribution']>;
+  parityStats?: ReturnType<ParityAnalysisEngine['getParityStats']>;
+  primes?: ReturnType<PrimeAnalysisEngine['getPrimeDistribution']>;
+  sumStats?: ReturnType<SumAnalysisEngine['getSumDistribution']>;
+  hotNumbers?: DashboardSummary['hotNumbers'];
+  coldNumbers?: ReturnType<StreakAnalysisEngine['getStreakSets']>['coldNumbers'];
+  luckyNumbers?: ReturnType<PrizeCorrelationEngine['getCorrelationSets']>['luckyNumbers'];
+  unluckyNumbers?: ReturnType<PrizeCorrelationEngine['getCorrelationSets']>['unluckyNumbers'];
+}
+
+export interface TrendsSummary {
+  data: ReturnType<TimeSeriesEngine['getFrequencyTimeSeries']>;
+  numbers: number[];
+  period: TimePeriod;
+}
 
 export interface ApiPeer {
   /** Trusted adapter metadata; public headers never authorize internal calls. */
@@ -489,7 +519,7 @@ export function createApiHandler(options: ApiHandlerOptions) {
           const streakEngine = new StreakAnalysisEngine(10);
           const hotNumbers = streakEngine.getHotNumbers(10);
 
-          return { statistics, recentDraws, hotNumbers };
+          return { statistics, recentDraws, hotNumbers } satisfies DashboardSummary;
         });
 
         return new Response(body, {
@@ -548,53 +578,53 @@ export function createApiHandler(options: ApiHandlerOptions) {
           const frequencies = stats.getNumberFrequencies();
           const patterns = stats.detectPatterns();
 
-          const response: Record<string, unknown> = { summary, frequencies, patterns };
+          const response: StatisticsSummary = { summary, frequencies, patterns };
 
           if (includeDelays) {
             const delayEngine = new DelayAnalysisEngine();
             const delays = delayEngine.getNumberDelays();
-            response['delays'] = delays;
-            response['delayDistribution'] = delayEngine.getDelayDistribution(delays);
+            response.delays = delays;
+            response.delayDistribution = delayEngine.getDelayDistribution(delays);
           }
 
           if (includeDecades) {
             const decadeEngine = new DecadeAnalysisEngine();
-            response['decades'] = decadeEngine.getDecadeDistribution();
+            response.decades = decadeEngine.getDecadeDistribution();
           }
 
           if (includePairs) {
             const pairEngine = new PairAnalysisEngine();
-            response['pairs'] = pairEngine.getNumberPairs(5); // Min 5 occurrences
+            response.pairs = pairEngine.getNumberPairs(5); // Min 5 occurrences
           }
 
           if (includeParity) {
             const parityEngine = new ParityAnalysisEngine();
-            response['parity'] = parityEngine.getParityDistribution();
-            response['parityStats'] = parityEngine.getParityStats();
+            response.parity = parityEngine.getParityDistribution();
+            response.parityStats = parityEngine.getParityStats();
           }
 
           if (includePrimes) {
             const primeEngine = new PrimeAnalysisEngine();
-            response['primes'] = primeEngine.getPrimeDistribution();
+            response.primes = primeEngine.getPrimeDistribution();
           }
 
           if (includeSum) {
             const sumEngine = new SumAnalysisEngine();
-            response['sumStats'] = sumEngine.getSumDistribution();
+            response.sumStats = sumEngine.getSumDistribution();
           }
 
           if (includeStreaks) {
             const streakEngine = new StreakAnalysisEngine(10);
             const streakSets = streakEngine.getStreakSets(15, 15);
-            response['hotNumbers'] = streakSets.hotNumbers;
-            response['coldNumbers'] = streakSets.coldNumbers;
+            response.hotNumbers = streakSets.hotNumbers;
+            response.coldNumbers = streakSets.coldNumbers;
           }
 
           if (includePrizeCorr) {
             const prizeEngine = new PrizeCorrelationEngine();
             const correlationSets = prizeEngine.getCorrelationSets(15, 15);
-            response['luckyNumbers'] = correlationSets.luckyNumbers;
-            response['unluckyNumbers'] = correlationSets.unluckyNumbers;
+            response.luckyNumbers = correlationSets.luckyNumbers;
+            response.unluckyNumbers = correlationSets.unluckyNumbers;
           }
 
           return response;
@@ -682,10 +712,10 @@ export function createApiHandler(options: ApiHandlerOptions) {
         const body = trendsResponseCache.getOrCompute(cacheKey, drawsVersion, () => {
           const timeSeriesEngine = new TimeSeriesEngine();
           const data = timeSeriesEngine.getFrequencyTimeSeries(canonicalNumbers, period);
-          return { data, numbers: canonicalNumbers, period };
+          return { data, numbers: canonicalNumbers, period } satisfies TrendsSummary;
         });
 
-        const payload = JSON.parse(body) as { data: unknown; numbers: number[]; period: string };
+        const payload = JSON.parse(body) as TrendsSummary;
         payload.numbers = requestedNumbers;
 
         return new Response(JSON.stringify(payload), {

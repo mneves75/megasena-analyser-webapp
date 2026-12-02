@@ -72,7 +72,7 @@ describe('buildCsp', () => {
     expect(csp).toContain("frame-ancestors 'none'");
   });
 
-  it('serves fonts from its own origin only (next/font self-hosts them)', () => {
+  it('serves fonts from its own origin only (self-hosted local fonts)', () => {
     const csp = buildCsp({ isDev: false });
     expect(csp).toContain("font-src 'self' data:");
     expect(csp).not.toContain('fonts.googleapis.com');

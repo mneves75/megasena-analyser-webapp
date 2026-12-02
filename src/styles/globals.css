@@ -1,0 +1,272 @@
+@import 'tailwindcss';
+@config "../../tailwind.config.cjs";
+
+/* Self-hosted Archivo variable subsets + metric-matched Arial fallback (0 CLS). */
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  src: url('/fonts/archivo-latin-ext.woff2') format('woff2');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  src: url('/fonts/archivo-latin.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Archivo Fallback';
+  src: local('Arial');
+  ascent-override: 88.96%;
+  descent-override: 21.28%;
+  line-gap-override: 0%;
+  size-adjust: 98.7%;
+}
+
+/*
+ * The site is set like a statistical yearbook: a cool white page, near-black
+ * text and one printing ink (petrol teal) for rules, table heads and the drawn
+ * numbers. Every pair below was measured at 4.5:1 or better in both themes,
+ * including `--primary` and `--destructive` as text on every ground they sit on
+ * and as a surface under their `-foreground`.
+ */
+@layer base {
+  :root {
+    color-scheme: light dark;
+    font-size-adjust: from-font;
+    --font-archivo: 'Archivo', 'Archivo Fallback';
+    --background: 200 25% 98.5%;
+    --foreground: 205 32% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 205 32% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 205 32% 11%;
+    /* The ink. 6.9:1 as text on the page, 7.2:1 under white text. */
+    --primary: 190 86% 24%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 195 22% 94%;
+    --secondary-foreground: 205 32% 11%;
+    --muted: 195 22% 94%;
+    --muted-foreground: 205 12% 36%;
+    --accent: 195 22% 94%;
+    --accent-foreground: 205 32% 11%;
+    /* Table head bands and the shaded cells of the number field. */
+    --tint: 190 45% 93%;
+    --destructive: 2 70% 40%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 200 14% 80%;
+    --input: 200 14% 72%;
+    --ring: 190 86% 30%;
+    --radius: 0.125rem;
+
+    /* Height of the sticky header (components/site-header.tsx). Sticky sub-navs
+       and anchor scroll-margins offset against it. */
+    --app-header-height: 3.5rem;
+
+    --ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .dark {
+    color-scheme: dark;
+    --background: 200 24% 7%;
+    --foreground: 190 14% 93%;
+    --card: 200 20% 10%;
+    --card-foreground: 190 14% 93%;
+    --popover: 200 20% 10%;
+    --popover-foreground: 190 14% 93%;
+    /* On the dark page the ink goes light and pairs with a dark foreground:
+       8.9:1 as text, 8.5:1 as a surface. */
+    --primary: 186 58% 56%;
+    --primary-foreground: 195 60% 8%;
+    --secondary: 200 18% 14%;
+    --secondary-foreground: 190 14% 93%;
+    --muted: 200 18% 14%;
+    --muted-foreground: 195 10% 68%;
+    --accent: 200 18% 14%;
+    --accent-foreground: 190 14% 93%;
+    --tint: 190 40% 15%;
+    --destructive: 2 70% 66%;
+    --destructive-foreground: 0 50% 10%;
+    --border: 200 14% 24%;
+    --input: 200 14% 32%;
+    --ring: 186 58% 56%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    scroll-padding-top: calc(var(--app-header-height) + 1rem);
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans;
+    font-feature-settings:
+      'rlig' 1,
+      'calt' 1;
+    font-size: 1rem;
+    line-height: 1.6;
+  }
+
+  /* Returning visitors have data-privacy-ack="1" set pre-paint by ThemeScript (0 CLS). */
+  html[data-privacy-ack='1'] [data-storage-disclosure] {
+    display: none;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-stretch: 88%;
+    letter-spacing: -0.01em;
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+
+  p,
+  li,
+  dd,
+  figcaption {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background: hsl(var(--primary));
+    color: hsl(var(--primary-foreground));
+  }
+
+  :focus-visible {
+    outline-color: hsl(var(--ring));
+  }
+
+  a {
+    text-underline-offset: 0.2em;
+    text-decoration-thickness: 1px;
+  }
+
+  input,
+  textarea {
+    caret-color: hsl(var(--primary));
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+
+  html {
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Numerals and table heads use the family's condensed width. */
+  .font-condensed {
+    font-stretch: 75%;
+  }
+
+  .transition-smooth {
+    transition-property:
+      color, background-color, border-color, text-decoration-color, opacity, transform;
+    transition-duration: 180ms;
+    transition-timing-function: var(--ease-out-quint);
+  }
+}
+
+/* The page shell: every left edge (header, storage band, page, footer) sits on it. */
+@utility page {
+  width: 100%;
+  max-width: 72rem;
+  margin-inline: auto;
+  padding-inline: 1rem;
+}
+
+/* The one focus ring: 2px ink, offset from the page. `focus-ring-inset` draws it
+   inside the element, for full-width rows and cells whose edge touches a rule. */
+@utility focus-ring {
+  @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
+}
+
+@utility focus-ring-inset {
+  @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring;
+}
+
+/* The disclosure chevron of a server-rendered <details>: an empty 1rem box with
+   a "v" drawn by two borders in currentColor, the same 8x4px mark the icon set
+   draws. CSS instead of an inline SVG, because an SVG with element children can
+   start a streamed piece that the CSP refuses (components/figures.tsx). The
+   drawing uses `transform`, so the caller's `group-open:rotate-180` (the
+   `rotate` property) turns the whole box without undoing it. */
+@utility disclosure-chevron {
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 0.354rem;
+    height: 0.354rem;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: translate(-50%, calc(-50% - 0.125rem)) rotate(45deg);
+  }
+}
+
+/* The number field's one authored moment: struck discs press in, already visible. */
+@keyframes number-field-strike {
+  from {
+    transform: scale(0.72);
+  }
+}
+
+.number-field-strike {
+  animation: number-field-strike 320ms var(--ease-out-quint) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

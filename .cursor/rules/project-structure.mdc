@@ -4,42 +4,44 @@ description: Project structure and where things live
 ---
 ## Project Structure Guide
 
-- `app/`: Next.js App Router **pages only** — `app/(home)/` (the `/` route and its
-  loading state), `app/dashboard/page.tsx` plus nested `app/dashboard/statistics/`
-  and `app/dashboard/generator/`, the results archive (`resultados/`,
-  `resultados/[ano]/`, `concurso/[numero]/`, `numeros/`, `numeros/[numero]/`,
-  `mega-da-virada/`),
-  `about/`, `privacy/`, `terms/`, `sitemap.xml/`, `robots.ts`, `llms.txt/`,
-  `indexnow-key.txt/`. Archive
-  helpers live in `app/_lib/` and `app/_components/`. There is no `app/api/`.
-  Never add a `loading.tsx` above archive routes (it turns 404s into soft 404s);
-  links into archive routes must not prefetch (see AGENTS.md "SEO/pSEO invariants").
-- `lib/api/handler.ts`: shared API contract; `server.ts` is its local/VPS Bun adapter (port 3201).
-- `cloudflare/worker.ts`: production and staging vinext frontend Worker with API calls through
-  private `DATA` binding to `MegaSenaData` SQLite in `cloudflare/data-object.ts`.
-  `lib/draw-ingestion.ts` owns validated draw append and CAIXA refresh (`refreshDraws`), `lib/retention.ts` owns audit/log retention; `vite.config.ts` selects Worker
+- `src/`: TanStack Start application — `src/routes/` holds routes (`index.tsx`,
+  `dashboard/` with `statistics` and `generator`, `resultados/`, `concurso/$numero/`,
+  `numeros/`, `mega-da-virada`, `about`, `privacy/`, `terms`, plus endpoint routes
+  `sitemap[.]xml.ts`, `robots[.]txt.ts`, `llms[.]txt.ts`, `indexnow-key[.]txt.ts`, and
+  `concurso/$numero/opengraph-image.ts`), `src/components/` holds shared archive UI,
+  generator form, latest-draw figure, and completeness marker; `src/lib/` holds server
+  functions (`*.server.ts` dynamically imported inside `.handler()`), archive loader
+  adapters, and CSP nonce utilities; `src/start.ts` & `src/router.tsx` configure
+  TanStack Start & Router; `src/styles/globals.css` holds design tokens.
+  Links into archive routes set `preload={false}` (`ArchiveLink`) to avoid spending the
+  visitor's 100 req/min API quota on viewport preloads (see AGENTS.md).
+- `lib/api/handler.ts`: shared API contract; `server.ts` is its local Bun adapter (port 3201).
+- `cloudflare/worker.ts`: production and staging TanStack Start Worker with API calls
+  through private `DATA` binding to `MegaSenaData` SQLite in `cloudflare/data-object.ts`.
+  Fast 404 scanner probe guard (`lib/security/scanner-guard.ts`) and static `ASSETS` PNG
+  routes with zero-WASM fallback run before SSR/DO. `cloudflare/worker.ts` mints the
+  per-request CSP nonce (`src/lib/csp-nonce.ts`) and applies page security headers;
+  the API handler uses `buildApiSecurityHeaders`.
+  `lib/draw-ingestion.ts` owns validated draw append and CAIXA refresh (`refreshDraws`),
+  `lib/retention.ts` owns audit/log retention; `vite.config.ts` selects Worker
   database/transport adapters. `cloudflare.config.ts` owns bindings; `MegaSenaData`
   owns the persisted daily alarm and bounded retries.
-  On Bun, `next.config.js` forwards `/api/:path*` to `server.ts`. New endpoints
-  belong in `lib/api/handler.ts` as one `apiRoutes` record (methods, audit event, handler).
-- `proxy.ts`: the Next.js 16 middleware (Next renamed `middleware` → `proxy`); mints
-  the per-request CSP nonce and sets page security headers (`buildCsp` +
-  `buildSecurityHeaders`); the API handler uses `buildApiSecurityHeaders`.
+  New endpoints belong in `lib/api/handler.ts` as one `apiRoutes` record (methods, audit event, handler).
 - `components/`: reusable UI using Tailwind semantic tokens. `figures.tsx` renders the
   SVG figures on the server (no `style` attribute, no client JavaScript, no chart
   library); `components/ui/` holds only a hand-written `Button` (no shadcn/ui).
 - `lib/`:
   - `lib/analytics/`: statistics engines, `bet-generator.ts` and the shared `DrawSnapshot`
   - `lib/state-machines/`: explicit pure state machines (formal tests in `tests/formal/`)
-  - `lib/api/`: CAIXA API client, shared API handler and response cache
-  - `lib/security/`: CSP, HTTP guards, IP pseudonymization
+  - `lib/og/`: pure-TypeScript zero-WASM contest Open Graph PNG renderer (`contest-png.ts`)
+  - `lib/api/`: CAIXA API client, shared API handler, archive loader, and response cache
+  - `lib/security/`: CSP, HTTP guards, IP pseudonymization, scanner probe guard
   - `lib/db.ts`: `bun:sqlite` layer; `lib/constants.ts`: shared config (incl. `BASE_URL`)
 - `db/`: SQLite database plus `db/migrations/*.sql`; each migration also enters the
   Worker list in `cloudflare/data-object.ts` (`tests/cloudflare/migration-list.test.ts`).
 - `scripts/`: Bun CLIs such as `scripts/pull-draws.ts` for ingest/seeding.
-- `tests/`: Vitest (`tests/lib`, `tests/components`, `tests/scripts`) and Playwright
-  (`tests/app`).
-- `docs/`: DEPLOY, SECURITY, PRIVACY, LGPD-COMPLIANCE, TERMS, INCIDENT-RESPONSE.
+- `tests/`: Vitest (`tests/lib`, `tests/components`, `tests/routes`, `tests/scripts`, `tests/formal`, `tests/properties`, `tests/cloudflare`).
+- `docs/`: DEPLOY, SECURITY, PRIVACY, LGPD-COMPLIANCE, TERMS, INCIDENT-RESPONSE, `docs/formal/`, `docs/perf/`.
   Update `docs/PRIVACY.md` and `docs/LGPD-COMPLIANCE.md` whenever data collection,
   retention, or purpose changes.
 

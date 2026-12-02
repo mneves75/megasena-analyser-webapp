@@ -658,7 +658,8 @@ export class BetGenerator {
     if (usedNumbers.size === 0) {
       const selected = rankedPool.slice(0, Math.min(count, rankedPool.length));
       if (selected.length < count) {
-        const remaining = allNumbers.filter((number) => !selected.includes(number));
+        const chosen = new Set(selected);
+        const remaining = allNumbers.filter((number) => !chosen.has(number));
         selected.push(...this.shuffle(remaining).slice(0, count - selected.length));
       }
       return selected;
@@ -745,8 +746,9 @@ export class BetGenerator {
     // Fill remaining with numbers outside the sequence, preferring unused ones so
     // successive bets in one plan keep widening the covered set.
     if (selected.length < count) {
+      const chosen = new Set(selected);
       const remaining = Array.from({ length: MEGASENA_CONSTANTS.MAX_NUMBER }, (_, i) => i + 1)
-        .filter(n => !selected.includes(n));
+        .filter(n => !chosen.has(n));
       selected.push(
         ...this.pickPreferringUnused(remaining, count - selected.length, usedNumbers)
       );

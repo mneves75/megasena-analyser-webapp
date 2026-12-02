@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
-import { DrawsTable } from '@/app/_components/archive-ui';
+import { DrawsTable } from '@/src/components/archive-ui';
 
 /*
  * One "Fonte: CAIXA Econômica Federal" line per page, in the page header next
@@ -19,14 +19,14 @@ const sourceMentions = (file: string): number => {
 
 describe('source line', () => {
   it.each([
-    'app/(home)/page.tsx',
-    'app/dashboard/page.tsx',
-    'app/resultados/page.tsx',
-    'app/resultados/[ano]/page.tsx',
-    'app/concurso/[numero]/page.tsx',
-    'app/numeros/page.tsx',
-    'app/numeros/[numero]/page.tsx',
-    'app/mega-da-virada/page.tsx',
+    'src/routes/index.tsx',
+    'src/routes/dashboard/index.tsx',
+    'src/routes/resultados/index.tsx',
+    'src/routes/resultados/$ano.tsx',
+    'src/routes/concurso/$numero/index.tsx',
+    'src/routes/numeros/index.tsx',
+    'src/routes/numeros/$numero.tsx',
+    'src/routes/mega-da-virada.tsx',
   ])('%s states its source exactly once', (file) => {
     expect(sourceMentions(file)).toBe(1);
   });

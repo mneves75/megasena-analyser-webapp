@@ -4,18 +4,18 @@ Análise estatística avançada da Mega-Sena com gerador inteligente de apostas 
 
 ## Hospedagem e atualização diária
 
-A versão 1.23.2 mantém frontend, API e banco SQLite em Workers/Durable Objects, com atualização diária da CAIXA em produção, e apresenta o site como um anuário estatístico: cada sorteio aparece no volante completo de 60 dezenas com as seis sorteadas marcadas, e números, prêmios e frequências viram tabelas com fio fino e figuras SVG, com uma linha de fonte da CAIXA por página. Pedidos de acesso ou eliminação de dados (LGPD) são atendidos por titular com `bun run privacy:subject`. Produção e staging usam ambientes separados; staging bloqueia indexação e não agenda trabalho autônomo. A origem anterior foi arquivada após aceite público e reconciliação final dos dados. Veja os requisitos em [docs/DEPLOY.md](docs/DEPLOY.md). Contas, inventários e evidências de implantação ficam fora deste repositório público. As instruções Bun/Docker abaixo descrevem o caminho local e de recuperação.
+A versão 2.0.0 executa frontend TanStack Start (`@tanstack/react-start` + `@tanstack/react-router` sobre `@cloudflare/vite-plugin`), API e banco SQLite em Workers/Durable Objects na Cloudflare, com atualização diária da CAIXA em produção, e apresenta o site como um anuário estatístico: cada sorteio aparece no volante completo de 60 dezenas com as seis sorteadas marcadas, e números, prêmios e frequências viram tabelas com fio fino e figuras SVG, com uma linha de fonte da CAIXA por página. Pedidos de acesso ou eliminação de dados (LGPD) são atendidos por titular com `bun run privacy:subject`. Produção e staging usam ambientes separados; staging bloqueia indexação e não agenda trabalho autônomo. O caminho legado Next.js/`vinext`/`standalone`/Docker foi aposentado na `2.0.0`. Veja os requisitos em [docs/DEPLOY.md](docs/DEPLOY.md). Contas, inventários e evidências de implantação ficam fora deste repositório público.
 
-- `cloudflare/worker.ts` atende páginas App Router via vinext/Vite e encaminha `/api/*` ao Durable Object SQLite `MegaSenaData` pelo binding privado `DATA`.
-- `lib/api/handler.ts` contém o contrato compartilhado da API; `server.ts` é o adaptador Bun. Contextos de banco e log isolam operações concorrentes.
+- `cloudflare/worker.ts` atende rotas SSR/CSR TanStack Start (`@tanstack/react-start/server-entry`), descarta sondagens de scanners (`lib/security/scanner-guard.ts`) antes do SSR/DO, serve PNGs estáticos via `ASSETS` com fallback PNG puro em TypeScript (`lib/og/contest-png.ts`, zero WASM) e encaminha `/api/*` ao Durable Object SQLite `MegaSenaData` pelo binding privado `DATA`.
+- `lib/api/handler.ts` contém o contrato compartilhado da API; `server.ts` é o adaptador Bun local para scripts/testes. Contextos de banco e log isolam operações concorrentes.
 - `cloudflare.config.ts` define staging/produção, o segredo `IP_HASH_SECRET` e habilita o agendador persistente somente em produção. O Durable Object agenda a atualização diária às **06:00 UTC (03:00 Brasília)**, sem depender de visitas ao site. Staging cancela alarmes existentes e permite refresh manual por RPC privado, sem retries autônomos.
-- O cache de borda usa versão do aplicativo e revisão dos sorteios para imagens sociais, índices e páginas canônicas de concurso, número e ano sem query string. Cada HTML servido do cache recebe um nonce CSP novo em headers e corpo; o navegador continua recebendo `no-store`. Queries, cookies, autenticação, variantes de navegação e respostas comprimidas não entram no cache HTML.
-- O seed público até o concurso **3065** inicializa somente um banco vazio. Isso não comprova atualização recente da CAIXA.
+- O cache de borda usa versão do aplicativo e revisão dos sorteios para imagens sociais, índices e páginas canônicas de concurso, número e ano sem query string. Cada HTML servido do cache recebe um nonce CSP novo em headers e corpo; o navegador continua recebendo `no-store`. Queries, cookies, autenticação, headers `x-tsr-*` e respostas comprimidas não entram no cache HTML.
+- O seed público até o concurso **3065** inicializa somente um banco vazio (via import dinâmico sob demanda). Isso não comprova atualização recente da CAIXA.
 - Após o aceite de produção e backup/restauração verificados, `cloudflare/staging-off/` desativa staging com resposta `410` e exclui seu namespace. O próximo release provisiona um banco novo; veja [o procedimento e suas condições](docs/DEPLOY.md#desligamento-isolado-de-staging).
 - A ingestão consulta a CAIXA antes da transação, valida concursos e acrescenta sorteios/caches atomicamente, com idempotência e até três novas tentativas por alarmes persistidos.
 - A próxima tentativa é persistida antes da chamada de rede. Sucesso ou esgotamento das três tentativas preservam o próximo ciclo diário; reinícios mantêm o horário e o orçamento. Falhas de armazenamento permanecem visíveis à plataforma. A retenção é configurável por ambiente, preservando os prazos da origem e os padrões 400/30 dias. Decisões e alternativas estão no [guia de deploy](docs/DEPLOY.md#decisão-reavaliada-operação-e-manutenção).
 
-Use `bun run dev:vinext` para desenvolvimento Worker; `bun run build:cloudflare` para staging, `bun run build:cloudflare:production` para o artefato de produção e `bun run test:cloudflare` para a verificação local do runtime SQLite Durable Object. `bun run build:vinext` é o build Vite direto. Esses checks acrescentam evidência aos gates existentes de cobertura, SQLite Bun e build standalone. Argent Chromium deve verificar o candidato; não usar Playwright nesta migração. Deploy, backup, DNS e desativação do VPS seguem [docs/DEPLOY.md](docs/DEPLOY.md).
+Use `bun run dev:cloudflare` para desenvolvimento Worker; `bun run build:cloudflare` para staging, `bun run build:cloudflare:production` para o artefato de produção e `bun run test:cloudflare` para a verificação local do runtime SQLite Durable Object. Esses checks somam evidência aos gates de cobertura, SQLite Bun e `react-doctor`. Argent Chromium verifica o candidato (`bun run test:argent` e `qa-generator-ptbr-budget`); deploy, backup e DNS seguem [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Funcionalidades
 
@@ -30,16 +30,16 @@ Use `bun run dev:vinext` para desenvolvimento Worker; `bun run build:cloudflare`
 - **Dashboard Interativo**: Visualização clara e moderna dos dados
 - **Banco de Dados Local**: SQLite com dados históricos completos da CAIXA
 - **Integração com API**: Conexão com a API oficial do Portal de Loterias da CAIXA
-- **Segurança Reforçada**: CSP compatível com App Router/standalone, CORS estrito, rate limiting, validação Zod
+- **Segurança Reforçada**: CSP baseada em nonce por requisição na borda do Worker, CORS estrito, rate limiting e validação Zod no servidor
 
 ## Stack Tecnológica
 
-- **Frontend**: App Router/React 19.3.1; Next.js 16.4.6 no caminho Bun e vinext/Vite no Worker
-- **Runtime**: Worker com `nodejs_compat` em produção; Bun >=1.4.2 no caminho local/CI; imagem Docker de recuperação com digest imutável
-- **Banco de Dados**: SQLite Durable Object em produção; `bun:sqlite` no caminho local e de recuperação
-- **Estilização**: Tailwind CSS 4.3.5 com tokens semânticos; sem biblioteca de componentes nem de gráficos
-- **TypeScript**: Tipagem completa
-- **Analytics**: Motor estatístico customizado
+- **Frontend**: TanStack Start (`@tanstack/react-start` + `@tanstack/react-router`), React 19.3.1 sobre `@cloudflare/vite-plugin`
+- **Runtime**: Cloudflare Worker (`nodejs_compat`) em produção; Bun >=1.4.2 e Node 26 (`.nvmrc`) no desenvolvimento e CI
+- **Banco de Dados**: SQLite Durable Object em produção; `bun:sqlite` em scripts locais e análises
+- **Estilização**: Tailwind CSS 4.3.5 com tokens semânticos (`src/styles/globals.css`); sem biblioteca de componentes nem de gráficos
+- **TypeScript**: Tipagem estrita em todo o projeto
+- **Analytics**: Motor estatístico customizado + geração pure-TS de PNG Open Graph sem WASM
 
 ## Primeiros Passos
 
@@ -89,16 +89,18 @@ bun run build
 bun run start
 ```
 
-O repositório usa `bunfig.toml` com `run.noOrphans = true`, disponível no baseline Bun 1.4.2 (`.bun-ci-version`), para encerrar processos Bun filhos quando o processo pai morre. `bun run build` delega somente a compilação do Next.js ao Node do `.nvmrc`: a medida evitava um crash do Bun 1.3.14 no Linux, corrigido no Bun 1.4.0, e fica até o `next build` sob Bun ser revalidado no CI; scripts, SQLite, API e runtime de produção continuam no Bun. Os scripts de supervisão também esperam `process.exited` após `SIGTERM` e escalam para `SIGKILL` depois do período de graça; não use `proc.killed` como prova de encerramento.
+O repositório usa `bunfig.toml` com `run.noOrphans = true`, disponível no baseline Bun 1.4.2 (`.bun-ci-version`), para encerrar processos Bun filhos quando o processo pai morre. Os scripts de build Cloudflare (`build:cloudflare` / `build:cloudflare:production`) compilam via `cf` sobre `@cloudflare/vite-plugin` com a versão de Node definida em `.nvmrc`. Os scripts de supervisão esperam `process.exited` após `SIGTERM` e escalam para `SIGKILL` depois do período de graça; não use `proc.killed` como prova de encerramento.
 
 ## Comandos Disponíveis
 
-- `bun run dev` - Iniciar servidor de desenvolvimento (API Bun + proxy Next.js)
-- `bun run build` - Build para produção com o bundler padrão do Next.js 16
-- `bun run dist:standalone` - Sincronizar `dist/standalone` a partir de `.next/standalone` para deploy self-hosted
+- `bun run dev` - Iniciar servidor de desenvolvimento local (TanStack Start + API Bun)
+- `bun run dev:cloudflare` - Iniciar Worker local via `cf dev`
+- `bun run build` - Build Vite/TanStack Start (`vite build`)
+- `bun run build:cloudflare` - Build de staging do Worker Cloudflare
+- `bun run build:cloudflare:production` - Build de produção do Worker Cloudflare
+- `bun run test:cloudflare` - Verificar runtime `workerd` + SQLite Durable Object (`MegaSenaData`)
 - `bun run deploy:verify` - Validar que a produção pública em `/api/health` está saudável e na mesma versão de `package.json`
 - `bun run security:csp:edge` - Validar que a borda pública não substitui a CSP nonce-based da aplicação e classificar o dono provável da sobrescrita; quando a CSP é compartilhada por home/API, imprime fingerprint curto, resumo de fontes e ações de remediação públicas; com `ORIGIN_BASE_URL`, compara uma origem direta sem imprimir a URL privada; com token read-only, diferencia zona inacessível de zona acessível sem regra candidata e pode executar Cloudflare Trace com simulação opt-in
-- `bun run start` - Iniciar a stack de produção local (API Bun + Next standalone já buildado)
 - `bun run lint` - Executar ESLint (falha em warnings)
 - `bun run lint:ast` - Executar regras estruturais de supply chain com ast-grep
 - `bun run typecheck` - Verificar os tipos TypeScript sem emitir arquivos
@@ -107,8 +109,8 @@ O repositório usa `bunfig.toml` com `run.noOrphans = true`, disponível no base
 - `bun run test` - Executar testes com Vitest (usa fallback de banco em memória)
 - `bun run test:sqlite` - Executar os testes de atraso no `bun:sqlite` em arquivo; limpa apenas a fixture descartável `.tmp/e2e/delay-analysis-test.db`
 - `bun run test:argent` - Reproduzir a geração de 200 apostas e a página 4 em Chromium de 375 px, usando Argent
-- O fluxo `.argent/flows/qa-generator-ptbr-budget.yaml` verifica `50,50` como R$ 50,50 e oito apostas, sem inflar o orçamento. Reproduza-o duas vezes com `argent flow run qa-generator-ptbr-budget --platform chromium` na mesma fixture de produção.
-- `bun run doctor` - Executar o React Doctor instalado pelo lockfile
+- O fluxo `.argent/flows/qa-generator-ptbr-budget.yaml` verifica `50,50` como R$ 50,50 e oito apostas, sem inflar o orçamento. Reproduza-o com `argent flow run qa-generator-ptbr-budget --platform chromium`.
+- `bun run doctor -- -y --no-telemetry --blocking error` - Executar o React Doctor instalado pelo lockfile
 - `bun run security:secrets` - Escanear a árvore fonte limpa com Gitleaks via Docker
 - `bun run security:secrets:history` - Escanear o histórico Git com relatório redigido em `.tmp/` e resumo de alcance por branch/tag
 - `bun run db:migrate` - Executar migrações do banco de dados
@@ -213,85 +215,40 @@ Este script executa:
 
 ### Verificação de UI com Argent
 
-Nesta revisão, a instrução do responsável substitui o gate Playwright por Argent.
-O fluxo salvo cobre geração e paginação; as demais verificações de UI exigem
-interação e evidência pelo Argent. Não representa toda a cobertura legada de
-`tests/app`.
-
-Com Argent e Google Chrome instalados no macOS, prepare uma fixture isolada e
-inicie a stack de produção local (o build usa a porta padrão da API, 3201):
-
-```bash
-bun run scripts/prepare-e2e-db.ts
-bun run build
-PORT=3117 DATABASE_PATH=.tmp/e2e/mega-sena.db \
-  IP_HASH_SECRET=public-argent-test-only-secret-0123456789 \
-  TRUST_PROXY_HEADERS=true bun run start
-```
-
-Em outro terminal, rode `bun run test:argent` duas vezes sem alterar o YAML. Cada
-execução abre um perfil novo em `.tmp/` e produz um relatório por etapa. O fluxo
-confirma 200 apostas e a faixa 61–80; contraste, largura efetiva e screenshots
-devem ser inspecionados pelo Argent em desktop e celular. O reset de fixtures
-aceita somente arquivos `.db` regulares em `.tmp/e2e` via `E2E_DATABASE_PATH` e
-ignora `DATABASE_PATH` herdado. Nunca use o segredo público de teste em produção.
-
-O build do caminho local/VPS usa o fluxo padrão do Next.js 16:
-
-```bash
-bun run build
-```
-
-Para preparar os artefatos usados no deploy self-hosted e no `Dockerfile`, gere `dist/standalone` a partir do output oficial do Next:
-
-```bash
-bun run dist:standalone
-```
-
-Esse comando copia `.next/standalone` e `.next/static` sem depender de glob de shell, preservando arquivos ocultos como `BUILD_ID` e manifests.
-O build exclui bancos SQLite, WAL/SHM, backups e artefatos `.bak` do output tracing do Next.js e falha se `.next/standalone` ainda contiver esses arquivos. O script também remove qualquer diretório `db/` remanescente de `dist/standalone`, mantendo o deploy fail-closed e dependente do volume/runtime reais.
-
-Staging segue o mesmo artefato self-hosted documentado em `docs/DEPLOY.md`, mas exige alvo remoto explícito. Não considere staging publicado quando houver apenas tarball, imagem local ou CI verde; é preciso health check no domínio/base URL de staging real.
+Com Argent e Google Chrome instalados no macOS, sirva o build Worker via Miniflare (ou `cf dev`) na porta 3117 e execute `bun run test:argent` duas vezes sem alterar o YAML, além de `argent flow run qa-generator-ptbr-budget --platform chromium`. Cada execução abre um perfil novo em `.tmp/` e produz um relatório por etapa. O fluxo confirma 200 apostas e a faixa 61–80; contraste, tema claro/escuro, avisos LGPD/aleatoriedade, largura efetiva e console/CSP devem ser inspecionados em desktop e celular.
 
 ## Estrutura do Projeto
 
 ```
-├── app/                    # App Router Next.js
-│   ├── (home)/            # Página inicial e seu estado de carregamento
-│   ├── dashboard/         # Páginas do dashboard
-│   │   ├── page.tsx      # Dashboard principal
-│   │   ├── statistics/   # Página de estatísticas
-│   │   └── generator/    # Página do gerador de apostas
-│   ├── resultados/        # Arquivo de resultados e páginas por ano
-│   ├── concurso/[numero]/ # Página e imagem social de cada concurso
-│   ├── numeros/           # Frequência e atraso de cada número de 1 a 60
-│   ├── mega-da-virada/    # Todas as edições da Mega da Virada
-│   ├── _lib/, _components/ # Carregadores e UI compartilhados do arquivo
-│   ├── sitemap.xml/, robots.ts, llms.txt/  # Superfície para buscadores e IAs
-│   └── layout.tsx        # Layout raiz
-├── components/            # Componentes React
+├── src/                    # Aplicação TanStack Start
+│   ├── routes/            # Rotas de página e endpoints XML/TXT/OG
+│   │   ├── index.tsx      # Página inicial
+│   │   ├── dashboard/     # Dashboard, estatísticas e gerador de apostas
+│   │   ├── resultados/    # Arquivo de resultados e páginas por ano
+│   │   ├── concurso/      # Página e imagem OG PNG por concurso
+│   │   ├── numeros/       # Frequência e atraso de cada número (1 a 60)
+│   │   ├── mega-da-virada/# Todas as edições da Mega da Virada
+│   │   └── *.ts(x)        # Sobre, privacidade, termos, sitemap.xml, robots.txt, llms.txt
+│   ├── components/, lib/  # UI do arquivo, gerador, loaders *.server.ts e nonce CSP
+│   ├── styles/globals.css # Design tokens Tailwind v4
+│   ├── router.tsx, start.ts # Configuração do TanStack Router e Start
+├── components/            # Componentes React compartilhados
 │   ├── ui/               # `Button` escrito à mão
 │   ├── figures.tsx       # Figuras SVG renderizadas no servidor
 │   └── *.tsx             # Componentes customizados
 ├── lib/                   # Bibliotecas principais
 │   ├── analytics/        # Estatísticas e geração de apostas
-│   ├── api/              # Cliente da API CAIXA e contrato compartilhado da API (`handler.ts`)
-│   ├── security/         # CSP e headers de segurança
+│   ├── og/               # Gerador PNG puro de imagens Open Graph (sem WASM)
+│   ├── api/              # Cliente CAIXA, loader, contrato HTTP (`handler.ts`) e cache
+│   ├── security/         # CSP, headers defensivos, guard de scanner e pseudonimização
 │   ├── db.ts             # Utilitários do banco de dados
 │   ├── constants.ts      # Constantes compartilhadas
 │   └── utils.ts          # Funções auxiliares
-├── cloudflare/            # Worker vinext e Durable Object SQLite (produção e staging)
-├── db/                    # Banco de dados SQLite
-│   ├── migrations/       # Migrações SQL
-│   └── mega-sena.db      # Arquivo do banco (gerado)
-├── docs/SECURITY.md       # Decisões de CSP e manutenção de overrides
-├── next.config.js         # Rewrites e output standalone do Next.js
-├── proxy.ts               # Proxy Next.js (CSP e headers de segurança)
-├── server.ts              # Superfície `/api/*` executada em Bun
-└── scripts/               # Scripts CLI
-    ├── migrate.ts        # Executor de migrações
-    ├── pull-draws.ts     # Ingestão de dados
-    └── sync-standalone-dist.ts  # Prepara `dist/standalone` para deploy
+├── cloudflare/            # Worker TanStack Start e Durable Object SQLite (`MegaSenaData`)
+├── db/                    # Migrações SQLite e seed público (`db/seed/draws.json`)
+├── docs/                  # DEPLOY, SECURITY, PRIVACY, LGPD, formal TLA+ e perf
+├── server.ts              # Adaptador `/api/*` local em Bun (scripts/testes)
+└── scripts/               # Scripts CLI (pull-draws, migrate, privacy, segurança)
 ```
 
 ## Estratégias de Geração de Apostas
@@ -462,12 +419,13 @@ Esta aplicação implementa medidas de segurança seguindo OWASP e melhores prá
 
 ### Content Security Policy (CSP)
 
-- **CSP compatível com App Router/standalone**: política por origem, tipos de recurso e headers restritivos gerados no `proxy.ts`
-- **Nonce por request**: scripts de produção usam `nonce` + `strict-dynamic`, sem `unsafe-inline` em `script-src`
-- **Estilos com nonce**: produção remove `unsafe-inline` de `style-src`; Google Fonts continua permitido por origem. Não há exceção para atributos `style`: o HTML do servidor não usa `style=`.
-- **Renderização dinâmica**: páginas protegidas por nonce são renderizadas por request, como esperado para CSP nonce-based no Next.js. A alternativa CSP estática/SRI preserva cache estático, mas não é compatível com a hidratação atual do App Router neste projeto.
-- **JSON-LD seguro**: dados estruturados recebem nonce e escapam `<` antes da injeção no `<script>`
-- **Proteção de Frame**: frame-src, frame-ancestors definidos como 'none'
+- **CSP aplicada na borda do Worker**: política restritiva por origem, tipos de recurso e headers gerados em `cloudflare/worker.ts` + `lib/security/csp.ts`
+- **Nonce por request**: scripts de produção usam `nonce` (`src/lib/csp-nonce.ts`) + `strict-dynamic`, sem `unsafe-inline` em `script-src`
+- **Estilos com nonce**: produção remove `unsafe-inline` de `style-src`; a fonte `Archivo` é auto-hospedada localmente em `public/fonts/`. Não há exceção para atributos `style`: o HTML do servidor não usa `style=`.
+- **Cache HTML com reescrita de nonce**: respostas elegíveis em cache (`MISS -> HIT`) têm o nonce reescrito nos headers e no HTML em cada resposta sem jamais reutilizar nonces antigos.
+- **JSON-LD seguro**: dados estruturados recebem nonce e escapam `<`, `>`, `&`, U+2028 e U+2029 antes da injeção no `<script>`
+- **Proteção de Frame**: `frame-src` e `frame-ancestors` definidos como `'none'`
+- **Bloqueio rápido de sondagens**: rotas de scanner conhecidas (`lib/security/scanner-guard.ts`) recebem `404` antes do SSR e do Durable Object.
 
 ### Headers de Segurança
 
@@ -489,16 +447,11 @@ Esta aplicação implementa medidas de segurança seguindo OWASP e melhores prá
 - **JSON estrito em POST**: endpoints JSON rejeitam `Content-Type` ausente ou não JSON com `415`, evitando requisições simples cross-site sem preflight em operações de custo computacional
 - **Headers defensivos próprios**: a superfície `/api/*` em Bun também aplica CSP deny-by-default para JSON, `nosniff`, `DENY` em frame e `no-referrer`
 - **CORS mínimo**: validação estrita de origem, sem wildcards em produção, preflight limitado a `Content-Type` e sujeito ao mesmo rate limit da API
-- **Proxy trust restrito**: headers `CF-Connecting-IP`/`X-Real-IP`/`X-Forwarded-For` só influenciam IP, auditoria ou rate limit quando `TRUST_PROXY_HEADERS=true`, o peer de socket é loopback ou está em `TRUSTED_PROXY_IPS`, o valor recebido é válido e o proxy sobrescreve headers de IP vindos do cliente; `proxy.ts` não emite HSTS nem `upgrade-insecure-requests`, então HSTS de TLS terminado deve ser aplicado no reverse proxy
-- **Rate limit interno**: chamadas server-side podem usar `INTERNAL_API_SECRET` para evitar consumir a cota pública, mas o bypass exige peer loopback e segredo forte compartilhado; um cliente público não deve conseguir ativá-lo apenas enviando headers.
-- **SQL Injection**: Queries parametrizadas com bun:sqlite
-- **Limite real de payload**: POST JSON é rejeitado acima do teto configurado mesmo sem `Content-Length`
+### Infraestrutura e API Local
 
-### Infraestrutura
-
-- **Docker**: Imagem runtime-only executada com usuário não-root `bun` (UID/GID 1000)
-- **Publicação por digest**: o CI escaneia com Trivy o mesmo digest canônico construído e só aplica tags após o gate `HIGH`/`CRITICAL` passar
-- **Shutdown supervisionado**: scripts Bun de produção aguardam saída real dos filhos e fazem fallback para `SIGKILL` quando `SIGTERM` não encerra dentro do prazo
+- **CORS e proxy trust**: CORS restrito a allowlist configurada e validação estrita de `Content-Type` em `POST`; no adaptador Bun local (`server.ts`), bypass interno exige `INTERNAL_API_SECRET` em loopback
+- **SQL Injection**: queries parametrizadas em `bun:sqlite` e no SQLite Durable Object
+- **Limite real de payload**: `POST` JSON é rejeitado acima do teto configurado mesmo sem `Content-Length`
 - **Segredos**: arquivos de ambiente fora do VCS; Gitleaks fixado por digest imutável escaneia a árvore atual no CI e o histórico sob demanda
 
 ### Telemetria Operacional
@@ -510,15 +463,15 @@ Esta aplicação implementa medidas de segurança seguindo OWASP e melhores prá
 
 ## Deploy em Produção
 
-Build para produção:
+Build e checagem para produção Cloudflare:
 
 ```bash
-bun run build
+bun run build:cloudflare:production
+bun x cf workers check --prebuilt
+bun x cf deploy --prebuilt --mode production
 ```
 
-A aplicação pode ser implantada via Docker. Veja `docker-compose.yml` para configuração.
-
-O `docker-compose.yml` local publica as portas apenas em `127.0.0.1`. Em produção, exponha somente o proxy reverso público e mantenha a porta da API Bun restrita à rede interna do Docker/proxy.
+Veja `docs/DEPLOY.md` para variáveis obrigatórias (`IP_HASH_SECRET`), bindings de domínios (`CLOUDFLARE_BIND_CUSTOM_DOMAINS=1`), rollback por versão e verificação pós-deploy.
 
 ## Contribuindo
 
@@ -527,7 +480,7 @@ O `docker-compose.yml` local publica as portas apenas em `127.0.0.1`. Em produç
 3. Garanta que todos os testes passam com `bun run test -- --run`
 4. Atualize a documentação para novas funcionalidades
 
-Antes de publicar uma release, execute `bun run lint`, `bun run lint:ast`, `bun run typecheck`, `bun run test -- --run --coverage`, `bun run test:sqlite`, `bun run security:audit-exceptions`, `pnpm audit` e `bun run build`; verifique mudanças de UI com Argent conforme o fluxo acima. A exceção de audit do patch local é específica e exige a regressão anterior; veja [SECURITY.md](docs/SECURITY.md).
+Antes de publicar uma release, execute `bun run lint`, `bun run lint:ast`, `bun run typecheck`, `bun run test -- --run --coverage`, `bun run test:sqlite`, `bun run test:cloudflare`, `bun run security:audit-exceptions`, `pnpm audit`, `bun run doctor -- -y --no-telemetry --blocking error` e `bun run build:cloudflare:production`; verifique mudanças de UI com Argent conforme o fluxo acima. A exceção de audit de desenvolvimento é documentada em [SECURITY.md](docs/SECURITY.md).
 
 Depois do deploy, execute `bun run deploy:verify`; produção com versão antiga em `/api/health` deve ser tratada como release não concluída. Depois de mudanças em Cloudflare/Traefik, execute também `bun run security:csp:edge`; a borda não deve trocar a CSP nonce-based por uma política com `unsafe-inline` em `script-src` ou `style-src`. A aplicação não usa `unsafe-inline` em nenhuma diretiva de produção. Quando a mesma CSP ampla aparecer na home e em `/api/health`, o verificador deve apontar `shared_response_headers` como diagnóstico provável; investigue primeiro regras globais de response headers ou middleware do proxy. Se o lookup Cloudflare disser que a zona está inacessível ao token, não conclua que a zona não tem regras candidatas.
 

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it } from 'vitest';
-import { GET } from '@/app/indexnow-key.txt/route';
+import { renderIndexNowKeyResponse } from '@/src/routes/indexnow-key[.]txt';
 
 /**
  * The IndexNow key file must exist only when a valid key is configured: a
@@ -28,14 +28,14 @@ describe('GET /indexnow-key.txt', () => {
     } else {
       process.env['INDEXNOW_KEY'] = key;
     }
-    const response = GET();
+    const response = renderIndexNowKeyResponse();
     expect(response.status).toBe(404);
     expect(await response.text()).not.toContain('script');
   });
 
   it('serves a valid key as plain text', async () => {
     process.env['INDEXNOW_KEY'] = 'valid-indexnow-key-123';
-    const response = GET();
+    const response = renderIndexNowKeyResponse();
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toMatch(/^text\/plain/);
     expect(await response.text()).toBe('valid-indexnow-key-123');

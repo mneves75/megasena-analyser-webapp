@@ -15,11 +15,11 @@ function sources(dir: string): string[] {
   });
 }
 
-const uiFiles = [...sources('app'), ...sources('components')];
+const uiFiles = [...sources('src'), ...sources('components')];
 
 describe('design-system leftovers', () => {
   it('focus rings come from the shared utilities, not hand-typed class strings', () => {
-    const css = read('app/globals.css');
+    const css = read('src/styles/globals.css');
     expect(css).toMatch(/@utility focus-ring \{/);
     expect(css).toMatch(/@utility focus-ring-inset \{/);
     const offenders = uiFiles.filter((file) =>
@@ -34,7 +34,7 @@ describe('design-system leftovers', () => {
   });
 
   it('only the easing in use is defined (out-quint)', () => {
-    const css = read('app/globals.css');
+    const css = read('src/styles/globals.css');
     expect(css).not.toMatch(/--ease-out-cubic|--ease-in-out-cubic/);
     const config = read('tailwind.config.cjs');
     expect(config).not.toMatch(/'out-cubic'|'in-out-cubic'|\bsmooth:/);

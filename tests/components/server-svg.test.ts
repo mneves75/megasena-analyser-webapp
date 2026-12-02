@@ -24,8 +24,8 @@ function sources(dir: string): string[] {
 }
 
 const imageResponseFile = (file: string): boolean =>
-  /(^|\/)(opengraph-image|twitter-image|icon|apple-icon)\.tsx$/.test(file) ||
-  file === path.join('app', '_lib', 'brand-image.tsx');
+  /(^|\/)(opengraph-image|twitter-image|icon|apple-icon)\.tsx?$/.test(file) ||
+  file === path.join('src', 'lib', 'brand-image.tsx');
 
 const withoutComments = (source: string): string =>
   source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
@@ -33,7 +33,7 @@ const withoutComments = (source: string): string =>
 const isClientModule = (source: string): boolean =>
   /^\s*(['"])use client\1/.test(withoutComments(source));
 
-const serverModules = [...sources('app'), ...sources('components')].filter(
+const serverModules = [...sources('src'), ...sources('components')].filter(
   (file) => !imageResponseFile(file) && !isClientModule(read(file))
 );
 

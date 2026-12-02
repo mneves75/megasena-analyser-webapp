@@ -1,21 +1,17 @@
-import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
 
-const archivo = vi.fn((options: Record<string, unknown>) => ({ variable: `variable-${String(options['variable'])}` }));
-vi.mock('next/font/google', () => ({ Archivo: archivo }));
+describe('font self-hosting and preload invariants', () => {
+  it('declares local Archivo @font-face rules with size-adjusted fallback in CSS', () => {
+    const css = readFileSync('src/styles/globals.css', 'utf8');
+    expect(css).toContain('/fonts/archivo-latin.woff2');
+    expect(css).toContain('Archivo Fallback');
+    expect(css).toContain('size-adjust:');
+  });
 
-describe('Archivo font loading', () => {
-  it('preloads only the latin file; other subsets stay declared and load by unicode-range', async () => {
-    const { fontVariables } = await import('@/app/_lib/fonts');
-    expect(archivo).toHaveBeenCalledTimes(1);
-    // vinext and Next.js emit every @font-face from the Google CSS and use
-    // `subsets` only to choose preloads. No page text needs latin-ext, so its
-    // 86 KB preload was a wasted request on every first visit.
-    expect(archivo.mock.calls[0]![0]).toEqual({
-      subsets: ['latin'],
-      display: 'swap',
-      axes: ['wdth'],
-      variable: '--font-archivo',
-    });
-    expect(fontVariables).toBe('variable---font-archivo');
+  it('preloads only the primary latin subset in the root shell', () => {
+    const root = readFileSync('src/routes/__root.tsx', 'utf8');
+    expect(root).toContain('/fonts/archivo-latin.woff2');
+    expect(root).not.toContain('archivo-latin-ext.woff2');
   });
 });

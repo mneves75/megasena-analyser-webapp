@@ -8,8 +8,8 @@ import {
   RankedList,
   TableFrame,
   rankBy,
-} from '@/app/_components/archive-ui';
-import { LatestDrawFigure } from '@/app/_components/latest-draw-figure';
+} from '@/src/components/archive-ui';
+import { LatestDrawFigure } from '@/src/components/latest-draw-figure';
 
 const items = [
   { number: 4, frequency: 30 },
@@ -152,11 +152,11 @@ describe('LatestDrawFigure', () => {
 
 describe('latest-draw block', () => {
   it.each([
-    'app/(home)/page.tsx',
-    'app/dashboard/page.tsx',
-    'app/resultados/page.tsx',
-    'app/mega-da-virada/page.tsx',
-    'app/concurso/[numero]/page.tsx',
+    'src/routes/index.tsx',
+    'src/routes/dashboard/index.tsx',
+    'src/routes/resultados/index.tsx',
+    'src/routes/mega-da-virada.tsx',
+    'src/routes/concurso/$numero/index.tsx',
   ])('%s uses the shared figure instead of its own copy', (file) => {
     const source = readFileSync(path.join(process.cwd(), file), 'utf8');
     expect(source).toContain('<LatestDrawFigure');
@@ -242,9 +242,9 @@ describe('DrawsTable on phones', () => {
 
 describe('dense tables', () => {
   it.each([
-    'app/_components/archive-ui.tsx',
-    'app/mega-da-virada/page.tsx',
-    'app/dashboard/statistics/page.tsx',
+    'src/components/archive-ui.tsx',
+    'src/routes/mega-da-virada.tsx',
+    'src/routes/dashboard/statistics.tsx',
   ])('%s sets no minimum table width', (file) => {
     expect(readFileSync(path.join(process.cwd(), file), 'utf8')).not.toMatch(/min-w-\[\d+rem\]/);
   });

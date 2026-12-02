@@ -40,6 +40,8 @@ export default defineConfig(({ mode }) => {
     exports: { MegaSenaData: exports.durableObject({ storage: 'sqlite' }) },
     // MegaSenaData owns the persisted daily alarm; retire existing Cron registrations separately.
     triggers: [],
+    // Preserve the standard CPU budget for seed bootstrap and ingestion alarms.
+    limits: { cpuMs: 30_000 },
     observability: { enabled: true },
   }),
   };

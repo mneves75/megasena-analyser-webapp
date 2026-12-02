@@ -1,7 +1,10 @@
-import nextConfig from 'eslint-config-next/core-web-vitals';
+import js from '@eslint/js';
+import tseslint from 'typescript-eslint';
+import reactHooks from 'eslint-plugin-react-hooks';
+import jsxA11y from 'eslint-plugin-jsx-a11y';
+import globals from 'globals';
 
-const eslintConfig = [
-  ...nextConfig,
+export default tseslint.config(
   {
     ignores: [
       '.next/**',
@@ -9,6 +12,7 @@ const eslintConfig = [
       '.vinext/**',
       '.tmp/**',
       '.scratch/**',
+      '.audit/**',
       'node_modules/**',
       'out/**',
       'dist/**',
@@ -16,8 +20,25 @@ const eslintConfig = [
       'test-results/**',
       'playwright-report/**',
       '.firecrawl/**',
+      'src/routeTree.gen.ts',
     ],
   },
-];
-
-export default eslintConfig;
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
+  reactHooks.configs.flat['recommended-latest'],
+  jsxA11y.flatConfigs.recommended,
+  {
+    languageOptions: {
+      globals: {
+        ...globals.browser,
+        ...globals.node,
+      },
+    },
+    rules: {
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
+      ],
+    },
+  }
+);

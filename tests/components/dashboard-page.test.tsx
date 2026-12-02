@@ -1,6 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
-import DashboardPage from '@/app/dashboard/page';
+import { DashboardPageView } from '@/src/routes/dashboard/index';
+import { fetchDashboardData } from '@/src/lib/page-loaders.server';
+
+async function DashboardPage() {
+  const savedWindow = globalThis.window;
+  vi.stubGlobal('window', undefined);
+  try {
+    return <DashboardPageView {...(await fetchDashboardData())} />;
+  } finally {
+    vi.stubGlobal('window', savedWindow);
+  }
+}
 import { pt } from '@/lib/i18n';
 
 vi.mock('@/components/seo/page-json-ld', () => ({ PageJsonLd: () => null }));

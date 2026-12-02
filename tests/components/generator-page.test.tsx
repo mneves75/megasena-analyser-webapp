@@ -1,10 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import GeneratorPage from '@/app/dashboard/generator/page';
+import { GeneratorPage } from '@/src/routes/dashboard/generator';
 import { pt } from '@/lib/i18n';
 
 vi.mock('@/components/seo/page-json-ld', () => ({ PageJsonLd: () => null }));
-vi.mock('@/app/dashboard/generator/actions', () => ({ generateBets: vi.fn() }));
+vi.mock('@/src/lib/generator-actions', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/src/lib/generator-actions')>();
+  const generateBets = vi.fn();
+  return {
+    ...actual,
+    generateBets,
+    generateBetsServerFn: ({
+      data,
+    }: {
+      data: { budget: number; strategy: string; mode: string };
+    }) => generateBets(data.budget, data.strategy, data.mode),
+  };
+});
 
 describe('GeneratorPage', () => {
   it('drops the "Como funciona" paragraph: the about page explains the optimizer', () => {

@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { ThemeProvider, useTheme } from '@/components/theme-provider';
-import { ReactNode } from 'react';
 
 /**
  * Test suite for ThemeProvider focusing on:
@@ -228,7 +227,7 @@ describe('ThemeProvider - Media Query Event Listener Cleanup', () => {
   });
 
   it('should cleanup listener when switching from system to light', () => {
-    const { rerender } = render(
+    const { rerender: _rerender } = render(
       <ThemeProvider defaultTheme="system">
         <TestConsumer />
       </ThemeProvider>

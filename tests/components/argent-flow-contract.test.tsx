@@ -2,10 +2,22 @@ import { describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { GeneratorForm } from '@/app/dashboard/generator/generator-form';
+import { GeneratorForm } from '@/src/components/generator-form';
 
-vi.mock('@/app/dashboard/generator/actions', () => ({ generateBets: vi.fn() }));
-import { generateBets } from '@/app/dashboard/generator/actions';
+vi.mock('@/src/lib/generator-actions', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/src/lib/generator-actions')>();
+  const generateBets = vi.fn();
+  return {
+    ...actual,
+    generateBets,
+    generateBetsServerFn: ({
+      data,
+    }: {
+      data: { budget: number; strategy: string; mode: string };
+    }) => generateBets(data.budget, data.strategy, data.mode),
+  };
+});
+import { generateBets } from '@/src/lib/generator-actions';
 
 /**
  * The saved Argent flows (.argent/flows/qa-generator-*.yaml) are the repo's UI

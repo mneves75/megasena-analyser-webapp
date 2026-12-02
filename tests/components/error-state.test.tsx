@@ -2,12 +2,9 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import AppError from '@/app/error';
-import DashboardError from '@/app/dashboard/error';
-import GeneratorError from '@/app/dashboard/generator/error';
-import NotFound from '@/app/not-found';
+import { PageErrorFallback, PageNotFoundFallback } from '@/src/routes/__root';
 import { LoadingState } from '@/components/loading-state';
-import { PageTitle } from '@/app/_components/archive-ui';
+import { PageTitle } from '@/src/components/archive-ui';
 
 /*
  * One left-aligned error state for every error and not-found file: the page
@@ -16,12 +13,7 @@ import { PageTitle } from '@/app/_components/archive-ui';
  */
 const read = (file: string): string => readFileSync(path.join(process.cwd(), file), 'utf8');
 const files = [
-  'app/error.tsx',
-  'app/dashboard/error.tsx',
-  'app/dashboard/generator/error.tsx',
-  'app/not-found.tsx',
-  'app/global-error.tsx',
-  'app/global-not-found.tsx',
+  'src/routes/__root.tsx',
 ];
 
 const pageTitleClass = (): string => {
@@ -34,20 +26,22 @@ const pageTitleClass = (): string => {
 describe('error state', () => {
   it.each(files)('%s uses the shared ErrorState, left-aligned and not full-screen', (file) => {
     const source = read(file);
-    expect(source).toContain('<ErrorState');
-    expect(source).not.toMatch(/text-center|min-h-screen|mx-auto|<h1/);
+    const fallbacks = source.slice(
+      source.indexOf('export function PageErrorFallback'),
+      source.indexOf('function RootErrorComponent')
+    );
+    expect(fallbacks).toContain('<ErrorState');
+    expect(fallbacks).not.toMatch(/text-center|min-h-screen|mx-auto|<h1/);
   });
 
-  it('global-error loads the stylesheet and the font itself (it replaces the root layout)', () => {
-    const source = read('app/global-error.tsx');
-    expect(source).toContain("import './globals.css'");
-    expect(source).toContain('fontVariables');
+  it('root shell loads the stylesheet and primary font preload', () => {
+    const source = read('src/routes/__root.tsx');
+    expect(source).toContain('globals.css?url');
+    expect(source).toContain('/fonts/archivo-latin.woff2');
   });
 
   it.each([
-    ['app/error', AppError],
-    ['app/dashboard/error', DashboardError],
-    ['app/dashboard/generator/error', GeneratorError],
+    ['src/routes/__root#PageErrorFallback', PageErrorFallback],
   ])('%s renders a page title, one sentence and a retry', (_, Component) => {
     const reset = vi.fn();
     render(<Component error={new Error('x')} reset={reset} />);
@@ -56,7 +50,7 @@ describe('error state', () => {
   });
 
   it('not-found renders a page title and the way home', () => {
-    render(<NotFound />);
+    render(<PageNotFoundFallback />);
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Página não encontrada');
     expect(screen.getByRole('heading', { level: 1 }).className).toBe(pageTitleClass());
     expect(screen.getByRole('link', { name: 'Voltar ao início' })).toHaveAttribute('href', '/');

@@ -137,3 +137,25 @@ mesmo harness e mesma matriz de 20 URLs do baseline; bruto em
 qualquer release. A caixa da diferença foi conferida em todas as capturas e nenhum outro
 pixel mudou; aceitar o dígito como conteúdo, ou mascarar a região da versão na próxima
 medição, é decisão do dono, não um ajuste de tolerância.
+
+## 6. v2.0.0 — Migração TanStack Start e eliminação de WASM (2026-12-02)
+
+Comparação local reproduzível no runtime real do Worker (`Miniflare` + `workerd`, 15 execuções aquecidas por rota, `seededDraws = 3065`, `0` erros) e verificação visual em Chromium headless (`28` verificações de páginas + fluxo interativo do gerador) comparando o baseline anterior (`vinext` / Next 16) contra o candidato `2.0.0` (TanStack Start + PNG puro em TypeScript + seed/Intl sob demanda):
+
+| Rota | Baseline MISS → 2.0.0 MISS (ms) | Baseline HIT/warm → 2.0.0 HIT/warm (ms) | Assets (Base → 2.0.0) | Wire Brotli (Base → 2.0.0) |
+|---|---:|---:|---:|---:|
+| `/` | 104,55 → **38,70** | 5,67 → **1,04** | 17 → **6** | 268.851 → **237.491 B** |
+| `/concurso/3065` | 40,53 → **10,67** | 6,00 → **0,97** | 17 → **6** | 268.757 → **238.164 B** |
+| `/resultados/2026` | 63,18 → **11,17** | 7,74 → **1,78** | 17 → **6** | 272.107 → **242.898 B** |
+| `/numeros/10` | 31,21 → **8,24** | 4,57 → **1,04** | 17 → **6** | 268.580 → **237.554 B** |
+| `/dashboard` | 30,34 → **6,52** | 5,36 → **1,03** | 18 → **6** | 270.818 → **237.721 B** |
+| `/dashboard/statistics` | 54,20 → **19,08** | 7,35 → **2,17** | 19 → **6** | 281.876 → **249.687 B** |
+| `/dashboard/generator` | 20,91 → **3,19** | 13,39 → **1,45** | 20 → **5** | 273.697 → **234.723 B** |
+| `/about` | 16,17 → **4,43** | 4,04 → **0,72** | 17 → **6** | 267.049 → **237.245 B** |
+| `/concurso/3065/opengraph-image` | 145,15 → **9,00** | 3,84 → **0,65** | 0 → 0 | 41.047 → **10.133 B** |
+| `/opengraph-image` | 131,31 → **0,62** | 2,51 → **0,51** | 0 → 0 | 60.651 → **7.804 B** |
+| `/sitemap.xml` | 19,69 → **6,39** | 4,02 → **1,19** | 0 → 0 | 4.648 → **4.632 B** |
+| `/perf-missing-route-404` | 13,64 → **2,16** | 13,48 → **1,22** | 15 → **5** | 262.282 → **233.148 B** |
+
+- **Bundle do Worker**: zero módulos `.wasm` (remoção de `@vercel/og` / `resvg.wasm` / Satori) e zero vazamento de APIs server-only (`AsyncLocalStorage` / `node:async_hooks`) nos chunks do cliente.
+- **CLS e tema em Chromium**: `0,000` nas 28 verificações estáticas (celular e desktop) e `0,587569` → **0,000172** no fluxo interativo do gerador (`0` violações de CSP, contraste WCAG AA ≥ `16,14:1` nos temas claro e escuro, e duas passagens seguidas de `bun run test:argent` + `qa-generator-ptbr-budget` verdes).

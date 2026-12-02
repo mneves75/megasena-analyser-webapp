@@ -64,7 +64,7 @@ try {
 const bundle = await build({
   entryPoints: ['cloudflare/worker.ts'], bundle: true, write: false, format: 'esm', platform: 'neutral',
   external: ['cloudflare:workers', 'node:*'],
-  alias: { 'vinext/server/app-router-entry': path.resolve('tests/cloudflare/worker-runtime-app.ts') },
+  alias: { '@tanstack/react-start/server-entry': path.resolve('tests/cloudflare/worker-runtime-app.ts') },
   plugins: [{ name: 'worker-boundary-data-fixture', setup(builder) {
     builder.onResolve({ filter: /(?:^|\/)data-object(?:\.ts)?$/ }, args => {
       if (path.resolve(args.resolveDir, args.path).replace(/\.ts$/, '') === path.resolve('cloudflare/data-object')) {
@@ -116,6 +116,25 @@ try {
           assert(response.headers.get('Content-Security-Policy') !== null, 'preserve upstream CSP');
         }
       }
+      const probe = await fetch(new URL('/wp-login.php', fixtureUrl), { tls: { rejectUnauthorized: false } });
+      assert(probe.status === 404 && probe.headers.get('Cache-Control') === 'no-store', `${stage ?? 'missing'} scanner probe returns fast 404`);
+      const ogImage = await fetch(new URL('/opengraph-image', fixtureUrl), { tls: { rejectUnauthorized: false } });
+      assert(ogImage.status === 200 && ogImage.headers.get('Content-Type') === 'image/png', `${stage ?? 'missing'} default opengraph image serves PNG`);
+      assert(ogImage.headers.get('X-Content-Type-Options') === 'nosniff', `${stage ?? 'missing'} default opengraph image emits nosniff`);
+      assert(ogImage.headers.get('Content-Security-Policy')?.includes("frame-ancestors 'none'") === true, `${stage ?? 'missing'} default opengraph image emits frame-ancestors none`);
+      const ogEtag = ogImage.headers.get('ETag');
+      await ogImage.body?.cancel();
+      const ogConditional = await fetch(new URL('/opengraph-image', fixtureUrl), {
+        headers: { 'If-None-Match': ogEtag ?? '"stale-etag"', Range: 'bytes=0-15' },
+        tls: { rejectUnauthorized: false },
+      });
+      assert(
+        ogConditional.status === 200 &&
+          ogConditional.headers.get('Content-Type') === 'image/png' &&
+          ogConditional.headers.get('X-Content-Type-Options') === 'nosniff',
+        `${stage ?? 'missing'} conditional/range opengraph request serves full 200 PNG with nosniff`,
+      );
+      await ogConditional.body?.cancel();
       const appWorker = await aliasRuntime.getWorker();
       for (const hostname of ['www.megasena-analyzer.com.br', 'megasena-analyzer.com', 'www.megasena-analyzer.com', 'megasena-analyzer.online', 'www.megasena-analyzer.online']) {
         const response = await appWorker.fetch(`https://${hostname}/resultados?utm_source=chatgpt.com`, { redirect: 'manual' });

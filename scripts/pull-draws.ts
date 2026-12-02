@@ -188,7 +188,7 @@ export async function pullDraws(args: string[] = process.argv.slice(2)) {
     // Rollback transaction on error
     try {
       db.exec('ROLLBACK');
-    } catch (rollbackError) {
+    } catch {
       // Ignore rollback errors if transaction wasn't started
     }
     console.error('\n[ERROR] Error during ingestion:', error);

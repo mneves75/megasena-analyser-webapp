@@ -20,14 +20,14 @@ export default defineConfig({
       include: [
         'components/**/*.tsx',
         'lib/**/*.ts',
+        'src/components/**/*.tsx',
+        'src/lib/**/*.ts',
       ],
       reporter: ['text', 'json', 'html'],
       // Ratchet at the measured baseline; the target is 80%. The gate had once
       // silently measured 0/0: an `app/**` exclude matched every path because the
       // checkout folder ends in "...webapp/". `include` already limits coverage to
-      // components/ and lib/, so app/ needs no exclude. Raised on 2026-10-25 from
-      // the measured 80.21 / 76.97 / 74.35 / 79.68 (lines / functions / branches /
-      // statements), keeping a small buffer below it.
+      // components/, lib/, and src/{components,lib}/.
       thresholds: {
         lines: 80,
         functions: 78,
@@ -40,7 +40,7 @@ export default defineConfig({
         'dist/',
         '**/*.config.*',
         '**/*.d.ts',
-        '.next/',
+        '.cloudflare/',
         'playwright.config.ts',
         'docs/**',
         'scripts/**',
@@ -49,7 +49,6 @@ export default defineConfig({
         'components/theme-toggle.tsx',
         'lib/seo/**',
         'lib/api/caixa-client.ts',
-        'proxy.ts',
         'server.ts',
         'lib/analytics/decade-analysis.ts',
         'lib/analytics/delay-analysis.ts',

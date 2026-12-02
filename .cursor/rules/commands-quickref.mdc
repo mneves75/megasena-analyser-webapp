@@ -5,20 +5,21 @@ description: Build, dev, lint, and test command quick reference
 ## Commands Quick Reference
 
 Bun is the local/VPS runtime (`>=1.4.2`), with `bun:sqlite`; pnpm is the dependency
-manager (`pnpm@11`). Production and staging Workers use vinext/Vite and SQLite
-Durable Object storage. Docker remains a local and recovery path.
+manager (`pnpm@11`). Production and staging Workers use TanStack Start (`@tanstack/react-start`
+over `@cloudflare/vite-plugin`) and SQLite Durable Object storage.
 
 - Install deps: `pnpm install` (run `corepack enable` first) — never `bun install` or `npm install`
-- Dev servers: `bun run dev` → Next.js on `http://localhost:3000` + Bun API on `:3201`
-- Build: `bun run build` (Next build + `assert-standalone-clean` gate)
-- Worker: `bun run dev:vinext`, `bun run build:cloudflare` (staging),
-  `bun run build:cloudflare:production`, `bun run test:cloudflare`. Use the cf-cli
+- Dev servers: `bun run dev` → TanStack Start dev server on `http://localhost:3000` + Bun API on `:3201`
+- Worker: `bun run dev:cloudflare`, `bun run build:cloudflare` (staging),
+  `bun run build:cloudflare:production`, `bun run test:cloudflare`,
+  `bun run build` (`vite build`). Use the cf-cli
   skill for authorized Cloudflare operations; deploy is never implied by a build.
   Domain attachment additionally requires `CLOUDFLARE_BIND_CUSTOM_DOMAINS=1` at
   build time and accepted data/rollback gates; see `docs/DEPLOY.md` before applying triggers.
 - Lint: `bun run lint` (`--max-warnings=0`). Autofix: `bun run lint:fix`
 - Types: `bun run typecheck`
 - Format: `bun run format`
+- Doctor: `bun run doctor -- -y --no-telemetry --blocking error`
 - Tests: `bun run test -- --run --coverage` (Vitest once, with the coverage gate). Single file:
   `bun x vitest tests/lib/bet-generator.test.ts --run`
 - UI: Argent Chromium; `bun run test:argent` (saved generator regression; see README)

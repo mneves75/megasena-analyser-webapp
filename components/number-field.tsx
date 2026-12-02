@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { Link } from '@tanstack/react-router';
 import { cn } from '@/lib/utils';
 
 const ALL_NUMBERS = Array.from({ length: 60 }, (_, index) => index + 1);
@@ -84,8 +84,9 @@ export function NumberField({
           >
             {isStruck && linked ? (
               <Link
-                href={`/numeros/${number}`}
-                prefetch={false}
+                to="/numeros/$numero"
+                params={{ numero: String(number) }}
+                preload={false}
                 aria-label={`Dezena ${dezena(number)}: estatísticas`}
                 className="block rounded-full focus-ring focus-visible:ring-offset-card"
               >

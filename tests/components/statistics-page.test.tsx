@@ -1,6 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
-import StatisticsPage from '@/app/dashboard/statistics/page';
+import { StatisticsPageView } from '@/src/routes/dashboard/statistics';
+import { fetchStatisticsData } from '@/src/lib/page-loaders.server';
+
+async function StatisticsPage() {
+  const savedWindow = globalThis.window;
+  vi.stubGlobal('window', undefined);
+  try {
+    return <StatisticsPageView {...(await fetchStatisticsData())} />;
+  } finally {
+    vi.stubGlobal('window', savedWindow);
+  }
+}
 import { pt } from '@/lib/i18n';
 
 const api = vi.hoisted(() => ({ payload: {} as Record<string, unknown>, fail: false }));

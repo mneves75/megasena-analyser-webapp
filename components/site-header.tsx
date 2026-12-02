@@ -1,8 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { Link, useRouterState } from '@tanstack/react-router';
 import { Menu, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { pt } from '@/lib/i18n';
@@ -14,15 +13,15 @@ interface NavLink {
   /** Other sections that belong to this entry, e.g. each draw page under Resultados. */
   alsoActiveOn?: readonly string[];
   /**
-   * Archive routes render fully on prefetch (no loading boundary) and would
-   * spend one API call per page view, so they are fetched only on click.
+   * Archive routes render fully on preload and would spend one API call per
+   * visible link, so they are fetched only on intent/click.
    */
-  prefetch?: false;
+  preload?: false;
 }
 
 const NAV_LINKS: readonly NavLink[] = [
-  { href: '/resultados', label: pt.nav.results, alsoActiveOn: ['/concurso'], prefetch: false },
-  { href: '/numeros', label: pt.nav.numbers, prefetch: false },
+  { href: '/resultados', label: pt.nav.results, alsoActiveOn: ['/concurso'], preload: false },
+  { href: '/numeros', label: pt.nav.numbers, preload: false },
   { href: '/dashboard', label: pt.nav.dashboard },
   { href: '/dashboard/statistics', label: pt.nav.statistics },
   { href: '/dashboard/generator', label: pt.nav.generator },
@@ -44,7 +43,7 @@ export function isActivePath(pathname: string, href: string): boolean {
 }
 
 export function SiteHeader(): React.JSX.Element {
-  const pathname = usePathname() ?? '/';
+  const pathname = useRouterState({ select: (state) => state.location.pathname }) || '/';
   const [menuOpen, setMenuOpen] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
 
@@ -71,7 +70,7 @@ export function SiteHeader(): React.JSX.Element {
     <header className="sticky top-0 z-40 border-b border-border bg-background">
       <div className="page flex h-14 items-center justify-between gap-4">
         <Link
-          href="/"
+          to="/"
           className="flex items-center gap-2.5 rounded-sm text-lg font-semibold text-foreground transition-colors hover:text-primary focus-ring [font-stretch:88%]"
         >
           <span aria-hidden className="grid grid-cols-3 gap-0.5">
@@ -88,8 +87,8 @@ export function SiteHeader(): React.JSX.Element {
             return (
               <Link
                 key={link.href}
-                href={link.href}
-                prefetch={link.prefetch ?? null}
+                to={link.href}
+                {...(link.preload !== undefined ? { preload: link.preload } : {})}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
                   'relative flex items-center px-3 text-sm font-medium transition-colors focus-ring-inset',
@@ -133,8 +132,8 @@ export function SiteHeader(): React.JSX.Element {
               return (
                 <li key={link.href}>
                   <Link
-                    href={link.href}
-                    prefetch={link.prefetch ?? null}
+                    to={link.href}
+                    {...(link.preload !== undefined ? { preload: link.preload } : {})}
                     aria-current={active ? 'page' : undefined}
                     onClick={() => setMenuOpen(false)}
                     className={cn(

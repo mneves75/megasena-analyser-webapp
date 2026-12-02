@@ -1,4 +1,4 @@
-import packageJson from '@/package.json';
+import { version as packageVersion } from '@/package.json';
 import siteDomains from './site-domains.json';
 
 export const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || `https://${siteDomains.primaryDomain}`;
@@ -6,7 +6,7 @@ export const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || `https://${siteDomai
 // Application Information
 export const APP_INFO = {
   NAME: 'Mega-Sena Analyzer',
-  VERSION: process.env['NEXT_PUBLIC_APP_VERSION'] || packageJson.version,
+  VERSION: process.env['NEXT_PUBLIC_APP_VERSION'] || packageVersion,
   DESCRIPTION: 'Análise estatística e gerador inteligente de apostas',
 } as const;
 

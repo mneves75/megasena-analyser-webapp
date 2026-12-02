@@ -10,10 +10,10 @@ use placeholders (`user@server`, `example.com`) in examples. User-facing copy is
 Next.js web app for statistical analysis of Brazil's Mega-Sena lottery. Fetches
 historical draws from the official CAIXA API into a local SQLite DB, runs frequency/
 pattern statistics, and generates budget-constrained betting strategies. It makes no
-predictions — lottery outcomes are random and the UI must state this. Production
-and staging use a vinext frontend Worker and private SQLite Durable Object.
-The Next.js standalone + Bun API Docker path remains available for local use
-and recovery; it is not the production deployment target.
+predictions — lottery outcomes are random and the UI must state this. Production and staging run a TanStack Start (`@tanstack/react-start` +
+`@tanstack/react-router` on `@cloudflare/vite-plugin`) frontend Worker and private
+SQLite Durable Object (`MegaSenaData`). The legacy Next.js/`vinext`, `standalone`, and
+Docker paths have been retired; local Bun CLI scripts (`scripts/`) use `bun:sqlite`.
 
 ## Cloudflare production and staging
 
@@ -21,7 +21,10 @@ Deployment acceptance requires current private evidence for identity, Argent UI,
 API/security, scheduled ingestion, retained-data reconciliation and public DNS.
 Never publish account-specific evidence here. See docs/DEPLOY.md for the procedure.
 `cloudflare/worker.ts` serves
-pages through vinext and routes `/api/*` through private binding `DATA` to
+pages through TanStack Start (`@tanstack/react-start/server-entry`), drops known
+scanner probes via `isScannerProbePath` (`lib/security/scanner-guard.ts`) before SSR/DO,
+serves pre-rendered static PNGs from `ASSETS` with zero-WASM pure-TS fallback
+(`lib/og/contest-png.ts`), and routes `/api/*` through private binding `DATA` to
 `MegaSenaData` (`cloudflare/data-object.ts`). `lib/api/handler.ts` is the shared
 API contract; `server.ts` is the local/VPS Bun adapter. New API routes belong in
 the shared handler. Database and log contexts are scoped per operation.
@@ -32,11 +35,11 @@ opaque `<object APP_VERSION>:<revision>`, so a gradual deployment cannot store H
 from the old object under the new Worker build's key. Canonical archive HTML
 at `/concurso/:numero`, `/numeros/:numero` and `/resultados/:ano` uses this cache only
 without a query string; any nonempty HTML query bypasses reads and writes.
-The pages `/`, `/dashboard`, `/dashboard/statistics`, `/resultados`, `/numeros` and
+the pages `/`, `/dashboard`, `/dashboard/statistics`, `/resultados`, `/numeros` and
 `/mega-da-virada` (exact paths) follow the same rules, and all cached HTML is stored only
-when its body contains exactly once the marker rendered by `app/_components/edge-cacheable.tsx`,
+when its body contains exactly once the marker rendered by `src/components/edge-cacheable.tsx`,
 which a page renders only when built entirely from data fetched in that request (never from a
-fallback, stale copy, error boundary, not-found or loading state). A MISS streams to the visitor through `tee()`; the copy is checked and stored after the response completes. `next.config.js` sets `htmlLimitedBots: /.*/` so metadata renders in `<head>` for every User-Agent and one HTML variant exists per page; HTML requests without a `User-Agent` (vinext still streams metadata for them) bypass the cache. Each HIT rewrites its CSP nonce in headers and the complete HTML/RSC text. The
+fallback, stale copy, error boundary, not-found or loading state). A MISS streams to the visitor through `tee()`; the copy is checked and stored after the response completes. Every SSR render includes metadata in `<head>` per route `head()`, and requests without a `User-Agent` bypass the HTML cache. Each HIT rewrites its CSP nonce in headers and the complete HTML text. The
 static pages `/about`, `/privacy`, `/privacy/direitos` and `/terms` read no data: they are keyed
 by `APP_VERSION` and the UTC year (footer) with no Durable Object RPC, and must render the marker
 once and fetch nothing (`tests/components/edge-cacheable.test.tsx`). Draws-keyed HITs read the
@@ -118,21 +121,8 @@ See docs/DEPLOY.md; do not infer deployment authorization from preparation.
 
 ## Runtime & package manager (non-obvious)
 
-- **Bun is the local/VPS runtime** (`>=1.4.2`); scripts and servers run under `bun`. The app
-  uses Bun's native `bun:sqlite` and **will not run on Node.js**.
-- **Production Docker image uses Bun stable** (`oven/bun:1.4.2-alpine`) pinned by
-  immutable digest; re-verify with `docker buildx imagetools inspect` whenever you
-  move the pin.
-- **CI uses a pinned Bun version** recorded in `.bun-ci-version` and installed via
-  `.github/actions/setup-bun-pinned/action.yml`. Next.js production builds still
-  compile under the Node patch in `.nvmrc` (currently 26.13.0; the workflows and
-  `tests/scripts/supply-chain-controls.test.ts` read that file, so the gate cannot
-  drift a patch behind the runtime image): the old Bun 1.3.14 Linux SIGSEGV building
-  Next.js 16.3.0 was a napi thread-safe-function use-after-free, fixed in
-  Bun 1.4.0 (oven-sh/bun#36866), but the builder stays Node until `next build`
-  under Bun is re-validated in CI. The Next.js standalone server itself already
-  runs under Bun at runtime (`bun --bun ./server.js`); scripts, SQLite and the
-  API server remain on Bun.
+- **Bun is the local/CLI runtime** (`>=1.4.2`); scripts and local API tests run under `bun`. Local SQLite scripts use Bun's native `bun:sqlite` and **will not run on Node.js**.
+- **Production & CI builds run via `@cloudflare/vite-plugin` (`cf build`):** `.bun-ci-version` pins the Bun version via `.github/actions/setup-bun-pinned/action.yml`, and `.nvmrc` (currently `26.13.0`, checked by `tests/scripts/supply-chain-controls.test.ts`) pins Node.js for Vite/`cf`. Next.js and Docker standalone artifacts have been retired.
 - **Use pnpm exclusively** (`pnpm@11`, `pnpm-lock.yaml`). Never install with npm,
   Yarn, or Bun: those installers ignore `pnpm-lock.yaml` and create duplicate
   physical copies of dependencies. Security overrides
@@ -141,9 +131,9 @@ See docs/DEPLOY.md; do not infer deployment authorization from preparation.
   (with documented exclusions) as supply-chain gates; remove overrides only when
   `pnpm audit` stays clean without them.
 - `bunfig.toml` sets `run.noOrphans` to avoid orphaned Bun processes.
-- Expected generator failures return serializable error data from the Server
-  Action: production RSC strips thrown error messages. The client uses pt-BR
-  fallback copy for unexpected failures. Budget input accepts pt-BR decimals.
+- Expected generator failures return serializable error data from the server
+  function (`generateBetsServerFn`); the client uses pt-BR fallback copy for unexpected
+  failures. Budget input accepts pt-BR decimals.
 - API shutdown stops accepting requests and drains audit/log queues before
   closing SQLite. Do not enqueue new logs after the final drain; persistence
   failures must not be reported as successful shutdown.
@@ -152,24 +142,26 @@ See docs/DEPLOY.md; do not infer deployment authorization from preparation.
 
 ```bash
 pnpm install --frozen-lockfile   # install pinned deps (corepack enable; pnpm@11)
-bun run dev                  # dev server on localhost:3000
+bun run dev                  # local dev server on localhost:3000 + Bun API
+bun run dev:cloudflare       # Worker local dev server via cf
 bun run lint                 # eslint --max-warnings=0
 bun run lint:ast             # ast-grep structural supply-chain rules
 bun run typecheck            # tsc --noEmit
 bun run test -- --run        # vitest once (omit -- --run for watch; add --coverage for the gate)
 bun run test:sqlite          # delay analytics on bun:sqlite, isolated disposable DB
 bun x vitest tests/lib/bet-generator.test.ts --run   # single test file
-bun run test:e2e             # playwright (legacy; see Done-when before running)
+bun run test:cloudflare      # workerd runtime verification for MegaSenaData + Worker routes
 bun run test:argent          # Argent Chromium mobile generator regression
-bun run build                # next build + assert-standalone-clean gate
-bun run start                # serve production stack locally
+bun run build                # Vite TanStack Start build (`vite build`)
+bun run build:cloudflare     # Worker staging build via cf build --mode staging
+bun run build:cloudflare:production  # Worker production build via cf build --mode production
 bun run db:migrate           # apply SQLite migrations
 bun run db:pull              # pull historical draws from CAIXA
 bun run db:backfill-prizes   # re-hydrate prize columns on already-stored draws
 bun run db:export-draws      # refresh the versioned public seed db/seed/draws.json
 bun run db:import-draws <seed.json> [--dry-run]  # append missing draws to a live DB, no file swap
 bun run seo:indexnow -- --contests N[,M] [--dry-run]  # notify IndexNow (needs INDEXNOW_KEY)
-bun run doctor               # React Doctor scan (same check the pre-commit hook runs)
+bun run doctor -- -y --no-telemetry --blocking error  # React Doctor scan (pre-commit runs --staged)
 ```
 
 **Pre-commit hook:** `.githooks/pre-commit` is the single versioned hook — staged
@@ -186,78 +178,33 @@ CSP), `deploy:verify` (public `/api/health` freshness), `audit:prune` / `log:pru
 (one CLI, `scripts/prune-retention.ts`), `privacy:subject` (per-subject export/erasure).
 
 **Done-when:** `bun run lint`, `bun run lint:ast`, `bun run typecheck`,
-`bun run test -- --run --coverage`, `bun run test:sqlite`, `bun run security:audit-exceptions`, `pnpm audit`, and `bun run build` all pass;
-Argent Chromium verification for UI-affecting changes. The owner barred Playwright for one review;
-ask before treating that as standing (CI still runs `test:e2e`). Existing `tests/app` remain
-legacy coverage; the saved Argent flow covers generator pagination, not that entire suite. See
-README.md for the isolated local production fixture and two-pass replay.
+`bun run test -- --run --coverage`, `bun run test:sqlite`, `bun run test:cloudflare`,
+`bun run security:audit-exceptions`, `pnpm audit`, `bun run build:cloudflare`,
+`bun run build:cloudflare:production`, `bun run doctor -- -y --no-telemetry --blocking error` all pass;
+Argent Chromium verification (`bun run test:argent` twice + `qa-generator-ptbr-budget`) for UI-affecting changes. Existing `tests/app` remain legacy coverage; the saved Argent flows cover generator pagination and pt-BR budget parsing.
 
 ## Architecture map
 
-- `app/` — Next.js App Router pages only: `(home)/` (route group holding `/` and
-  its loading state), `dashboard/` (with nested `dashboard/statistics/` and
-  `dashboard/generator/`), the public results archive (`resultados/`,
-  `resultados/[ano]/`, `concurso/[numero]/`, `numeros/`, `numeros/[numero]/`,
-  `mega-da-virada/`),
-  `about/`, `privacy/`, `terms/`, plus `sitemap.xml/`, `robots.ts`, `llms.txt/` and
-  `indexnow-key.txt/` (served only when `INDEXNOW_KEY` is set).
-  Private helpers for the archive live in `app/_lib/` and `app/_components/`.
-  There is **no** `app/api/` — see `server.ts` below. Metadata-style route files
-  (`sitemap.xml/`, `robots.ts`, `llms.txt/`, `indexnow-key.txt/`, `opengraph-image.tsx`)
-  are the only route handlers in `app/`; they read data through the Bun API like pages do.
-- **SEO/pSEO invariants** (enforced by `tests/app/seo.spec.ts`):
-  - No `loading.tsx` above archive routes. A Suspense boundary streams HTTP 200
-    before `notFound()`/`permanentRedirect()` run, turning missing contests into
-    soft 404s. The home loading state lives only in `app/(home)/`.
-  - Links into `/resultados`, `/concurso` and `/numeros` use `ArchiveLink` or
-    `prefetch={false}`: a viewport prefetch renders the whole page and spends one
-    call of the visitor's 100 req/min API quota per visible link.
-  - Every indexable page builds metadata with `buildPageMetadata`
-    (`lib/seo/metadata.ts`): self canonical, `og:url` = canonical, explicit social
-    image. The root layout defines no canonical on purpose.
-  - Sitemap `lastmod` is the last change of content or links (a draw page changes
-    when the next draw adds its "Próximo concurso" link); pages without a known
-    date omit it.
-- `proxy.ts` — the Next.js 16 middleware (Next renamed `middleware` → `proxy`).
-  Mints the per-request CSP nonce, forwards it as the `x-nonce` request header, and
-  sets page security headers.
-- Pages and the API have separate header paths in `lib/security/csp.ts`: `proxy.ts`
-  uses `buildCsp` + `buildSecurityHeaders`, and the shared API handler
-  (`lib/api/handler.ts`) uses `buildApiSecurityHeaders`; review both when changing CSP.
-- `components/` — presentation. `figures.tsx` holds the server-rendered SVG figures
-  (`Bar`, `Columns`); `error-state.tsx` is the shared error state;
-  `app/_components/latest-draw-figure.tsx` is the latest-draw figure every draw page
-  reuses. `components/ui/` holds only a hand-written `Button` (no shadcn/ui, no
-  `components.json`). `app/globals.css` defines the `page`, `focus-ring` and
-  `focus-ring-inset` utilities.
-- `lib/analytics/` — statistics engine + `bet-generator.ts` (DP bet-size optimizer). Every
-  analytics and archive read goes through `lib/analytics/draw-snapshot.ts`: one typed-array
-  `DrawSnapshot` per database, keyed by the draws revision and dropped on transaction rollback.
-  New analytics read the snapshot, not their own SQL.
-- `lib/state-machines/` — explicit pure state machines (edge cache, generator, API request,
-  CAIXA fetch, ingestion scheduler, subprocess); `tests/formal/` proves their invariants by
-  exhaustive BFS. Change a transition there, never by ad hoc flags at the call site.
-- `lib/api/caixa-client.ts` — CAIXA API client (`redirect: 'manual'`; a 3xx fails without retry, 1 MiB body cap,
-  `Retry-After` honoured up to 5 min); `lib/db.ts` — SQLite layer. `appendDraws`
-  (`lib/draw-ingestion.ts`) refuses a draw dated on or before the previous contest or more than
-  a day in the future.
-- `lib/constants.ts` — centralized config; `BASE_URL` lives here (never hardcode the
-  domain in pages).
-- `server.ts` — standalone Bun adapter for **every** `/api/*` endpoint (port
-  3201). `next.config.js` `rewrites()` forwards `/api/:path*` to it, and
-  `scripts/dev.ts` boots both processes, waiting on `/api/health` before Next
-  starts. New endpoints go in `lib/api/handler.ts`, never in `app/`, as one
-  `apiRoutes` record holding the route's methods, audit event and handler.
-- `scripts/` — Bun CLIs (pull-draws, migrate, optimize-db, prune, security scans,
-  deploy checks).
-- `db/` — SQLite DB + migrations. A new `db/migrations/*.sql` file must also enter the
-  Worker's migration list in `cloudflare/data-object.ts`;
-  `tests/cloudflare/migration-list.test.ts` fails otherwise. `tests/` — Vitest, mirrors source. `docs/` — specs,
-  privacy/LGPD, deploy, security decision records.
-- Vitest excludes `tests/app/**` (Playwright). Coverage counts `components/**` and
-  `lib/**` against the coverage gate (CI runs it); a new `lib/` module enters it unless
-  explicitly excluded. Never exclude `app/**` by pattern: the checkout folder ends in
-  `...webapp/` and Vitest matched it against every path, zeroing the gate.
+- `src/` — TanStack Start application:
+  - `src/routes/` — file-based routes (`index.tsx`, `dashboard/` with nested `statistics.tsx` and `generator.tsx`, public archive `resultados/`, `resultados/$ano.tsx`, `concurso/$numero/`, `numeros/`, `numeros/$numero.tsx`, `mega-da-virada.tsx`, `about.tsx`, `privacy/`, `terms.tsx`, plus endpoint routes `sitemap[.]xml.ts`, `robots[.]txt.ts`, `llms[.]txt.ts`, `indexnow-key[.]txt.ts` and `concurso/$numero/opengraph-image.ts`). Private route helpers live in `src/lib/*.server.ts` (dynamically imported inside `createServerFn().handler(...)`) and `src/components/`. There is **no** `src/routes/api/` — see `lib/api/handler.ts` below.
+  - `src/start.ts`, `src/router.tsx`, `src/styles/globals.css` — TanStack Start middleware/CSP context, Router config, semantic design tokens (`page`, `focus-ring`, `focus-ring-inset`).
+- **SEO/pSEO invariants:**
+  - Archive loaders fetch data synchronously per request (`loader` runs before rendering `head()`/`notFound()`), avoiding streaming soft-404s on missing contests/years.
+  - Links into `/resultados`, `/concurso` and `/numeros` use `ArchiveLink` (`preload={false}`): a viewport preload would render the whole page and spend one call of the visitor's 100 req/min API quota per visible link.
+  - Every indexable page builds metadata with `buildPageMetadata` (`lib/seo/metadata.ts`): self canonical, `og:url` = canonical, explicit social image.
+  - Sitemap `lastmod` is the last change of content or links (a draw page changes when the next draw adds its "Próximo concurso" link); pages without a known date omit it.
+- `cloudflare/worker.ts` — the Worker entrypoint: mints the per-request CSP nonce (`src/lib/csp-nonce.ts`), drops scanner probes via `isScannerProbePath` (`lib/security/scanner-guard.ts`), serves pre-rendered brand PNGs via `ASSETS` with pure-TS fallback, enforces host alias redirects in production, routes `/api/*` to `MegaSenaData`, and applies `withDrawsEdgeCache` / `buildCsp` + `buildSecurityHeaders`.
+- Pages and the API have separate header paths in `lib/security/csp.ts`: `cloudflare/worker.ts` uses `buildCsp` + `buildSecurityHeaders`, and the shared API handler (`lib/api/handler.ts`) uses `buildApiSecurityHeaders`; review both when changing CSP.
+- `components/` and `src/components/` — presentation. `figures.tsx` holds the server-rendered SVG figures (`Bar`, `Columns`); `error-state.tsx` is the shared error state; `src/components/latest-draw-figure.tsx` is the latest-draw figure every draw page reuses. `components/ui/` holds only a hand-written `Button` (no shadcn/ui, no `components.json`).
+- `lib/analytics/` — statistics engine + `bet-generator.ts` (DP bet-size optimizer). Every analytics and archive read goes through `lib/analytics/draw-snapshot.ts`: one typed-array `DrawSnapshot` per database, keyed by the draws revision and dropped on transaction rollback. New analytics read the snapshot, not their own SQL.
+- `lib/og/contest-png.ts` — zero-WASM pure-TypeScript contest OG PNG card generator with minimal deflate compression.
+- `lib/state-machines/` — explicit pure state machines (edge cache, generator, API request, CAIXA fetch, ingestion scheduler, subprocess); `tests/formal/` proves their invariants by exhaustive BFS (plus TLA+ specs in `docs/formal/`). Change a transition there, never by ad hoc flags at the call site.
+- `lib/api/caixa-client.ts` — CAIXA API client (`redirect: 'manual'`; a 3xx fails without retry, 1 MiB body cap, `Retry-After` honoured up to 5 min); `lib/db.ts` — SQLite layer. `appendDraws` (`lib/draw-ingestion.ts`) refuses a draw dated on or before the previous contest or more than a day in the future.
+- `lib/constants.ts` — centralized config; `BASE_URL` lives here (never hardcode the domain in pages).
+- `server.ts` — local Bun adapter for `/api/*` (port 3201); `vite.config.ts` selects Worker DO transport in Cloudflare builds. New endpoints go in `lib/api/handler.ts`, never in `src/routes/`, as one `apiRoutes` record holding the route's methods, audit event and handler.
+- `scripts/` — Bun CLIs (pull-draws, migrate, optimize-db, prune, security scans, deploy checks).
+- `db/` — SQLite DB + migrations. A new `db/migrations/*.sql` file must also enter the Worker's migration list in `cloudflare/data-object.ts`; `tests/cloudflare/migration-list.test.ts` fails otherwise. `tests/` — Vitest, mirrors source. `docs/` — specs, privacy/LGPD, deploy, formal TLA+, performance, security decision records.
+- Vitest excludes `tests/app/**` (legacy Playwright). Coverage counts `components/**` and `lib/**` against the coverage gate (CI runs it); a new `lib/` module enters it unless explicitly excluded.
 - `.cursor/rules/*.mdc` repeats architecture for Cursor; update it after changing this contract.
 
 ## Engineering principles
@@ -310,9 +257,7 @@ README.md for the isolated local production fixture and two-pass replay.
   hard-deleted.
 - **DB writes:** batch large ingestions in a single transaction with rollback; use
   prepared statements; run `scripts/optimize-db.ts` after big pulls; keep ~15-20% disk
-  free (WAL requirement). `bun run build` fails if `.next/standalone` contains DB/WAL/
-  SHM/backup artifacts. In Docker, `/app/migrations-source` is the image-owned
-  canonical migration set; a persisted `/app/db/migrations` may be stale.
+  free (WAL requirement).
 - `scripts/fetch-missing.ts` is a compatibility entry point for `pullDraws` in
   incremental mode from the last stored contest; it uses `DATABASE_PATH`, validates
   CAIXA data and commits draws plus derived caches atomically.
@@ -388,8 +333,8 @@ README.md for the isolated local production fixture and two-pass replay.
   (the hash is taken when a request starts, the row is stamped when it ends), and exports or erases
   its audit rows and every log row sharing a request id with the subject's audit or log rows.
 - Use semantic design tokens only (`bg-background`, `text-foreground`) — no hardcoded
-  color classes. Edit the design system (`app/globals.css`, `tailwind.config.cjs`)
-  before components. `lang="pt-BR"` in `app/layout.tsx`.
+  color classes. Edit the design system (`src/styles/globals.css`, `tailwind.config.cjs`)
+  before components. `lang="pt-BR"` in `src/routes/__root.tsx`.
 - **`--primary` and `--destructive` are dual-purpose tokens**: each is used as a
   surface (`bg-*` with its `-foreground`) *and* as text (`text-primary` in links and
   ranked figures, `text-destructive` in form errors). Those two uses pull contrast in opposite
@@ -405,35 +350,10 @@ README.md for the isolated local production fixture and two-pass replay.
 ## Deployment
 
 Production deploys are manual through `cf`, with separate staging and production
-targets. Keep custom-domain bindings on subsequent builds and verify public
+targets (`bun x cf deploy --prebuilt --mode production`). Keep custom-domain bindings
+(`CLOUDFLARE_BIND_CUSTOM_DOMAINS=1`) on subsequent production builds and verify public
 version, data, CSP and Argent behavior after deployment. See `docs/DEPLOY.md`.
 
-Legacy Docker recovery path: manual (not auto-deploy). Docker runtime image is **runtime-only** — build locally,
-run `bun run dist:standalone`, ship `dist/standalone/`. The multi-stage `Dockerfile` caches
-`corepack@0.36.0` + BuildKit `pnpm` store mounts in `deps`, places Linux-musl `node_modules`
-(`COPY --from=deps --link`), configs, `public/`, migrations and scripts ahead of volatile app code,
-and copies only `dist/standalone/.next` + `dist/standalone/server.js` last so host-traced
-`node_modules` never overwrite `/app/node_modules`. Reverse proxy Traefik v3
-(Coolify), CDN Cloudflare; container `megasena-analyzer`; prod
-`https://megasena-analyzer.com.br`. After deploy, `bun run deploy:verify` must pass
-against public `/api/health` (stale version = not deployed). Staging requires an
-explicit reachable target — never inferred from the prod alias. Full workflow in
-`docs/DEPLOY.md`. Deployment scripts and server access live in a separate private
-deployment repository. The legacy production and staging environments used
-**Coolify Services**: recovery release = build the image with a new tag on the
-VPS, set that tag in the service's working-copy compose, and apply it with the VPS
-update script, which waits for the container to be healthy; rollback = restore the
-previous tag and apply again. The old `deploy.sh` cutover (`docker compose` in the
-pre-Coolify directory, fixed container names) no longer applies and its `--with-db`
-refresh needs porting before use. Never scp a live SQLite file; snapshot with
-`VACUUM INTO` inside the running container.
-
-<!-- BEGIN:nextjs-agent-rules -->
-
-## This is NOT the Next.js you know
-
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
-
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->
+Local CLI/CI SQLite scripts use `bun:sqlite` (`DATABASE_PATH` or `.tmp/e2e/mega-sena.db`).
+The legacy Coolify/Docker standalone and `next.config.js` paths are retired in `2.0.0`;
+see `docs/DEPLOY.md` for backup/restore and rollback procedures via Cloudflare Worker versions.
