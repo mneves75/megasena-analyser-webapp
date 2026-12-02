@@ -30,7 +30,7 @@ Use `bun run dev:cloudflare` para desenvolvimento Worker; `bun run build:cloudfl
 - **Dashboard Interativo**: Visualização clara e moderna dos dados
 - **Banco de Dados Local**: SQLite com dados históricos completos da CAIXA
 - **Integração com API**: Conexão com a API oficial do Portal de Loterias da CAIXA
-- **Segurança Reforçada**: CSP compatível com App Router/standalone, CORS estrito, rate limiting, validação Zod
+- **Segurança Reforçada**: CSP baseada em nonce por requisição na borda do Worker, CORS estrito, rate limiting e validação Zod no servidor
 
 ## Stack Tecnológica
 

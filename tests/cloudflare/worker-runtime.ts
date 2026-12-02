@@ -121,9 +121,11 @@ try {
       const ogImage = await fetch(new URL('/opengraph-image', fixtureUrl), { tls: { rejectUnauthorized: false } });
       assert(ogImage.status === 200 && ogImage.headers.get('Content-Type') === 'image/png', `${stage ?? 'missing'} default opengraph image serves PNG`);
       assert(ogImage.headers.get('X-Content-Type-Options') === 'nosniff', `${stage ?? 'missing'} default opengraph image emits nosniff`);
+      assert(ogImage.headers.get('Content-Security-Policy')?.includes("frame-ancestors 'none'") === true, `${stage ?? 'missing'} default opengraph image emits frame-ancestors none`);
+      const ogEtag = ogImage.headers.get('ETag');
       await ogImage.body?.cancel();
       const ogConditional = await fetch(new URL('/opengraph-image', fixtureUrl), {
-        headers: { 'If-None-Match': '"stale-etag"', Range: 'bytes=0-15' },
+        headers: { 'If-None-Match': ogEtag ?? '"stale-etag"', Range: 'bytes=0-15' },
         tls: { rejectUnauthorized: false },
       });
       assert(

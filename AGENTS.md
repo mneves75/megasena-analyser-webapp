@@ -257,9 +257,7 @@ Argent Chromium verification (`bun run test:argent` twice + `qa-generator-ptbr-b
   hard-deleted.
 - **DB writes:** batch large ingestions in a single transaction with rollback; use
   prepared statements; run `scripts/optimize-db.ts` after big pulls; keep ~15-20% disk
-  free (WAL requirement). `bun run build` fails if `.next/standalone` contains DB/WAL/
-  SHM/backup artifacts. In Docker, `/app/migrations-source` is the image-owned
-  canonical migration set; a persisted `/app/db/migrations` may be stale.
+  free (WAL requirement).
 - `scripts/fetch-missing.ts` is a compatibility entry point for `pullDraws` in
   incremental mode from the last stored contest; it uses `DATABASE_PATH`, validates
   CAIXA data and commits draws plus derived caches atomically.

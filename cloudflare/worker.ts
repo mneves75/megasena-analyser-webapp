@@ -72,6 +72,14 @@ function generateNonce(): string {
   return btoa(binary);
 }
 
+function applyNonHtmlSecurityHeaders(headers: Headers): void {
+  headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('X-Frame-Options', 'DENY');
+  if (!headers.has('Content-Security-Policy')) {
+    headers.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+  }
+}
+
 async function serveBrandImage(
   request: Request,
   url: URL,
@@ -87,8 +95,8 @@ async function serveBrandImage(
 
   if (workerEnv.ASSETS) {
     const assetUrl = new URL(entry.assetPath, url.origin);
-    // Omit conditional/Range request headers so ASSETS serves a full 200 instead of
-    // triggering a CPU-heavy PNG fallback on 304 or status corruption on 206.
+    // Omit conditional/Range headers so ASSETS serves a deterministic 200 without
+    // triggering a CPU PNG fallback on 304 or status corruption on 206.
     const assetResponse = await workerEnv.ASSETS.fetch(
       new Request(assetUrl.toString(), { method: request.method }),
     );
@@ -96,35 +104,24 @@ async function serveBrandImage(
       const headers = new Headers(assetResponse.headers);
       headers.set('Content-Type', 'image/png');
       headers.set('Cache-Control', CONTEST_OG_CACHE_CONTROL);
-      headers.set('X-Content-Type-Options', 'nosniff');
+      applyNonHtmlSecurityHeaders(headers);
       return new Response(request.method === 'HEAD' ? null : assetResponse.body, {
         status: 200,
         headers,
       });
     }
-    if (assetResponse.status === 304 || assetResponse.status === 206) {
-      const headers = new Headers(assetResponse.headers);
-      headers.set('X-Content-Type-Options', 'nosniff');
-      return new Response(
-        request.method === 'HEAD' || assetResponse.status === 304 ? null : assetResponse.body,
-        {
-          status: assetResponse.status,
-          statusText: assetResponse.statusText,
-          headers,
-        },
-      );
-    }
     await assetResponse.body?.cancel().catch(() => {});
   }
 
   const png = await getBrandImageFallback(entry.assetPath, entry.fallback);
+  const headers = new Headers({
+    'Content-Type': 'image/png',
+    'Cache-Control': CONTEST_OG_CACHE_CONTROL,
+  });
+  applyNonHtmlSecurityHeaders(headers);
   return new Response(request.method === 'HEAD' ? null : png, {
     status: 200,
-    headers: {
-      'Content-Type': 'image/png',
-      'Cache-Control': CONTEST_OG_CACHE_CONTROL,
-      'X-Content-Type-Options': 'nosniff',
-    },
+    headers,
   });
 }
 
@@ -142,7 +139,7 @@ async function renderPageWithSecurity(
   const contentType = response.headers.get('Content-Type') ?? '';
   if (!/^text\/html(?:;|$)/i.test(contentType)) {
     const headers = new Headers(response.headers);
-    headers.set('X-Content-Type-Options', 'nosniff');
+    applyNonHtmlSecurityHeaders(headers);
     return new Response(response.body, {
       status: response.status,
       statusText: response.statusText,
@@ -181,6 +178,8 @@ const worker = {
         headers: {
           'Content-Type': 'text/plain; charset=utf-8',
           'X-Content-Type-Options': 'nosniff',
+          'X-Frame-Options': 'DENY',
+          'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
         },
       });
     } else if (isScannerProbePath(url.pathname)) {
@@ -190,6 +189,8 @@ const worker = {
           'Content-Type': 'text/plain; charset=utf-8',
           'Cache-Control': 'no-store',
           'X-Content-Type-Options': 'nosniff',
+          'X-Frame-Options': 'DENY',
+          'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
         },
       });
     } else if (url.pathname.startsWith('/api/')) {
