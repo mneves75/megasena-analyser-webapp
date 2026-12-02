@@ -27,6 +27,21 @@ const bundle = await build({
   external: ['cloudflare:workers', 'node:*'],
   alias: { '@/lib/db': path.resolve('lib/cloudflare/database.ts') },
   plugins: [{
+    name: 'seed-import-probe',
+    setup(builder) {
+      builder.onResolve({ filter: /db\/seed\/draws\.json$/ }, args => {
+        if (args.importer === path.resolve('cloudflare/data-object.ts')) {
+          return { path: path.resolve(args.resolveDir, args.path), namespace: 'seed-import-probe' };
+        }
+        return undefined;
+      });
+      builder.onLoad({ filter: /.*/, namespace: 'seed-import-probe' }, args => ({
+        contents: `Reflect.set(globalThis, Symbol.for('megasena.seed-import-test'), true);
+          export { default } from ${JSON.stringify(args.path)};`,
+        resolveDir: path.dirname(args.path),
+      }));
+    },
+  }, {
     name: 'sql-migrations',
     setup(builder) {
       builder.onResolve({ filter: /(?:^|\/)db(?:\.ts)?$/ }, args => {
@@ -49,11 +64,33 @@ const runtime = new Miniflare(convertV4MiniflareOptions({
   }],
 }));
 try {
+  // The local workerd clock advances during compute. Time only the renderer
+  // so Miniflare dispatch and test-runner scheduling stay outside the sample.
+  const batchSize = 5;
+  const samples: number[] = [];
+  for (let batch = 0; batch < 13; batch++) {
+    const result = await runtime.dispatchFetch(`https://example.com/benchmark-png?contest=${batch * batchSize + 1}&count=${batchSize}`);
+    const sample = await result.json();
+    if (!result.ok || !Array.isArray(sample) || sample.length !== batchSize ||
+        !sample.every(value => Number.isFinite(value) && value >= 0)) {
+      throw new Error('workerd PNG benchmark response');
+    }
+    if (batch > 1) samples.push(...sample);
+  }
+  samples.sort((a, b) => a - b);
+  const medianMs = samples[Math.floor(samples.length / 2)]!;
+  const p95Ms = samples[Math.ceil(samples.length * 0.95) - 1]!;
+  const maxMs = samples.at(-1)!;
+  if (maxMs === 0) throw new Error('workerd PNG benchmark clock did not advance');
+  console.log(JSON.stringify({ workerdContestPng: { samples: samples.length, medianMs, p95Ms, maxMs } }));
+
   const response = await runtime.dispatchFetch('https://example.com/verify');
   const evidence = await response.text();
   await (await import('node:fs/promises')).writeFile(path.join(directory, 'runtime-result.json'), evidence);
   console.log(evidence);
   if (!response.ok) throw new Error(`workerd database verification failed: HTTP ${response.status}`);
+
+  if (medianMs >= 10) throw new Error(`workerd PNG median exceeded 10 ms: ${medianMs}`);
 } finally {
   await runtime.dispose();
 }
