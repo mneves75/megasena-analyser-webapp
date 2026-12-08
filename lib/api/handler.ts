@@ -743,9 +743,15 @@ export function createApiHandler(options: ApiHandlerOptions) {
         }
         ctx.audit = { event: 'api.draws_read', metadata: { view: query.kind } };
 
-        const version = getDrawsVersion();
         let body: string;
         if (query.kind === 'contest') {
+          let version: string | null;
+          try {
+            version = getDrawsVersion();
+          } catch {
+            // A missing revision prevents cache reuse, but the draw can still be readable.
+            version = null;
+          }
           const render = () => new DrawArchiveEngine().getDrawPage(query.contest);
           body = version === null
             ? JSON.stringify(render())
@@ -758,7 +764,7 @@ export function createApiHandler(options: ApiHandlerOptions) {
         } else {
           body = archiveResponseCache.getOrCompute(
             buildResponseCacheKey(ctx.route, query.kind === 'year' ? { year: query.year } : { view: query.kind }, options.appVersion),
-            version,
+            getDrawsVersion(),
             () => {
               const engine = new DrawArchiveEngine();
               return query.kind === 'year'

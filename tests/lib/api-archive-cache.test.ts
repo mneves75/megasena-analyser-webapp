@@ -117,6 +117,35 @@ describe('draw archive responses are memoized per draws revision', () => {
     }
   });
 
+  it('serves a readable contest without memoizing when the revision query throws', async () => {
+    const api = handler();
+    const db = getDatabase();
+    const read = vi.spyOn(DrawArchiveEngine.prototype, 'getDrawPage');
+    db.exec('ALTER TABLE cache_revisions RENAME TO unavailable_revisions');
+    try {
+      for (let i = 0; i < 2; i++) {
+        const result = await get(api, '/api/draws?contest=2');
+        expect(result.status).toBe(200);
+        expect(result.body).toMatchObject({ draw: { contestNumber: 2 } });
+      }
+      expect(read).toHaveBeenCalledTimes(2);
+    } finally {
+      db.exec('ALTER TABLE unavailable_revisions RENAME TO cache_revisions');
+    }
+  });
+
+  it('reports a storage error when the contest itself cannot be read', async () => {
+    const db = getDatabase();
+    db.exec('ALTER TABLE draws RENAME TO unavailable_draws');
+    db.exec('ALTER TABLE cache_revisions RENAME TO unavailable_revisions');
+    try {
+      expect((await get(handler(), '/api/draws?contest=2')).status).toBe(500);
+    } finally {
+      db.exec('ALTER TABLE unavailable_revisions RENAME TO cache_revisions');
+      db.exec('ALTER TABLE unavailable_draws RENAME TO draws');
+    }
+  });
+
   it('invalidates when a new contest is stored', async () => {
     const api = handler();
     const spy = vi.spyOn(DrawArchiveEngine.prototype, 'getSitemapData');
