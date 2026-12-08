@@ -54,6 +54,15 @@ partir do DO antigo grave sob outra chave.
 | Garantia | `tests/components/edge-cacheable.test.tsx` exige o marcador uma vez e nenhuma busca de dados no arquivo da página |
 | Demais regras | Iguais às da classe B (nonce trocado em todo HIT, `no-store` ao cliente, marcador de completude, bypass) |
 
+## JSON de concurso no Durable Object
+
+`/api/draws?contest=N` guarda internamente até 128 respostas positivas por
+24 horas. A chave usa o número validado, o build e a revisão atual dos sorteios.
+Qualquer correção ou nova inserção invalida a entrada, inclusive os links de
+navegação para outros concursos. Sem revisão ou sem concurso, a resposta não
+ocupa cache. Cada requisição continua sujeita ao limite e à auditoria da API,
+e sai com `Cache-Control: no-store`.
+
 ## Ponteiro de revisão de draws (desde a 1.23.0; era a proposta W2)
 
 As classes A e B não esperam mais o RPC `drawsVersion()` em todo HIT.

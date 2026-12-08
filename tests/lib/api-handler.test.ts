@@ -300,7 +300,7 @@ describe('runtime-neutral API handler', () => {
       profiles.mockRestore();
     }
   });
-  it('serves shared archive listings from the revision cache and keeps draw pages uncached', async () => {
+  it('serves shared archive listings and contest JSON from their revision caches', async () => {
     closeDatabase();
     const insert = getDatabase().prepare(`INSERT INTO draws (contest_number, draw_date, number_1, number_2,
       number_3, number_4, number_5, number_6) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
@@ -320,10 +320,14 @@ describe('runtime-neutral API handler', () => {
         for (const route of routes) expect((await get(route)).status).toBe(200);
       }
       expect((await get('/api/draws?year=2024')).status).toBe(404);
-      expect(spies.map(spy => spy.mock.calls.length)).toEqual([2, 1, 1, 1, 2]);
+      expect(spies.map(spy => spy.mock.calls.length)).toEqual([2, 1, 1, 1, 1]);
       insert.run(2, '2025-01-08', 7, 8, 9, 10, 11, 12);
       const year = await (await get('/api/draws?year=2025')).json() as { draws: unknown[] };
       expect(year.draws).toHaveLength(2);
+      const contest = await get('/api/draws?contest=1');
+      expect(contest.headers.get('Cache-Control')).toBe('no-store');
+      expect(await contest.json()).toMatchObject({ next: { contestNumber: 2 } });
+      expect(spies[4]).toHaveBeenCalledTimes(2);
     } finally {
       for (const spy of spies) spy.mockRestore();
     }
