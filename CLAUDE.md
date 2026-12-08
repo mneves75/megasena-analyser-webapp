@@ -1,7 +1,7 @@
 @AGENTS.md
 
 Architecture and acceptance requirements are owned by AGENTS.md and docs/DEPLOY.md.
-Those documents distinguish Worker production/staging from the Docker recovery path.
+For changes to cache keys, invalidation, or cache fallback behavior, read `docs/perf/CACHE.md`.
 Keep deployment status, account identifiers and operational evidence in private,
 untracked storage. This repository contains generic procedures and public product
 documentation only.

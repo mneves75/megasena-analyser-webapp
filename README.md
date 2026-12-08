@@ -4,7 +4,7 @@ Análise estatística avançada da Mega-Sena com gerador inteligente de apostas 
 
 ## Hospedagem e atualização diária
 
-A versão 2.0.0 executa frontend TanStack Start (`@tanstack/react-start` + `@tanstack/react-router` sobre `@cloudflare/vite-plugin`), API e banco SQLite em Workers/Durable Objects na Cloudflare, com atualização diária da CAIXA em produção, e apresenta o site como um anuário estatístico: cada sorteio aparece no volante completo de 60 dezenas com as seis sorteadas marcadas, e números, prêmios e frequências viram tabelas com fio fino e figuras SVG, com uma linha de fonte da CAIXA por página. Pedidos de acesso ou eliminação de dados (LGPD) são atendidos por titular com `bun run privacy:subject`. Produção e staging usam ambientes separados; staging bloqueia indexação e não agenda trabalho autônomo. O caminho legado Next.js/`vinext`/`standalone`/Docker foi aposentado na `2.0.0`. Veja os requisitos em [docs/DEPLOY.md](docs/DEPLOY.md). Contas, inventários e evidências de implantação ficam fora deste repositório público.
+A partir da versão 2.0.0, o aplicativo executa frontend TanStack Start (`@tanstack/react-start` + `@tanstack/react-router` sobre `@cloudflare/vite-plugin`), API e banco SQLite em Workers/Durable Objects na Cloudflare, com atualização diária da CAIXA em produção, e apresenta o site como um anuário estatístico: cada sorteio aparece no volante completo de 60 dezenas com as seis sorteadas marcadas, e números, prêmios e frequências viram tabelas com fio fino e figuras SVG, com uma linha de fonte da CAIXA por página. Pedidos de acesso ou eliminação de dados (LGPD) são atendidos por titular com `bun run privacy:subject`. Produção e staging usam ambientes separados; staging bloqueia indexação e não agenda trabalho autônomo. O caminho legado Next.js/`vinext`/`standalone`/Docker foi aposentado na `2.0.0`. Veja os requisitos em [docs/DEPLOY.md](docs/DEPLOY.md). Contas, inventários e evidências de implantação ficam fora deste repositório público.
 
 - `cloudflare/worker.ts` atende rotas SSR/CSR TanStack Start (`@tanstack/react-start/server-entry`), descarta sondagens de scanners (`lib/security/scanner-guard.ts`) antes do SSR/DO, serve PNGs estáticos via `ASSETS` com fallback PNG puro em TypeScript (`lib/og/contest-png.ts`, zero WASM) e encaminha `/api/*` ao Durable Object SQLite `MegaSenaData` pelo binding privado `DATA`.
 - `lib/api/handler.ts` contém o contrato compartilhado da API; `server.ts` é o adaptador Bun local para scripts/testes. Contextos de banco e log isolam operações concorrentes.
@@ -351,7 +351,7 @@ auditoria/log. Veja os limites em [docs/DEPLOY.md](docs/DEPLOY.md#dados-e-atuali
 
 Usados pelas páginas `/resultados`, `/concurso`, `/numeros` e `/mega-da-virada`. Parâmetros inválidos,
 ambíguos ou fora do intervalo respondem `400`; concurso ou ano inexistente, `404`.
-Seguem o mesmo rate limit por visitante e a mesma auditoria das demais rotas.
+Seguem o mesmo rate limit por visitante e a mesma auditoria das demais rotas. A API reutiliza internamente o JSON de concursos por versão do aplicativo e revisão dos sorteios. Se a revisão estiver indisponível, a consulta segue e a resposta sai com `Cache-Control: no-store`.
 
 - `GET /api/draws` — índice: total de concursos, últimos 10 sorteios e resumo por ano.
 - `GET /api/draws?year=2026` — todos os concursos do ano (1996–2100).

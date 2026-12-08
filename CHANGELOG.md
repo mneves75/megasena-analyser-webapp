@@ -7,6 +7,12 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-08
+
+- **Modificado**: a API reutiliza o JSON de concursos por versão do aplicativo e revisão dos sorteios, reduzindo reprocessamento em consultas repetidas. Atualizações e correções dos sorteios invalidam as entradas.
+- **Modificado**: a configuração de produção define a taxa de amostragem da observabilidade do Worker em 10%.
+- **Corrigido**: quando a revisão do cache está indisponível, um concurso legível continua sendo servido. Respostas de concursos inexistentes não são armazenadas.
+
 ## [2.0.0] - 2026-12-02
 
 Migração completa do frontend para **TanStack Start** (`@tanstack/react-start` + `@tanstack/react-router` sobre `@cloudflare/vite-plugin`), eliminação de WASM na borda e redução expressiva de CPU e tempo de resposta no Cloudflare Worker, preservando URLs, metadados, contrato da API e privacidade/LGPD.

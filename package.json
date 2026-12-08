@@ -1,6 +1,6 @@
 {
   "name": "megasena-analyser",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
   "scripts": {
     "dev": "vite dev --port 3000",
