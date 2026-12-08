@@ -1,6 +1,6 @@
 # Contratos de cache
 
-Estado em 2026-12-02 (2.0.0). Fonte: `lib/cloudflare/edge-cache.ts`,
+Estado em 2026-12-08 (2.0.1). Fonte: `lib/cloudflare/edge-cache.ts`,
 `lib/state-machines/edge-cache-fsm.ts` (classificação e elegibilidade, funções puras),
 `cloudflare/worker.ts`; testes em `tests/lib/cloudflare-edge-cache.test.ts`,
 `tests/lib/edge-cache-authoritative-key.test.ts` e `tests/formal/state-machines-formal.test.ts` (além dos modelos TLA+ em `docs/formal/`).
@@ -59,9 +59,11 @@ partir do DO antigo grave sob outra chave.
 `/api/draws?contest=N` guarda internamente até 128 respostas positivas por
 24 horas. A chave usa o número validado, o build e a revisão atual dos sorteios.
 Qualquer correção ou nova inserção invalida a entrada, inclusive os links de
-navegação para outros concursos. Sem revisão ou sem concurso, a resposta não
-ocupa cache. Cada requisição continua sujeita ao limite e à auditoria da API,
-e sai com `Cache-Control: no-store`.
+navegação para outros concursos. Quando a revisão está ausente ou a leitura dela
+falha, a API carrega o concurso sem acessar o cache. Um concurso inexistente
+retorna `404` e falhas na leitura do próprio concurso retornam `500`. Cada
+requisição continua sujeita ao limite e à auditoria da API, e sai com
+`Cache-Control: no-store`. Os testes ficam em `tests/lib/api-archive-cache.test.ts`.
 
 ## Ponteiro de revisão de draws (desde a 1.23.0; era a proposta W2)
 

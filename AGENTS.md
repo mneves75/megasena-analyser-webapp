@@ -7,7 +7,7 @@ endpoints, assigned nameservers, billing details, infrastructure inventories, or
 private telemetry counts. Keep operational evidence in ignored private storage;
 use placeholders (`user@server`, `example.com`) in examples. User-facing copy is **pt-BR**.
 
-Next.js web app for statistical analysis of Brazil's Mega-Sena lottery. Fetches
+Web app for statistical analysis of Brazil's Mega-Sena lottery. Fetches
 historical draws from the official CAIXA API into a local SQLite DB, runs frequency/
 pattern statistics, and generates budget-constrained betting strategies. It makes no
 predictions — lottery outcomes are random and the UI must state this. Production and staging run a TanStack Start (`@tanstack/react-start` +
@@ -64,7 +64,8 @@ are not stored. Requests carrying `Authorization`, `Cookie`, framework navigatio
 range or conditional headers, or `_rsc`, bypass reads and writes. The API response cache
 also includes the handler's app version in its keys. **Bump `APP_VERSION` whenever
 renderers change**, even if draw data is unchanged; the Worker binding comes from
-`package.json`'s version. Never replay a stored HTML nonce to a client.
+`package.json`'s version. Never replay a stored HTML nonce to a client. When changing
+contest JSON or draw invalidation, follow the contract in `docs/perf/CACHE.md#json-de-concurso-no-durable-object`.
 
 `vite.config.ts` selects the Durable Object database and private server-side API
 transport. Public headers cannot authorize internal RPC. `cloudflare.config.ts`

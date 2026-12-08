@@ -23,7 +23,7 @@ origem. A preparação do candidato não comprova esses passos.
 
 Confira capacidade e limites do destino na [documentação do provedor](https://developers.cloudflare.com/durable-objects/platform/pricing/).
 Dimensione importação e consultas antes da transferência; monitore leituras,
-gravações, CPU e armazenamento sem publicar dados de assinatura ou consumo.
+gravações, CPU e armazenamento sem publicar dados de assinatura ou consumo. A configuração do Worker define amostragem de 10% para observabilidade em produção. Use as métricas agregadas para medir volume, CPU e erros do ambiente.
 
 1. Confirmar conta e zonas antes de cada escrita. Uma troca de credencial exige repetir a conferência.
 2. Rodar lint, lint estrutural, typecheck, Vitest com cobertura, SQLite real Bun, `bun run security:audit-exceptions`, `pnpm audit`, `bun run doctor -- -y --no-telemetry --blocking error`, `bun run build:cloudflare`, `bun run build:cloudflare:production` e `bun run test:cloudflare`. Verificar persistência Worker/DO, ingestão inválida, rollback transacional, rate limit e controles negativos de acesso interno. Inspecionar páginas, hidratação e geração de apostas em desktop e celular com Argent Chromium (`bun run test:argent` duas vezes e `qa-generator-ptbr-budget`).
