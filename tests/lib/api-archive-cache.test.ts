@@ -65,15 +65,25 @@ describe('draw archive responses are memoized per draws revision', () => {
     expect(spy).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps per-contest lookups outside the bounded shared archive cache', async () => {
+  it('reuses closed contest JSON and serves a correction immediately', async () => {
     const api = handler();
-    const cache = vi.spyOn(ContestResponseCache.prototype, 'getOrCompute');
     const page = vi.spyOn(DrawArchiveEngine.prototype, 'getDrawPage');
-    const first = await get(api, '/api/draws?contest=2');
-    expect(await get(api, '/api/draws?contest=2')).toEqual(first);
+    const readContest = () => api.fetch(new Request('http://localhost/api/draws?contest=2'), { internal: true });
+
+    const first = await readContest();
     expect(first.status).toBe(200);
-    expect(page).toHaveBeenCalledTimes(2);
-    expect(cache).not.toHaveBeenCalled();
+    expect(first.headers.get('cache-control')).toBe('no-store');
+    const initial = await first.json();
+    expect(await (await readContest()).json()).toEqual(initial);
+    expect(page).toHaveBeenCalledTimes(1);
+
+    try {
+      getDatabase().exec('UPDATE draws SET number_6 = 12 WHERE contest_number = 2');
+      expect(await (await readContest()).json()).toMatchObject({ draw: { numbers: [1, 7, 8, 9, 10, 12] } });
+      expect(page).toHaveBeenCalledTimes(2);
+    } finally {
+      getDatabase().exec('UPDATE draws SET number_6 = 11 WHERE contest_number = 2');
+    }
   });
 
   it('keys on the validated view, so different contests never share an entry', async () => {
@@ -84,10 +94,27 @@ describe('draw archive responses are memoized per draws revision', () => {
     expect(two.body).toMatchObject({ draw: { contestNumber: 2 } });
   });
 
-  it('keeps returning 404 for a missing contest', async () => {
+  it('returns 404 without keeping empty contest lookups', async () => {
     const api = handler();
+    const page = vi.spyOn(DrawArchiveEngine.prototype, 'getDrawPage');
     expect((await get(api, '/api/draws?contest=999')).status).toBe(404);
     expect((await get(api, '/api/draws?contest=999')).status).toBe(404);
+    expect(page).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not cache contest data when the draws revision cannot be read', async () => {
+    const api = handler();
+    const page = vi.spyOn(DrawArchiveEngine.prototype, 'getDrawPage');
+    const db = getDatabase();
+    const { revision } = db.prepare("SELECT revision FROM cache_revisions WHERE name = 'draws'").get() as { revision: number };
+    db.exec("DELETE FROM cache_revisions WHERE name = 'draws'");
+    try {
+      expect((await get(api, '/api/draws?contest=2')).status).toBe(200);
+      expect((await get(api, '/api/draws?contest=2')).status).toBe(200);
+      expect(page).toHaveBeenCalledTimes(2);
+    } finally {
+      db.prepare("INSERT INTO cache_revisions (name, revision) VALUES ('draws', ?)").run(revision);
+    }
   });
 
   it('invalidates when a new contest is stored', async () => {

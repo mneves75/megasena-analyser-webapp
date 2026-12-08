@@ -231,10 +231,12 @@ export function createApiHandler(options: ApiHandlerOptions) {
   // scan the whole draws table, so they are cached by draws revision, sized to hold
   // every validated key: each accepted year (empty years cache their 404 body too),
   // the number profiles, plus the number index, archive index, Mega da Virada and
-  // sitemap. Single draws are 3,000+ crawl-once keys and bypass the cache.
+  // sitemap.
   const archiveResponseCache = new ContestResponseCache(
     LAST_ACCEPTED_YEAR - FIRST_DRAW_YEAR + 1 + MEGASENA_CONSTANTS.MAX_NUMBER + 4
   );
+  // Keep the high-cardinality contest reads from evicting shared archive views.
+  const contestResponseCache = new ContestResponseCache(128, 24 * 60 * 60 * 1000);
 
   /**
    * Per-handler salt for environments that have no `IP_HASH_SECRET`.
@@ -741,19 +743,32 @@ export function createApiHandler(options: ApiHandlerOptions) {
         }
         ctx.audit = { event: 'api.draws_read', metadata: { view: query.kind } };
 
-        const engine = new DrawArchiveEngine();
-        const body =
-          query.kind === 'contest'
-            ? JSON.stringify(engine.getDrawPage(query.contest))
-            : archiveResponseCache.getOrCompute(
-                buildResponseCacheKey(ctx.route, query.kind === 'year' ? { year: query.year } : { view: query.kind }, options.appVersion),
-                getDrawsVersion(),
-                () => query.kind === 'year'
-                  ? engine.getYearArchive(query.year)
-                  : query.kind === 'megaDaVirada'
-                    ? engine.getMegaDaVirada()
-                    : engine.getArchiveIndex()
+        const version = getDrawsVersion();
+        let body: string;
+        if (query.kind === 'contest') {
+          const render = () => new DrawArchiveEngine().getDrawPage(query.contest);
+          body = version === null
+            ? JSON.stringify(render())
+            : contestResponseCache.getOrCompute(
+                buildResponseCacheKey(ctx.route, { contest: query.contest }, options.appVersion),
+                version,
+                render,
+                { storeNull: false }
               );
+        } else {
+          body = archiveResponseCache.getOrCompute(
+            buildResponseCacheKey(ctx.route, query.kind === 'year' ? { year: query.year } : { view: query.kind }, options.appVersion),
+            version,
+            () => {
+              const engine = new DrawArchiveEngine();
+              return query.kind === 'year'
+                ? engine.getYearArchive(query.year)
+                : query.kind === 'megaDaVirada'
+                  ? engine.getMegaDaVirada()
+                  : engine.getArchiveIndex();
+            }
+          );
+        }
         if (body === 'null') {
           return createErrorResponse(ctx, 'Nenhum sorteio encontrado.', null, 404);
         }

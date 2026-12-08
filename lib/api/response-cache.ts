@@ -61,13 +61,20 @@ export class ContestResponseCache {
     return this.entries.size;
   }
 
-  getOrCompute(key: string, version: string | number | null, computePayload: () => unknown): string {
+  getOrCompute(
+    key: string,
+    version: string | number | null,
+    computePayload: () => unknown,
+    { storeNull = true }: { storeNull?: boolean } = {}
+  ): string {
     const cached = this.entries.get(key);
     if (cached && cached.version === version && cached.expiresAt > this.now()) {
       return cached.body;
     }
 
-    const body = JSON.stringify(computePayload());
+    const payload = computePayload();
+    if (payload === null && !storeNull) return 'null';
+    const body = JSON.stringify(payload);
     if (typeof body !== 'string') {
       throw new Error('Response cache payload must be JSON serializable');
     }
