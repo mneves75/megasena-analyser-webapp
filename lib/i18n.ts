@@ -76,19 +76,9 @@ export const pt = {
       description: 'Ocorreu um erro inesperado. Tente novamente em alguns instantes.',
       action: 'Tentar novamente',
     },
-  },
-  loading: {
-    app: {
-      title: 'Carregando aplicação',
-    },
-    dashboard: {
-      title: 'Carregando dashboard',
-    },
-    generator: {
-      title: 'Carregando gerador',
-    },
-    statistics: {
-      title: 'Carregando estatísticas',
+    rateLimited: {
+      title: 'Muitos acessos em pouco tempo',
+      description: 'Aguarde um minuto e tente novamente.',
     },
   },
   home: {

@@ -18,6 +18,7 @@ import {
   generateWebSiteSchema,
 } from '@/lib/seo/schemas';
 import { THEME_COLOR } from '@/lib/client-storage';
+import { isRateLimited } from '@/lib/api/archive-loader';
 import { pt } from '@/lib/i18n';
 import { buttonVariants } from '@/components/ui/button';
 import { ErrorState } from '@/components/error-state';
@@ -78,12 +79,11 @@ interface PageErrorProps {
 }
 
 export function PageErrorFallback({ error, address }: PageErrorProps): React.JSX.Element {
+  const { title, description } = isRateLimited(error) ? pt.errors.rateLimited : pt.errors.generic;
   return (
     <ErrorState
-      title={pt.errors.generic.title}
-      description={
-        import.meta.env.DEV && error instanceof Error ? error.message : pt.errors.generic.description
-      }
+      title={title}
+      description={import.meta.env.DEV && error instanceof Error ? error.message : description}
     >
       <a href={address} className={buttonVariants()}>
         {pt.errors.generic.action}

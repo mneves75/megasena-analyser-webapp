@@ -14,7 +14,7 @@ import {
  * finishes one frame too late. It only reads storage; the
  * controls in `src/lib/site-controls.ts` write it. The text is fixed, so
  * inlining it is safe; the `theme-init` marker is asserted by
- * `tests/app/theme-flash.spec.ts`.
+ * `tests/routes/site.test.ts`.
  */
 export function ThemeScript({ nonce }: { nonce?: string | null | undefined }): React.JSX.Element {
   const js =

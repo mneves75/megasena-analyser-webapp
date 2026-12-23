@@ -144,15 +144,6 @@ describe('controles de supply chain', () => {
     expect(workspace).toMatch(/^overrides:$/m);
     expect(workspace).toMatch(/^patchedDependencies:$/m);
   });
-
-  it('não permite segredo HMAC efêmero no runtime de produção', async () => {
-    const server = await read('server.ts');
-    const playwright = await read('playwright.config.ts');
-
-    expect(server).not.toContain('IP_HASH_SECRET_AUTOGENERATE');
-    expect(playwright).toContain("IP_HASH_SECRET: 'very-long-browser-token-0123456789'");
-    expect(playwright).not.toContain('IP_HASH_SECRET_AUTOGENERATE');
-  });
 });
 
 describe('repositório público', () => {

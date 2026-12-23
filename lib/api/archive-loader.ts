@@ -12,9 +12,13 @@ import type { TimePeriod } from '../analytics/time-series';
 import type { DashboardSummary, StatisticsSummary, TrendsSummary } from './handler';
 
 export class ArchiveApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly retryAfter: string | null = null) {
     super(`A API do arquivo respondeu com HTTP ${status}.`);
   }
+}
+
+export function isRateLimited(error: unknown): error is ArchiveApiError {
+  return error instanceof ArchiveApiError && error.status === 429;
 }
 
 /**
@@ -42,7 +46,7 @@ async function read<T>(
   if (!response.ok) {
     await response.body?.cancel().catch(() => {});
     if (allowNotFound && response.status === 404) return null;
-    throw new ArchiveApiError(response.status);
+    throw new ArchiveApiError(response.status, response.headers.get('Retry-After'));
   }
 
   // The in-process API produces these types. The Bun fallback must point to
