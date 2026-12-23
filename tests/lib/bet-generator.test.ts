@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { cpuMs } from '../fixtures/cpu';
 import { describe, expect, it } from 'vitest';
 import { BetGenerationInputError, BetGenerator, wholeCents } from '@/lib/analytics/bet-generator';
 import { BET_GENERATION_LIMITS, BET_GENERATION_MODE, BET_PRICES } from '@/lib/constants';
@@ -77,9 +78,8 @@ describe('optimized plans', () => {
   it('stays cheap at the budget cap', () => {
     // An earlier formulation allocated about 106 MB and took 75 ms here, enough for
     // concurrent requests to exhaust the container. This one takes about 1 ms.
-    const startedAt = performance.now();
-    const result = generate(BET_GENERATION_LIMITS.OPTIMIZED_MAX_BUDGET, OPTIMIZED, 'random');
-    expect(performance.now() - startedAt).toBeLessThan(400);
+    let result!: ReturnType<typeof generate>;
+    expect(cpuMs(() => { result = generate(BET_GENERATION_LIMITS.OPTIMIZED_MAX_BUDGET, OPTIMIZED, 'random'); })).toBeLessThan(40);
     expect([result.totalCost, result.remainingBudget]).toEqual([19998, 2]);
     expect(result.bets.reduce((sum, bet) => sum + bet.numberCount, 0)).toBeGreaterThanOrEqual(60);
     expect(result.bets.length).toBeLessThanOrEqual(BET_GENERATION_LIMITS.MAX_BETS_PER_GENERATION);
