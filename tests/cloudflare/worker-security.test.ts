@@ -6,8 +6,8 @@ import { resolveIntegerParam } from '@/src/lib/route-params';
 describe('Worker security headers (replaces proxy.ts tests)', () => {
   it('binds production script-src and style-src to per-request nonces without unsafe-inline', () => {
     const nonce = 'nonce-test-value-123';
-    const csp = buildCsp({ isDev: false, nonce });
-    const headers = buildSecurityHeaders(csp, false);
+    const csp = buildCsp({ nonce });
+    const headers = buildSecurityHeaders(csp);
 
     expect(headers['Content-Security-Policy']).toContain(`'nonce-${nonce}'`);
     expect(headers['Content-Security-Policy']).not.toContain("'unsafe-inline'");
@@ -18,8 +18,8 @@ describe('Worker security headers (replaces proxy.ts tests)', () => {
   });
 
   it('produces distinct CSP values when minted with distinct nonces', () => {
-    const first = buildCsp({ isDev: false, nonce: 'req-one' });
-    const second = buildCsp({ isDev: false, nonce: 'req-two' });
+    const first = buildCsp({ nonce: 'req-one' });
+    const second = buildCsp({ nonce: 'req-two' });
 
     expect(first).not.toBe(second);
     expect(first).toContain("'nonce-req-one'");

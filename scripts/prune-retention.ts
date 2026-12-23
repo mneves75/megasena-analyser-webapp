@@ -10,7 +10,7 @@
 
 import { closeDatabase } from '@/lib/db';
 import { logger, registerLogSink } from '@/lib/logger';
-import { enqueueLogEvent, stopLogWriter } from '@/lib/log-store';
+import { createLogWriter } from '@/lib/log-store';
 import { runRetention, type RetentionTable } from '@/lib/retention';
 
 const USAGE =
@@ -87,11 +87,8 @@ function parseArgs(argv: string[]): ParsedArgs {
 }
 
 async function main(): Promise<void> {
-  if (typeof globalThis.Bun !== 'undefined') {
-    registerLogSink((entry) => {
-      enqueueLogEvent(entry);
-    });
-  }
+  const logs = createLogWriter();
+  registerLogSink(logs.enqueue);
 
   const parsed = parseArgs(process.argv.slice(2));
   const { table, events, defaultDays } = targets[parsed.target];
@@ -114,7 +111,7 @@ async function main(): Promise<void> {
     logger.error(`${events}.retention_failed`, error, { cutoff: cutoffIso });
     process.exitCode = 1;
   } finally {
-    await stopLogWriter();
+    logs.flush();
     closeDatabase();
   }
 }

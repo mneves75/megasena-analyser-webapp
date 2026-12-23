@@ -23,7 +23,7 @@ try {
     'www.megasena-analyzer.com', 'megasena-analyzer.online', 'www.megasena-analyzer.online',
   ]), 'explicit production cutover includes canonical and all existing aliases');
   delete process.env.CLOUDFLARE_BIND_CUSTOM_DOMAINS;
-  assert(staging.env.DEPLOYMENT_STAGE.value === 'staging' && staging.env.ENVIRONMENT.value === 'production', 'staging policy is separate from security environment');
+  assert(staging.env.DEPLOYMENT_STAGE.value === 'staging', 'staging names its own stage');
   assert(staging.env.ALLOWED_ORIGINS?.value === '', 'staging starts with no cross-origin grants');
   assert(production.env.DEPLOYMENT_STAGE.value === 'production' && production.env.ALLOWED_ORIGINS === undefined, 'production delegates the canonical-origin default to the API');
   assert(staging.env.IP_HASH_SECRET.type === 'secret' && production.env.IP_HASH_SECRET.type === 'secret', 'required secret remains declared');
@@ -88,7 +88,7 @@ try {
       name: 'worker-boundary-test', modules: true, script: bundle.outputFiles[0]!.text,
       compatibilityDate: '2026-10-02', compatibilityFlags: ['nodejs_compat'],
       durableObjects: { DATA: { className: 'MegaSenaData', useSQLite: true } },
-      bindings: { ENVIRONMENT: 'production', ...(stage ? { DEPLOYMENT_STAGE: stage } : {}) },
+      bindings: stage ? { DEPLOYMENT_STAGE: stage } : {},
     }];
     const runtime = new Miniflare(convertV4MiniflareOptions({ https: true, workers: fixtureWorkers }));
     const aliasRuntime = new Miniflare(convertV4MiniflareOptions({ workers: fixtureWorkers }));
@@ -155,7 +155,7 @@ try {
     modules: true, script: bundle.outputFiles[0]!.text, compatibilityDate: '2026-10-02',
     compatibilityFlags: ['nodejs_compat'],
     durableObjects: { DATA: { className: 'MegaSenaData', useSQLite: true } },
-    bindings: { ENVIRONMENT: 'production', DEPLOYMENT_STAGE: 'production' },
+    bindings: { DEPLOYMENT_STAGE: 'production' },
   }));
   try {
     const insecure = await insecureRuntime.dispatchFetch('http://example.com/', { headers: { 'X-Forwarded-Proto': 'https' } });

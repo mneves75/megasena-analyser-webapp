@@ -1,28 +1,5 @@
 import { isIP } from 'node:net';
 
-const TRUSTED_CLIENT_IP_HEADER_ENV = 'TRUSTED_CLIENT_IP_HEADER';
-
-/**
- * Headers consulted, in order, for the real client address once the socket peer
- * is a trusted proxy.
- *
- * SECURITY CONTRACT: every header in this list must be REWRITTEN by the public
- * edge on each request. A header the edge merely forwards is client-controlled,
- * and since it becomes the rate-limit key and the audited client hash, a client
- * that can reach the origin directly would get a fresh bucket per request. The
- * edge in front of this deployment rewrites the `x-*` pair but not
- * `cf-connecting-ip`, which Cloudflare sets and only Cloudflare should set — so
- * a deployment whose origin is reachable outside Cloudflare MUST pin a single
- * header with `TRUSTED_CLIENT_IP_HEADER` (or firewall the origin). See
- * docs/SECURITY.md.
- */
-const DEFAULT_CLIENT_IP_HEADERS = ['cf-connecting-ip', 'x-real-ip', 'x-forwarded-for'] as const;
-
-export function configuredClientIpHeaders(): readonly string[] {
-  const configured = (process.env[TRUSTED_CLIENT_IP_HEADER_ENV] ?? '').trim().toLowerCase();
-  return configured.length > 0 ? [configured] : DEFAULT_CLIENT_IP_HEADERS;
-}
-
 export class RequestBodyTooLargeError extends Error {
   readonly maxBytes: number;
   readonly actualBytes: number;

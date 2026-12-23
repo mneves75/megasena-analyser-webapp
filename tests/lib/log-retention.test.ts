@@ -1,13 +1,11 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { enqueueLogEvent, flushLogQueue, stopLogWriter } from '@/lib/log-store';
+import { describe, expect, it } from 'vitest';
+import { createLogWriter } from '@/lib/log-store';
 import { getDatabase } from '@/lib/db';
 import { deleteExpired, retentionCutoff, runRetention } from '@/lib/retention';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-afterEach(async () => {
-  await stopLogWriter();
-});
+const logs = createLogWriter();
 
 describe('log retention', () => {
   it('hard-deletes log events older than cutoff', async () => {
@@ -15,18 +13,18 @@ describe('log retention', () => {
     const now = Date.now();
     const cutoffIso = new Date(now - DAY_MS).toISOString();
 
-    enqueueLogEvent({
+    logs.enqueue({
       timestamp: new Date(now - DAY_MS * 2).toISOString(),
       level: 'info',
       event: 'log.retention_old',
     });
-    enqueueLogEvent({
+    logs.enqueue({
       timestamp: new Date(now).toISOString(),
       level: 'info',
       event: 'log.retention_new',
     });
 
-    await flushLogQueue('manual');
+    logs.flush();
 
     const result = await runRetention('log_events', { beforeIso: cutoffIso, reason: 'test' });
 
@@ -44,13 +42,13 @@ describe('log retention', () => {
     const now = Date.now();
     const cutoffIso = new Date(now - DAY_MS).toISOString();
 
-    enqueueLogEvent({
+    logs.enqueue({
       timestamp: new Date(now - DAY_MS * 2).toISOString(),
       level: 'warn',
       event: 'log.retention_dry_run',
     });
 
-    await flushLogQueue('manual');
+    logs.flush();
 
     const result = await runRetention('log_events', { beforeIso: cutoffIso, reason: 'test', dryRun: true });
 

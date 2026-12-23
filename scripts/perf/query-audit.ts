@@ -54,13 +54,18 @@ async function main(): Promise<void> {
   const tables = Object.fromEntries((prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[])
     .map(({ name }) => [name, (prepare(`SELECT COUNT(*) AS n FROM "${name}"`).get() as { n: number }).n]));
 
-  const handler = createApiHandler({ environment: 'test', appVersion: 'query-audit', audit: () => {} });
+  const handler = createApiHandler({
+    appVersion: 'query-audit',
+    ipHashSecret: 'query-audit-only-secret-0123456789abcdef',
+    audit: () => {},
+    checkRateLimit: () => ({ allowed: true, remaining: 1, resetAt: 0, count: 1 }),
+  });
   const report = [];
   for (const route of ROUTES) {
     for (const pass of ['cold', 'warm'] as const) {
       current = new Map();
       const started = performance.now();
-      const response = await handler.fetch(new Request(`http://localhost${route}`), { internal: true, clientIp: null });
+      const response = await handler.fetch(new Request(`http://localhost${route}`), { clientIp: null });
       const body = await response.text();
       const wallMs = Math.round((performance.now() - started) * 10) / 10;
       const captured = [...current.values()];

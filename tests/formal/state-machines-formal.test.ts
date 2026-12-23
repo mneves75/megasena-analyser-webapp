@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Exhaustive BFS state-space model checker over all six production state machines
+ * Exhaustive BFS state-space model checker over all four production state machines
  * (`lib/state-machines/*`). Proves safety, boundedness, monotonicity, termination,
  * and deadlock-freedom directly on the real transition functions — or fails with
  * a minimal counterexample trace.
@@ -26,11 +26,6 @@ import {
   type CachedDrawsVersion,
 } from '@/lib/state-machines/edge-cache-fsm';
 import {
-  classifyRateLimit,
-  isRateLimitExempt,
-  resolveApiRoutePhase,
-} from '@/lib/state-machines/api-request-fsm';
-import {
   isRetryableHttpStatus,
   stepCaixaFetch,
   type CaixaAttemptOutcome,
@@ -44,11 +39,6 @@ import {
   type GeneratorFormEvent,
   type GeneratorFormState,
 } from '@/lib/state-machines/generator-fsm';
-import {
-  stepSubprocessShutdown,
-  type SubprocessEvent,
-  type SubprocessPhase,
-} from '@/lib/state-machines/subprocess-fsm';
 import type { BetGenerationResult } from '@/lib/analytics/bet-generator.types';
 import { isScannerProbePath } from '@/lib/security/scanner-guard';
 
@@ -423,49 +413,7 @@ describe('Formal verification — exhaustive BFS model checking of all 6 state m
     expect(completions).toBeGreaterThan(100);
   });
 
-  it('SM3 (API Request Pipeline): proves I11-I13 exhaustively', () => {
-    // I12: internal bypass ONLY when internal===true AND clientIp===null.
-    for (const internal of [undefined, false, true]) {
-      for (const clientIp of [undefined, null, '203.0.113.1']) {
-        expect(isRateLimitExempt({ internal, clientIp })).toBe(
-          internal === true && (clientIp ?? null) === null
-        );
-      }
-    }
-
-    // I11: Flood write bounding across counts 1..105.
-    const MAX = 100;
-    let recordedRejections = 0;
-    for (let count = 1; count <= 105; count++) {
-      const allowed = count <= MAX;
-      const s = classifyRateLimit({ exempt: false, allowed, count, maxRequests: MAX });
-      if (!allowed) {
-        if (!s.unrecorded) recordedRejections++;
-        if (count > MAX + 1) {
-          expect(s.phase).toBe('suppressed_rejection');
-          expect(s.unrecorded).toBe(true);
-          expect(s.logCorsRejection).toBe(false);
-          expect(s.auditRejection).toBe(false);
-        }
-      }
-    }
-    expect(recordedRejections).toBe(1);
-
-    // Exhaustive route phase dispatch
-    for (const isApiPath of [false, true]) {
-      for (const method of ['GET', 'POST', 'OPTIONS', 'DELETE']) {
-        for (const rateAllowed of [false, true]) {
-          for (const routeMethods of [null, ['GET'], ['POST']]) {
-            const phase = resolveApiRoutePhase({ isApiPath, method, rateAllowed, routeMethods });
-            if (isApiPath && !rateAllowed) expect(phase).toBe('rate_limited');
-            if (!isApiPath) expect(['non_api_options', 'non_api_not_found']).toContain(phase);
-          }
-        }
-      }
-    }
-  });
-
-  it('SM4 (CAIXA Fetch): proves I14-I15 termination and delay bounds across all outcomes', () => {
+  it('SM3 (CAIXA Fetch): proves I14-I15 termination and delay bounds across all outcomes', () => {
     const outcomes: CaixaAttemptOutcome[] = [
       { kind: 'http_ok' },
       { kind: 'http_304', hasCachedBody: true },
@@ -513,7 +461,7 @@ describe('Formal verification — exhaustive BFS model checking of all 6 state m
     expect(seen.size).toBe(MAX_RETRIES);
   });
 
-  it('SM5 (Bet Generator Form & Dedup): proves stale-response fencing and honest fallback labelling', () => {
+  it('SM4 (Bet Generator Form & Dedup): proves stale-response fencing and honest fallback labelling', () => {
     const dummyResult: BetGenerationResult = {
       bets: [],
       totalCost: 6,
@@ -589,31 +537,5 @@ describe('Formal verification — exhaustive BFS model checking of all 6 state m
     expect(dVisited.has(JSON.stringify({ phase: 'exhausted' }))).toBe(true);
     expect(dVisited.has(JSON.stringify({ phase: 'accepted', usedFallback: false }))).toBe(true);
     expect(dVisited.has(JSON.stringify({ phase: 'accepted', usedFallback: true }))).toBe(true);
-  });
-
-  it('SM6 (Subprocess Shutdown): proves termination and strict SIGTERM -> SIGKILL order', () => {
-    const events: SubprocessEvent[] = ['STOP_REQUESTED', 'EXITED', 'GRACE_TIMEOUT'];
-    const visited = new Set<SubprocessPhase>(['running']);
-    const queue: SubprocessPhase[] = ['running'];
-
-    while (queue.length > 0) {
-      const phase = queue.shift()!;
-      for (const ev of events) {
-        const { phase: next, effect } = stepSubprocessShutdown(phase, ev);
-        // Never sends SIGKILL from running without trying SIGTERM first.
-        if (phase === 'running') expect(effect).not.toBe('send_force_kill');
-        // Terminal states are absorbing and emit no signals.
-        if (phase === 'exited' || phase === 'force_killed') {
-          expect(next).toBe(phase);
-          expect(effect).toBe('none');
-        }
-        if (!visited.has(next)) {
-          visited.add(next);
-          queue.push(next);
-        }
-      }
-    }
-    // Every phase is reachable (no dead states).
-    expect([...visited].sort()).toEqual(['exited', 'force_killed', 'force_killing', 'running', 'terminating']);
   });
 });

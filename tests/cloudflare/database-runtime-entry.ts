@@ -5,6 +5,7 @@ import { applyMigrations, MegaSenaData, type DataEnvironment } from '../../cloud
 import seed from '../../db/seed/draws.json';
 import { appendDraws, DrawSourceFailure, refreshDraws, type Draw } from '../../lib/draw-ingestion';
 import { CaixaAPIClient } from '../../lib/api/caixa-client';
+import { createRateLimiter } from '../../lib/rate-limit';
 import { deleteExpired, retentionCutoff } from '../../lib/retention';
 import { PairAnalysisEngine } from '../../lib/analytics/pair-analysis';
 import { DecadeAnalysisEngine } from '../../lib/analytics/decade-analysis';
@@ -171,7 +172,7 @@ export class TestSeededData extends MegaSenaData {
     Date.now = () => now;
     try {
       this.ctx.storage.sql.exec('INSERT OR REPLACE INTO rate_limit_windows (client_id, count, reset_at) VALUES (?, ?, ?)', 'boundary', 100, now);
-      const limit = (this as unknown as { checkRateLimit(clientId: string): { allowed: boolean; remaining: number; resetAt: number } }).checkRateLimit('boundary');
+      const limit = createRateLimiter(createDurableDatabase(this.ctx.storage))('boundary');
       return { opened: limit.resetAt === now + 60_000, ...limit };
     } finally { Date.now = realNow; }
   }

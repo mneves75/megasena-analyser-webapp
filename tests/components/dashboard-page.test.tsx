@@ -3,23 +3,13 @@ import { render, screen, within } from '@testing-library/react';
 import { DashboardPageView } from '@/src/routes/dashboard/index';
 import { fetchDashboardData } from '@/src/lib/page-loaders.server';
 
-async function DashboardPage() {
-  const savedWindow = globalThis.window;
-  vi.stubGlobal('window', undefined);
-  try {
-    return <DashboardPageView {...(await fetchDashboardData())} />;
-  } finally {
-    vi.stubGlobal('window', savedWindow);
-  }
-}
+const DashboardPage = async () => <DashboardPageView {...(await fetchDashboardData())} />;
 import { pt } from '@/lib/i18n';
 
 vi.mock('@/components/seo/page-json-ld', () => ({ PageJsonLd: () => null }));
-vi.mock('@/lib/api/forwarded-client-ip', () => ({ forwardedClientIpHeaders: async () => ({}) }));
 const api = vi.hoisted(() => ({ fail: false }));
 
-vi.mock('@/lib/api/api-fetch', () => ({
-  buildApiUrl: (path: string) => `http://localhost${path}`,
+vi.mock('@/lib/cloudflare/api-transport', () => ({
   fetchApi: async () => {
     if (api.fail) throw new Error('API unavailable');
     return Response.json({

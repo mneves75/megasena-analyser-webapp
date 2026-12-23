@@ -110,7 +110,7 @@ function subjectHashes(subjects: string[], secret: string, fromMs: number, toExc
   for (let day = fromMs; day < toExclusiveMs; day += DAY_MS) instants.push(day);
   const hashes = new Set<string>();
   for (const instant of instants) {
-    for (const subject of subjects) hashes.add(pseudonymizeClient(subject, secret, new Uint8Array(0), instant));
+    for (const subject of subjects) hashes.add(pseudonymizeClient(subject, secret, instant));
   }
   return [...hashes];
 }

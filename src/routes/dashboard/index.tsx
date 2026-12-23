@@ -9,7 +9,7 @@ import {
   formatPercentage,
 } from '@/lib/utils';
 import type { NumberFrequency } from '@/lib/analytics/statistics';
-import { countLabel, dezena } from '@/src/lib/format';
+import { countLabel, dezena, senaPrizeLabel } from '@/src/lib/format';
 import {
   DezenaChips,
   FactList,
@@ -34,9 +34,6 @@ import { EdgeCacheable } from '@/src/components/edge-cacheable';
 import type { DashboardLoaderData, HotNumber, RecentDraw } from '@/src/lib/page-loaders.server';
 import { pt } from '@/lib/i18n';
 import { buildPageMetadata } from '@/lib/seo/metadata';
-
-const senaPrize = (draw: RecentDraw): string =>
-  draw.accumulated ? 'Acumulou' : formatCurrency(draw.prizeSena);
 
 
 export const Route = createFileRoute('/dashboard/')({
@@ -116,7 +113,7 @@ export function DashboardPageView({
               <dl className="border-t border-border pt-4">
                 <dt className="text-sm text-muted-foreground">Prêmio da sena</dt>
                 <dd className="font-condensed text-2xl font-semibold tabular-nums">
-                  {lastDraw.accumulated ? 'Acumulou' : formatCurrency(lastDraw.prizeSena)}
+                  {senaPrizeLabel(lastDraw)}
                 </dd>
               </dl>
               <a
@@ -240,9 +237,9 @@ export function DashboardPageView({
                   <td className={cn(cellClass, wideCellClass)}>{formatDate(draw.drawDate)}</td>
                   <td className={cn(cellClass, 'whitespace-nowrap')}>
                     <DezenaChips numbers={draw.numbers} />
-                    <span className={phoneLineClass}>{senaPrize(draw)}</span>
+                    <span className={phoneLineClass}>{senaPrizeLabel(draw)}</span>
                   </td>
-                  <td className={cn(cellClass, wideCellClass, 'text-right')}>{senaPrize(draw)}</td>
+                  <td className={cn(cellClass, wideCellClass, 'text-right')}>{senaPrizeLabel(draw)}</td>
                 </tr>
               ))}
             </tbody>

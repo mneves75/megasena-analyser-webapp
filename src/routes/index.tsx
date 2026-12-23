@@ -1,8 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { PageJsonLd } from '@/components/seo/page-json-ld';
 import { buttonVariants } from '@/components/ui/button';
-import type { HomeSnapshot, LatestDraw } from '@/src/lib/page-loaders.server';
-import { formatCurrency, formatDate } from '@/lib/utils';
+import type { HomeSnapshot, RecentDraw } from '@/src/lib/page-loaders.server';
+import { formatDate } from '@/lib/utils';
+import { senaPrizeLabel } from '@/src/lib/format';
 import { pt } from '@/lib/i18n';
 import { generateFAQSchema } from '@/lib/seo/schemas';
 import { buildPageMetadata } from '@/lib/seo/metadata';
@@ -154,7 +155,7 @@ function HomeLatestDraw({
   draw,
   lastContestNumber,
 }: {
-  draw: LatestDraw | null;
+  draw: RecentDraw | null;
   lastContestNumber: number | null;
 }): React.JSX.Element {
   const facts = draw ? (
@@ -165,9 +166,7 @@ function HomeLatestDraw({
       <dl className="border-t border-border pt-4">
         <dt className="text-sm text-muted-foreground">Prêmio da sena</dt>
         <dd className="font-condensed text-2xl font-semibold tabular-nums">
-          {draw.accumulated || draw.prizeSena === null || draw.prizeSena <= 0
-            ? 'Acumulou'
-            : formatCurrency(draw.prizeSena)}
+          {senaPrizeLabel(draw)}
         </dd>
       </dl>
       <p>

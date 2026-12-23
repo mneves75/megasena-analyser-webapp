@@ -71,7 +71,7 @@ async function render(): Promise<Response> {
   return new Response(renderHtml(nonce), { headers: {
     'Content-Type': 'text/html; charset=utf-8',
     'Cache-Control': 'no-store',
-    'Content-Security-Policy': buildCsp({ isDev: false, nonce }),
+    'Content-Security-Policy': buildCsp({ nonce }),
   } });
 }
 

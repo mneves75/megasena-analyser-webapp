@@ -18,7 +18,7 @@ import {
   generateWebSiteSchema,
 } from '@/lib/seo/schemas';
 import { THEME_COLOR } from '@/lib/client-storage';
-import { isRateLimited } from '@/lib/api/archive-loader';
+import { isRateLimited } from '@/src/lib/archive';
 import { pt } from '@/lib/i18n';
 import { buttonVariants } from '@/components/ui/button';
 import { ErrorState } from '@/components/error-state';

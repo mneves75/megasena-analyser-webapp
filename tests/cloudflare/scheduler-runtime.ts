@@ -34,7 +34,7 @@ const runtimeLogs: string[] = [];
 const options = (dailyRefreshEnabled = '1') => ({ ...convertV4MiniflareOptions({ workers: [{
   name: 'scheduler-test', modules: true, script: compiled.outputFiles[0]!.text,
   compatibilityDate: '2026-10-02', compatibilityFlags: ['nodejs_compat'],
-  bindings: { ENVIRONMENT: 'production', IP_HASH_SECRET: 'public-scheduler-test-only-secret-0123456789',
+  bindings: { IP_HASH_SECRET: 'public-scheduler-test-only-secret-0123456789',
     BOOTSTRAP_PUBLIC_SEED: '1', DAILY_REFRESH_ENABLED: dailyRefreshEnabled },
   durableObjects: { DATA: { className: 'ScheduledData', useSQLite: true } },
   outboundService: async () => {

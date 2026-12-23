@@ -1,53 +1,25 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { enqueueLogEvent, flushLogQueue, stopLogWriter } from '@/lib/log-store';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { closeDatabase, getDatabase } from '@/lib/db';
+import { createLogWriter } from '@/lib/log-store';
+
+const entry = { timestamp: '2026-01-01T00:00:00.000Z', level: 'info', event: 'log.test' } as const;
+const stored = () => getDatabase().prepare('SELECT count(*) AS count FROM log_events').get();
 
 beforeEach(() => { closeDatabase(); });
 
-afterEach(async () => {
-  await stopLogWriter();
+it('writes more events than one batch holds', () => {
+  const logs = createLogWriter();
+  for (let index = 0; index < 1000; index++) logs.enqueue(entry);
+  logs.flush();
+  expect(stored()).toEqual({ count: 1000 });
 });
 
-describe('log-store', () => {
-  it('drains every queued batch before shutdown resolves', async () => {
-    const db = getDatabase();
-    for (let index = 0; index < 1000; index++) {
-      enqueueLogEvent({
-        timestamp: new Date().toISOString(),
-        level: 'info',
-        event: 'log.shutdown_test',
-      });
-    }
-    await stopLogWriter();
-    const row = db.prepare('SELECT count(*) as count FROM log_events').get() as { count: number };
-    expect(row.count).toBe(1000);
-  });
-
-  it('flushes queued log events into SQLite', async () => {
-    const db = getDatabase();
-
-    enqueueLogEvent({
-      timestamp: new Date().toISOString(),
-      level: 'info',
-      event: 'log.store_test',
-      requestId: 'req_test',
-      metadata: { source: 'vitest' },
-    });
-
-    await flushLogQueue('manual');
-
-    const row = db.prepare('SELECT count(*) as count FROM log_events').get() as { count: number };
-    expect(row.count).toBe(1);
-  });
-
-  it('rejects a failed shutdown flush and retains its batch for retry', async () => {
-    enqueueLogEvent({ timestamp: new Date().toISOString(), level: 'info', event: 'log.retry' });
-    const db = getDatabase();
-    const exec = vi.spyOn(db, 'exec').mockImplementationOnce(() => { throw new Error('DB unavailable'); });
-    await expect(stopLogWriter()).rejects.toThrow('DB unavailable');
-    exec.mockRestore();
-    await stopLogWriter();
-    const row = db.prepare('SELECT count(*) as count FROM log_events').get() as { count: number };
-    expect(row.count).toBe(1);
-  });
+it('drops events past the queue limit and says so once', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const logs = createLogWriter();
+  for (let index = 0; index < 2005; index++) logs.enqueue(entry);
+  logs.flush();
+  expect(stored()).toEqual({ count: 2000 });
+  expect(warn).toHaveBeenCalledTimes(1);
+  warn.mockRestore();
 });

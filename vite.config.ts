@@ -20,12 +20,7 @@ export default defineConfig({
       async resolveId(source, importer) {
         if (this.environment.name === 'client' || !importer) return null;
         const resolved = await this.resolve(source, importer, { skipSelf: true });
-        const replacements: Record<string, string> = {
-          [path.join(root, 'lib/db.ts')]: 'lib/cloudflare/database.ts',
-          [path.join(root, 'lib/api/runtime-api-transport.ts')]: 'cloudflare/api-transport.ts',
-        };
-        const replacement = resolved && replacements[resolved.id];
-        return replacement ? path.join(root, replacement) : null;
+        return resolved?.id === path.join(root, 'lib/db.ts') ? path.join(root, 'lib/cloudflare/database.ts') : null;
       },
     },
     cloudflare({

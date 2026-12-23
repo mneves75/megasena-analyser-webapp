@@ -20,8 +20,8 @@ const compiled = await build({
   } }],
 });
 const options = { ...convertV4MiniflareOptions({ workers: [{ name: 'persistence-test', modules: true, script: compiled.outputFiles[0]!.text,
-  compatibilityDate: '2026-10-02', compatibilityFlags: ['nodejs_compat'], // Production always binds a stable secret; without it the per-process salt (by design) re-keys the quota.
-  bindings: { ENVIRONMENT: 'development', BOOTSTRAP_PUBLIC_SEED: '1', IP_HASH_SECRET: 'public-persistence-test-only-secret-0123456789', DEPLOYMENT_STAGE: 'staging' },
+  compatibilityDate: '2026-10-02', compatibilityFlags: ['nodejs_compat'],
+  bindings: { BOOTSTRAP_PUBLIC_SEED: '1', IP_HASH_SECRET: 'public-persistence-test-only-secret-0123456789', DEPLOYMENT_STAGE: 'staging' },
   durableObjects: { DATA: { className: 'PersistenceData', useSQLite: true } } }] }), resourcePersistencePath: path.join(directory, 'storage') };
 let firstStatus: { draws: number; auditRows: number; logRows: number };
 const first = new Miniflare(options);

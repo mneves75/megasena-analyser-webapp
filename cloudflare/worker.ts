@@ -20,7 +20,6 @@ interface WorkerEnv {
   APP_VERSION?: string;
   BUILD_ID?: string;
   DEPLOYMENT_STAGE?: string;
-  ENVIRONMENT?: string;
 }
 
 const STATIC_BRAND_IMAGE_ASSETS = new Map<
@@ -148,8 +147,8 @@ async function renderPageWithSecurity(
     });
   }
   const headers = new Headers(response.headers);
-  const csp = buildCsp({ isDev: false, nonce, isSecure: secure });
-  const secHeaders = buildSecurityHeaders(csp, false, secure);
+  const csp = buildCsp({ nonce, isSecure: secure });
+  const secHeaders = buildSecurityHeaders(csp, secure);
   for (const [key, value] of Object.entries(secHeaders)) {
     headers.set(key, value);
   }
@@ -169,7 +168,7 @@ const worker = {
     // Missing or unrecognized stage must not make a candidate indexable.
     const preventIndexing = workerEnv.DEPLOYMENT_STAGE !== 'production';
     // The Worker receives the edge's actual URL; forwarded headers cannot assert TLS.
-    const secure = workerEnv.ENVIRONMENT === 'production' && url.protocol === 'https:';
+    const secure = url.protocol === 'https:';
 
     let response: Response;
     if (!preventIndexing && siteDomains.redirectDomains.includes(url.hostname)) {

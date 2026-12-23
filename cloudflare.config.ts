@@ -27,7 +27,6 @@ export default defineConfig(({ mode }) => {
       // Cached HTML names this build's hashed files, so it must not outlive the build.
       BUILD_ID: bindings.text(Date.now().toString(36)),
       NODE_ENV: bindings.text('production'),
-      ENVIRONMENT: bindings.text('production'),
       DEPLOYMENT_STAGE: bindings.text(isProduction ? 'production' : 'staging'),
       // An omitted production binding retains the API's canonical-origin default.
       ...(isProduction && allowedOrigins === undefined ? {} : {
@@ -37,7 +36,6 @@ export default defineConfig(({ mode }) => {
       DAILY_REFRESH_ENABLED: bindings.text(isProduction ? '1' : '0'),
       AUDIT_RETENTION_DAYS: bindings.text(process.env[isProduction ? 'CLOUDFLARE_PRODUCTION_AUDIT_RETENTION_DAYS' : 'CLOUDFLARE_STAGING_AUDIT_RETENTION_DAYS'] ?? '400'),
       LOG_RETENTION_DAYS: bindings.text(process.env[isProduction ? 'CLOUDFLARE_PRODUCTION_LOG_RETENTION_DAYS' : 'CLOUDFLARE_STAGING_LOG_RETENTION_DAYS'] ?? '30'),
-      TRUSTED_CLIENT_IP_HEADER: bindings.text('cf-connecting-ip'),
     },
     exports: { MegaSenaData: exports.durableObject({ storage: 'sqlite' }) },
     // MegaSenaData owns the persisted daily alarm; retire existing Cron registrations separately.

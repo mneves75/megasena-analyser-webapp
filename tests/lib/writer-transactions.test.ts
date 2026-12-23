@@ -23,27 +23,27 @@ describe('writer transaction adapters', () => {
     const create = async () => {
       if (kind === 'audit') {
         const { createAuditWriter } = await import('../../lib/audit');
-        const writer = createAuditWriter({ automaticFlush: false });
-        return { stop: writer.stop, enqueue: () => writer.enqueue({ event: 'api.health_read' }) };
+        const writer = createAuditWriter();
+        return { flush: writer.flush, enqueue: () => writer.enqueue({ event: 'api.health_read' }) };
       }
       const { createLogWriter } = await import('../../lib/log-store');
-      const writer = createLogWriter({ automaticFlush: false });
-      return { stop: writer.stop, enqueue: () => writer.enqueue({ timestamp: new Date().toISOString(), level: 'info', event: 'api.health_read' }) };
+      const writer = createLogWriter();
+      return { flush: writer.flush, enqueue: () => writer.enqueue({ timestamp: new Date().toISOString(), level: 'info', event: 'api.health_read' }) };
     };
     it(`${kind} uses the runtime transaction adapter without SQL BEGIN`, async () => {
       const writer = await create();
       writer.enqueue();
-      await writer.stop();
+      writer.flush();
       expect(fixture.rows).toHaveLength(1);
     });
     it(`${kind} rolls back a failed batch and retains it for retry`, async () => {
       const writer = await create();
       writer.enqueue();
       fixture.setFailure(true);
-      await expect(writer.stop()).rejects.toThrow('Persistence failure');
+      expect(() => writer.flush()).toThrow('Persistence failure');
       expect(fixture.rows).toHaveLength(0);
       fixture.setFailure(false);
-      await writer.stop();
+      writer.flush();
       expect(fixture.rows).toHaveLength(1);
     });
   }

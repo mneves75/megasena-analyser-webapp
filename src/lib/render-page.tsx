@@ -1,7 +1,7 @@
 import { renderToReadableStream } from 'react-dom/server';
 import { getSsrStatus } from '@tanstack/react-router/ssr/server';
 import { StartServer, defineHandlerCallback } from '@tanstack/react-start/server';
-import { type ArchiveApiError, isRateLimited } from '@/lib/api/archive-loader';
+import { type ArchiveApiError, isRateLimited } from '@/src/lib/archive';
 
 /**
  * Renders a page as finished HTML. The router never runs in the browser

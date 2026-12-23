@@ -17,7 +17,6 @@ export default defineConfig({
           name: 'node',
           environment: 'node',
           include: ['tests/**/*.test.ts'],
-          setupFiles: ['./tests/setup.ts'],
         },
       },
       {
@@ -26,7 +25,7 @@ export default defineConfig({
           name: 'dom',
           environment: 'jsdom',
           include: ['tests/**/*.test.tsx'],
-          setupFiles: ['./tests/setup.ts', './tests/setup-dom.ts'],
+          setupFiles: ['./tests/setup-dom.ts'],
         },
       },
     ],
@@ -82,6 +81,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './'),
+      'cloudflare:workers': path.resolve(import.meta.dirname, 'tests/fixtures/cloudflare-workers.ts'),
     },
   },
 });

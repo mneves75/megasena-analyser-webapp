@@ -3,21 +3,12 @@ import { render, screen, within } from '@testing-library/react';
 import { HomePageView } from '@/src/routes/index';
 import { fetchHomeSnapshot } from '@/src/lib/page-loaders.server';
 
-async function HomePage() {
-  const savedWindow = globalThis.window;
-  vi.stubGlobal('window', undefined);
-  try {
-    return <HomePageView {...(await fetchHomeSnapshot())} />;
-  } finally {
-    vi.stubGlobal('window', savedWindow);
-  }
-}
+const HomePage = async () => <HomePageView {...(await fetchHomeSnapshot())} />;
 
 vi.mock('@/components/seo/page-json-ld', () => ({ PageJsonLd: () => null }));
-vi.mock('@/lib/api/forwarded-client-ip', () => ({ forwardedClientIpHeaders: async () => ({}) }));
 
 const fetchApi = vi.fn();
-vi.mock('@/lib/api/api-fetch', () => ({ fetchApi: (...args: unknown[]) => fetchApi(...args) }));
+vi.mock('@/lib/cloudflare/api-transport', () => ({ fetchApi: (...args: unknown[]) => fetchApi(...args) }));
 
 const snapshot = {
   statistics: { lastContestNumber: 3006 },

@@ -1,6 +1,6 @@
 # Verificação das máquinas de estado
 
-Os testes BFS em `tests/formal/state-machines-formal.test.ts` chamam as seis máquinas
+Os testes BFS em `tests/formal/state-machines-formal.test.ts` chamam as quatro máquinas
 de produção. Os modelos TLA+ usam domínios finitos para checar segurança e
 progresso sob interleavings. Cada `.cfg` define os limites e as propriedades do modelo.
 
@@ -10,7 +10,8 @@ progresso sob interleavings. Cada `.cfg` define os limites e as propriedades do 
 | `IngestionScheduler` | Entrega do alarme nativo (que o consome), atualização iniciada à mão, ativação, adoção de alarme anterior ao journal, reentrega antecipada, reserva antes de I/O, término, interrupção e reativação. Os ticks representam relações de ordem e dias de oito unidades. A produção preserva o calendário UTC e usa atrasos de 5, 10 e 20 minutos. |
 | `CaixaFetchAndGenerator` | Respostas HTTP classificadas, inclusive 304 sem cópia local, atrasos de retry em unidades abstratas, rejeição de respostas obsoletas do formulário e busca limitada de apostas únicas. O progresso pressupõe que uma transição continuamente habilitada acabe sendo executada. |
 
-`api-request-fsm.ts` e `subprocess-fsm.ts` também são cobertos pelo teste BFS.
+O limite de requisições não tem máquina própria: é uma contagem em SQL por visitante e
+janela, verificada por propriedade em `tests/properties/rate-limit.property.test.ts`.
 A inspeção de `lib/` encontrou estados de infraestrutura nos adaptadores de
 cache e banco e nas filas de logs e auditoria. Os testes de integração exercitam
 concorrência, rollback e descarregamento das filas.

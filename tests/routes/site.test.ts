@@ -2,12 +2,14 @@ import { createMemoryHistory } from '@tanstack/react-router';
 import { within } from '@testing-library/react';
 import { JSDOM } from 'jsdom';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { createApiHandler, RATE_LIMIT_MAX_REQUESTS, type ApiPeer } from '@/lib/api/handler';
+import type { ApiPeer } from '@/lib/api/handler';
 import { runMigrations } from '@/lib/db';
+import { RATE_LIMIT_MAX_REQUESTS } from '@/lib/rate-limit';
 import { renderPage } from '@/src/lib/render-page';
 import { getRouter } from '@/src/router';
 import { renderLlmsResponse } from '@/src/routes/llms[.]txt';
 import { renderSitemapResponse } from '@/src/routes/sitemap[.]xml';
+import { createTestApi, freshRateLimiter, unmetered } from '@/tests/fixtures/api';
 import { seedFixtureDraws } from '@/tests/fixtures/draws';
 
 /**
@@ -16,14 +18,14 @@ import { seedFixtureDraws } from '@/tests/fixtures/draws';
  * (odd ones have a winner, even ones accumulated), 2810 and 3000 are Mega da
  * Virada, 18 is the most drawn number and 5 was never drawn.
  */
-const api = createApiHandler({
-  environment: 'test',
-  appVersion: 'site-test',
-  audit: () => {},
+const limiter = freshRateLimiter();
+const api = createTestApi({
+  // Only the visitor with an address is metered: the pages below outnumber one visitor's quota.
+  checkRateLimit: (clientId) => (clientId === 'unknown' ? unmetered : limiter)(clientId),
 });
-let peer: ApiPeer = { internal: true };
-vi.mock('@/lib/api/runtime-api-transport', () => ({
-  getServerApiTransport: () => (request: Request) => api.fetch(request, peer),
+let peer: ApiPeer = { clientIp: null };
+vi.mock('@/lib/cloudflare/api-transport', () => ({
+  fetchApi: (path: string) => api.fetch(new Request(`https://api.internal${path}`), peer),
 }));
 
 const SITE = 'https://megasena-analyzer.com.br';
@@ -170,7 +172,7 @@ it('a visitor over the request limit is told to wait, not that the site broke', 
     expect(Number(page.response.headers.get('Retry-After'))).toBeGreaterThan(0);
     expect(page.heading).toBe('Muitos acessos em pouco tempo');
   } finally {
-    peer = { internal: true };
+    peer = { clientIp: null };
   }
 });
 

@@ -266,7 +266,7 @@ export function validatePageCsp(csp: string | null): CspCheck {
 }
 
 export function validateApiCsp(csp: string | null): CspCheck {
-  const expected = buildApiSecurityHeaders(false, false)['Content-Security-Policy'];
+  const expected = buildApiSecurityHeaders(false)['Content-Security-Policy'];
   const problems = csp === expected ? [] : [`CSP da API difere do contrato esperado: ${expected}`];
 
   return {
@@ -289,7 +289,7 @@ function hasCloudflareJavascriptDetection(snapshot: ResponseSnapshot): boolean {
 }
 
 function usesSameNonAppCsp(pageCsp: string | null, apiCsp: string | null): boolean {
-  const expectedApiCsp = buildApiSecurityHeaders(false, false)['Content-Security-Policy'];
+  const expectedApiCsp = buildApiSecurityHeaders(false)['Content-Security-Policy'];
   return Boolean(pageCsp && apiCsp && pageCsp === apiCsp && apiCsp !== expectedApiCsp);
 }
 
