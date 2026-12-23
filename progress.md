@@ -1,23 +1,52 @@
 # Progress: release 2.1.0
 
-Plan: [`plans/008-release-2.1.0.md`](plans/008-release-2.1.0.md).
+Plan: [`plans/008-release-2.1.0.md`](plans/008-release-2.1.0.md). Checks: [`tests.json`](tests.json).
 
-- Step 1 done. The pinned pnpm was a withdrawn release, so clean clones could not install.
-- Fixed: a secret scan killed by a signal exited 0 and passed.
-- Steps 3 to 5 done. Compressed bytes of a first visit, measured by `bun run perf:pages`:
+## Compressed bytes of a first visit (`bun run perf:pages`)
 
-  | Page | Before | Now |
-  | --- | --- | --- |
-  | Every page but the generator | 242 to 261 KB | 39 to 53 KB |
-  | Generator | about 255 KB | 110 KB |
-
-- Production still runs 2.0.0; 2.0.1 was merged but never deployed.
+| Page | 2.0.1 | 2.1.0 |
+| --- | --- | --- |
+| Every page but the generator | 242 to 261 KB | 39 to 48 KB |
+| Generator, the only page with React | 244 KB | 112 KB |
 
 ## Layout shifts: what moved, why, and what changed
+
+Every page was opened at 390 and 1440 px on a slow connection without cache, and every
+control on it was used.
 
 1. **Text on load, every page (up to 0.140).** The font was a separate 90 KB file and arrived
    after the text was drawn. It is now 24 KB, inside the stylesheet the first paint already
    waits for, and its decoding starts before the first layout.
 2. **Opening the phone menu (0.341).** It pushed the page down. It is now a native popover over it.
 3. **"Copiar modelo" to "Modelo copiado".** The button changed width. Both labels share one cell.
-4. **Kept on purpose:** opening a disclosure and dismissing the storage notice move what follows.
+4. **Table columns, up to 92 px, now and then.** The browser sized columns from the rows that had
+   arrived. Every table now declares the share of each column, and cells align to the top.
+5. **Chart labels.** Each label took an equal part of the labels present so far. There is now one
+   track per column from the start.
+6. **Figures beside their terms (7 px).** The term sat on a baseline that only existed once the
+   figure arrived. Fixed padding puts it there from the start.
+7. **Header links and the theme button.** They were placed relative to buttons that arrive last.
+   The links are anchored on the left and the button slots are reserved.
+8. **Footer on short pages (up to 410 px).** It was glued to the bottom of the screen and climbed
+   as it filled in. The content now has the minimum height instead.
+9. **First button of the home page on phones.** It filled the row until the second arrived.
+10. **Kept on purpose:** opening a disclosure and dismissing the storage notice move what follows.
+
+Items 4 to 9 depend on where a network packet ends, so they showed only sometimes. The page lab
+now cuts each page after its blocks, in up to 300 places, and compares every piece with the
+finished page.
+
+## Decisions
+
+- **UI SDK was reviewed and not added.** The site has one React island with one kind of composite
+  control, the radio groups, and native radio buttons do that job with no code.
+- **CSS scroll-spy** only works in Chromium; the small observer stays.
+- **404 pages say `index, follow`.** The 404 status already keeps them out of search.
+- **TypeScript 7 waits** for `typescript-eslint` to support it.
+
+## Open
+
+- CAIXA answers the Worker with HTTP 403. New draws reach production only with a release
+  ([`docs/DEPLOY.md`](docs/DEPLOY.md)).
+- The privacy page still declares backups on a recovery VPS. Nothing in this repository uses one.
+- Half of the code was the target; about a third is gone. What is left is used.

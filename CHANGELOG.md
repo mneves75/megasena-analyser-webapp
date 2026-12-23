@@ -7,6 +7,24 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-23
+
+As páginas chegam prontas do servidor e não carregam mais React: a primeira visita baixa cerca de 84% menos bytes, sem deslocamento de layout ao carregar. As URLs, os metadados e o contrato da API continuam os mesmos.
+
+- **Modificado**: toda página, menos o gerador, é HTML pronto com um script de 1,6 KB. A primeira visita caiu de 242–261 KB para 39–48 KB; no gerador, a única tela que ainda usa React, de 244 KB para 112 KB. A fonte foi reduzida ao texto do site e vai dentro da folha de estilo.
+- **Modificado**: os cards sociais por concurso são PNGs com paleta, menores e mais rápidos de gerar.
+- **Modificado**: links em tabelas, trilhas e rodapé têm área de toque de 44 px. Links externos abrem na mesma aba. Estratégia e modo do gerador são botões de opção nativos.
+- **Corrigido**: deslocamentos de layout no carregamento, no menu do celular e na cópia do modelo de pedido. Tabelas, gráficos e cabeçalho reservam o espaço do que ainda não chegou; o laboratório de páginas (`bun run perf:pages`) confere isso em cada página cortada em até 300 pontos.
+- **Corrigido**: quem passa do limite de requisições recebe uma página 429 que diz quando tentar de novo, não um erro 500.
+- **Corrigido**: o agendador podia ficar sem o próximo alarme quando um alarme disparava durante uma atualização. O defeito foi encontrado por verificação de modelos (TLA+) e tem teste de regressão.
+- **Corrigido**: os concursos novos chegam com cada versão. A CAIXA recusa a atualização diária feita pelo Worker (HTTP 403) desde o fim de novembro, e o site parou no concurso 3091. O banco agora recebe os concursos do seed que faltam uma vez por build, e o seed vai até o 3099.
+- **Corrigido**: a varredura de segredos interrompida por um sinal contava como aprovada.
+- **Corrigido**: a política de privacidade listava um valor de tema que nunca é gravado e uma permissão de arquivo que não se aplica ao banco atual.
+- **Adicionado**: `/api/health` informa o resultado da última atualização em `scheduler.lastRefresh`, e `deploy:verify` avisa quando ela falhou.
+- **Adicionado**: `bun run gate` roda todas as verificações, as independentes ao mesmo tempo; `bun run test:formal` confere os modelos TLA+ em `docs/formal`.
+- **Removido**: o servidor de API em Bun e seu modo local (`dev:bun`). `bun run dev` roda o mesmo Worker de produção. Saíram também os scripts `backup-database.ts` e `fetch-missing.ts` (a cópia do banco de produção é feita com `cf durable-objects export`), os scripts antigos de medição e as variáveis que só eles usavam.
+- **Interno**: pnpm 12, TypeScript 6, ESLint 10, Vitest 5.1, Miniflare e plugin da Cloudflare estáveis; `semver` e `parse5` com correções de segurança. O código tem cerca de um terço de linhas a menos.
+
 ## [2.0.1] - 2026-12-08
 
 - **Modificado**: a API reutiliza o JSON de concursos por versão do aplicativo e revisão dos sorteios, reduzindo reprocessamento em consultas repetidas. Atualizações e correções dos sorteios invalidam as entradas.
