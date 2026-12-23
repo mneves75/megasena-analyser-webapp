@@ -203,7 +203,24 @@ try {
   assert(badRun.ingestion?.status === 'failed' && badRun.ingestion.retry_count === 1 && badRun.schedule?.next_kind === 'retry'
     && badRun.alarm !== null && badRun.draws === seed.length, `bad payload must become a retried source failure: ${JSON.stringify(badRun)}`);
   badPayload = false;
-  const evidence = { pass: true, badPayloadRetry: true, autonomousAlarm: true, dailyAfterSuccess: true, dailyAfterExhaustion: true,
+  // The alarm fires while a refresh started by hand is running, and that refresh fails.
+  failSource = true;
+  await state('/due?object=overlap');
+  networkGate = new Promise<void>(resolve => { releaseNetwork = resolve; });
+  const manualStarted = new Promise<void>(resolve => { reportNetworkStart = resolve; });
+  const byHand = runtime.dispatchFetch('https://example.com/refresh?object=overlap');
+  await manualStarted;
+  await state('/due?object=overlap');
+  const delivered = state('/deliver?object=overlap');
+  await new Promise(resolve => setTimeout(resolve, 100));
+  releaseNetwork(); networkGate = undefined; reportNetworkStart = undefined;
+  assert((await byHand).status === 500, 'the refresh started by hand must fail in this scenario');
+  await delivered;
+  const overlapped = await state('/status?object=overlap');
+  assert(overlapped.alarm !== null, 'an alarm that fires during a failing refresh must leave a next alarm armed');
+  failSource = false;
+  assertDaily(await state('/run?object=overlap'));
+  const evidence = { pass: true, overlapKeepsAlarm: true, badPayloadRetry: true, autonomousAlarm: true, dailyAfterSuccess: true, dailyAfterExhaustion: true,
     restartPreservesRetry: true, interruptedNetworkRecovery: true, duplicateControl: true,
     storageFailureRollback: true, sqliteFailureEscapes: true, utcDayBoundaries: true,
     disabledCancelsAlarm: true, disabledAlarmInert: true, disabledManualRefresh: true,

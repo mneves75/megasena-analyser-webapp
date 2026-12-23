@@ -274,11 +274,12 @@ export class MegaSenaData extends DurableObject<DataEnvironment> {
   override async alarm(): Promise<void> {
     const decision = planAlarmDelivery({
       enabled: this.dailyRefreshEnabled,
+      refreshing: this.refreshInFlight !== undefined,
       now: Date.now(),
       schedule: this.schedule(),
     });
     if (decision.action === 'ignore_disabled') return;
-    if (decision.action === 'reschedule_early') {
+    if (decision.action === 'reschedule') {
       await this.ctx.storage.setAlarm(decision.dueAt);
       return;
     }

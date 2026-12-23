@@ -66,6 +66,8 @@ const worker = {
       if (url.pathname === '/clear-alarm') await object.clearAlarm();
       if (url.pathname === '/due') await object.makeDue(now);
       if (url.pathname === '/run') await object.run(now);
+      // Like the platform: delivering the native alarm uses it up.
+      if (url.pathname === '/deliver') { await object.clearAlarm(); await object.run(); }
       if (url.pathname === '/refresh') await object.refresh();
       if (url.pathname === '/fail-write') await object.failNextAlarmWrite();
       if (url.pathname === '/fail-retention') await object.failNextRetentionWrite();

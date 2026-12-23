@@ -74,6 +74,7 @@ jobs:
         run: |
           bun run test -- --run --coverage
           bun run test:sqlite
+          bun run test:formal
       - name: Exercise real Workers storage and transport
         run: bun run test:cloudflare
       - name: Preserve runtime evidence

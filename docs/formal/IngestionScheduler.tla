@@ -33,13 +33,7 @@ Activate ==
 Tick == /\ now < MaxTime /\ now' = now + 1
         /\ UNCHANGED <<enabled, journal, native, retry, reservation, phase>>
 
-\* Enabled alarms and manual calls run when due. Early alarms restore the native
-\* alarm, and early manual calls reject, both without spending a retry.
-EarlyAlarm ==
-  /\ enabled /\ journal # None /\ now < journal.due
-  /\ native' = journal.due
-  /\ UNCHANGED <<enabled, now, journal, retry, reservation, phase>>
-
+\* Started by a due alarm or by hand. One transaction before any network call: retry budget, journal and native alarm.
 Reserve ==
   /\ phase = "idle" /\ journal.rev < MaxRevision
   /\ ~enabled \/ Due
@@ -53,6 +47,16 @@ Reserve ==
            ELSE /\ UNCHANGED <<journal, native>> /\ retry' = effective
   /\ reservation' = journal'.rev /\ phase' = "running"
   /\ UNCHANGED <<enabled, now>>
+
+\* Delivering the native alarm uses it up. An early one is set again, and so is one
+\* that finds a refresh running: that refresh may fail without arming another.
+DeliverAlarm ==
+  /\ enabled /\ phase # "activation"
+  /\ native # NativeAbsent /\ native <= now
+  /\ IF journal.due > now \/ phase = "running"
+        THEN /\ native' = IF journal.due > now THEN journal.due ELSE now + 1
+             /\ UNCHANGED <<enabled, now, journal, retry, reservation, phase>>
+        ELSE Reserve
 
 Finish(outcome) ==
   /\ phase = "running"
@@ -72,10 +76,10 @@ Crash ==
   /\ UNCHANGED <<enabled, now, journal, retry>>
 
 Next ==
-  \/ Activate \/ Tick \/ EarlyAlarm \/ Reserve \/ Crash
+  \/ Activate \/ Tick \/ DeliverAlarm \/ Reserve \/ Crash
   \/ \E result \in {"success", "incomplete", "sourceFailure"} : Finish(result)
 
-Spec == Init /\ [][Next]_Vars /\ WF_Vars(Activate) /\ WF_Vars(Reserve)
+Spec == Init /\ [][Next]_Vars /\ WF_Vars(Activate) /\ WF_Vars(DeliverAlarm)
         /\ WF_Vars(Finish("incomplete") \/ Crash)
 Types ==
   /\ enabled \in BOOLEAN /\ now \in 0..MaxTime
@@ -85,10 +89,12 @@ Types ==
   /\ retry \in 0..MaxRetries /\ reservation \in NoReservation..MaxRevision
   /\ phase \in {"activation", "idle", "running"}
 Disabled == ~enabled /\ phase # "activation" => native = NativeAbsent /\ journal = None
-AtomicReservation == phase = "running" /\ enabled => journal # None /\ journal.due = native
+\* The site keeps updating itself: once active there is always a next alarm.
+Armed == enabled /\ phase # "activation" => native # NativeAbsent
+Journaled == phase = "running" /\ enabled => journal # None
 PersistedRevision == [][journal'.rev >= journal.rev]_Vars
 DailyOnExhaustion ==
-  [][Reserve /\ enabled /\ journal.kind = "retry" /\ retry = MaxRetries
+  [][phase = "idle" /\ phase' = "running" /\ enabled /\ journal.kind = "retry" /\ retry = MaxRetries
      => journal'.kind = "daily" /\ journal'.due = NextDaily]_Vars
 ReservationTerminates == (phase = "running") ~> (phase # "running")
 ActivationFinishes == (phase = "activation") ~> (phase # "activation")

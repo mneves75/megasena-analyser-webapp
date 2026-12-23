@@ -146,13 +146,13 @@ describe('Formal verification — exhaustive BFS model checking of all 6 state m
       }
 
       // Event 3: ALARM_FIRED
-      const alarmDec = planAlarmDelivery({ enabled: state.enabled, now: NOW, schedule });
+      const alarmDec = planAlarmDelivery({ enabled: state.enabled, refreshing: false, now: NOW, schedule });
       if (!state.enabled) {
         // Invariant I1: disabled alarm is completely inert.
         expect(alarmDec.action).toBe('ignore_disabled');
       } else if (state.kind !== 'none' && state.dueRel === 'early') {
         // Invariant I4: early delivery never spends a retry or runs refresh.
-        expect(alarmDec.action).toBe('reschedule_early');
+        expect(alarmDec.action).toBe('reschedule');
         enqueue({ ...state, hasAlarm: true });
       } else if (alarmDec.action === 'run_refresh') {
         const manualDec = planManualRefresh({ enabled: state.enabled, now: NOW, schedule });

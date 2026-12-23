@@ -924,6 +924,43 @@ describe('Static HTML routes and monotonic bounded-SWR drawsVersion cache', () =
     expect(deps.drawsVersion).toHaveBeenCalledTimes(3);
   });
 
+  it('revalidates again after a request died with the shared work it had started', async () => {
+    let clock = 2_000_000;
+    const { cache, deps, state } = setup('1.23.0:10');
+    const render = renderStatic();
+    const opts = {
+      ...deps,
+      drawsVersionCache: { freshTtlMs: 30_000, maxStaleMs: 120_000, now: () => clock },
+    };
+    const visit = async () => {
+      await withDrawsEdgeCache(clientRequest('https://example.com/concurso/3000'), render, opts);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+    await visit();
+    const died = new Promise<never>(() => {});
+    deps.drawsVersion.mockImplementationOnce(() => died);
+    clock += 45_000;
+    await visit();
+    clock += 1_000;
+    await visit();
+    expect(deps.drawsVersion).toHaveBeenCalledTimes(2);
+
+    // The work is presumed dead: this visit starts it again, and its pointer write dies.
+    state.version = '1.23.0:11';
+    vi.spyOn(cache, 'put').mockImplementationOnce(() => died);
+    clock += 35_000;
+    await visit();
+    expect(deps.drawsVersion).toHaveBeenCalledTimes(3);
+
+    // A dead write does not hold back the next one either.
+    clock += 45_000;
+    state.version = '1.23.0:12';
+    await withDrawsEdgeCache(clientRequest('https://example.com/concurso/3001'), render, opts);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const pointer = new Request(`https://example.com/__megasena/draws-version?build=${APP_INFO.VERSION}`);
+    expect(await (await cache.match(pointer))?.json()).toEqual({ version: '1.23.0:12', fetchedAt: clock });
+  });
+
   it('on pointer expiry with unchanged drawsVersion, verifies with DO and still serves HIT', async () => {
     let clock = 2_000_000;
     const { deps, flush } = setup('1.23.0:10');

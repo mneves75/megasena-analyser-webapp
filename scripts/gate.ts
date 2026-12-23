@@ -40,6 +40,7 @@ const LANES: readonly (readonly Check[])[] = [
   [run('audit-exceptions', 'bun', 'run', 'security:audit-exceptions')],
   [run('audit', 'pnpm', 'audit')],
   [run('ast', 'bun', 'run', 'lint:ast')],
+  [run('formal', 'bun', 'run', 'test:formal')],
 ];
 
 // Asserts a wall-clock limit, so it runs alone after everything else.
