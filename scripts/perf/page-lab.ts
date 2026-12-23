@@ -210,7 +210,7 @@ async function exerciseControls(page: Page, route: string): Promise<void> {
 /** The narrowest phone: nothing sticks out and no table value loses its end. */
 async function checkNarrowest(page: Page): Promise<void> {
   await page.setViewportSize({ width: 320, height: 844 });
-  // Linux and some phones round every letter up to a whole pixel: half a pixel more, at worst.
+  // Text a little wider than here, as other systems draw it.
   await page.evaluate(() => { document.documentElement.style.letterSpacing = '0.5px'; });
   check(await fitsTheScreen(page), 'the page is wider than a 320 px screen');
   // One pixel is rounding.
@@ -380,7 +380,8 @@ try {
   const health = await (await fetch(`${base}/api/health`)).json() as { scheduler?: { enabled: boolean } };
   if (health.scheduler?.enabled !== false) throw new Error('This is not the staging build: run `bun run build:cloudflare` first.');
   const drawsBefore = await draws();
-  const browser = await chromium.launch();
+  // Without this, Linux rounds every letter to whole pixels and CI measures other widths.
+  const browser = await chromium.launch({ args: ['--font-render-hinting=none'] });
   const queue = paths.flatMap((route) => VIEWPORTS.map((viewport) => ({ route, viewport })));
   await Promise.all(Array.from({ length: JOBS }, async () => {
     for (let job = queue.shift(); job; job = queue.shift()) results.push(await measure(browser, job.route, job.viewport));

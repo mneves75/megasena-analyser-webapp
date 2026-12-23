@@ -32,8 +32,8 @@ control on it was used.
 9. **First button of the home page on phones.** It filled the row until the second arrived.
 10. **Kept on purpose:** opening a disclosure and dismissing the storage notice move what follows.
 
-The lab also opens every page at 320 px with each letter half a pixel wider, the most a phone's
-rounding adds, and fails if a table value is cut.
+The lab also opens every page at 320 px with each letter half a pixel wider, to leave room for how other systems
+draw text, and fails if a table value is cut.
 
 Items 4 to 9 depend on where a network packet ends, so they showed only sometimes. The page lab
 now cuts each page after its blocks, in up to 300 places, and compares every piece with the
