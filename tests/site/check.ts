@@ -151,7 +151,22 @@ const movesWhileArriving = (page: Page) => page.evaluate(() => {
   return [...moved].map(([name, distance]) => `${name} by ${Math.round(distance)}px`);
 });
 
-const width = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth);
+/** What does not fit: boxes past the edge of the screen, and words that leave their block. What scrolls in its own place may do both. */
+const spills = (page: Page) => page.evaluate(() => {
+  const nearest = (element: Element, is: (style: CSSStyleDeclaration) => boolean): Element | null =>
+    is(getComputedStyle(element)) ? element : element.parentElement && nearest(element.parentElement, is);
+  const words = document.createRange();
+  return [...document.body.querySelectorAll('*')].filter((element) => {
+    if (!element.checkVisibility() || element.closest('caption, svg, select') || nearest(element, ({ overflowX }) => overflowX === 'auto')) return false;
+    const block = nearest(element, ({ display }) => display !== 'inline')!.getBoundingClientRect();
+    return block.right > document.documentElement.clientWidth + 1 || [...element.childNodes].some((node) => {
+      if (!(node instanceof Text) || !node.data.trim()) return false;
+      words.selectNode(node);
+      const { left, right } = words.getBoundingClientRect();
+      return left < block.left - 1 || right > block.right + 1;
+    });
+  }).map((element) => `${element.tagName.toLowerCase()} "${element.textContent.trim().slice(0, 30)}"`);
+});
 
 test.concurrent.each([...PAGES, NO_PAGE].flatMap((path) => BOTH.map((device) => [path, device] as const)))('%s holds still, fits and reads well on a %s', async (path, device) => {
   const visitor = looking[device].pop() ?? await arrive(device, { slow: true });
@@ -159,11 +174,14 @@ test.concurrent.each([...PAGES, NO_PAGE].flatMap((path) => BOTH.map((device) => 
   await page.goto(base + path);
   expect(await trouble()).toEqual([]);
   expect(await inaccessible(page)).toEqual([]);
-  expect(await width(page)).toBeLessThanOrEqual(DEVICES[device].viewport.width);
+  expect(await spills(page)).toEqual([]);
   if (device === 'phone') {
     expect(await lettersMissing(page)).toBe('');
-    await page.setViewportSize({ width: 320, height: 640 });
-    expect(await width(page)).toBeLessThanOrEqual(320);
+    // The smallest phone, and a common one with its text twice as large: all is measured in text.
+    for (const size of [320, 195]) {
+      await page.setViewportSize({ width: size, height: 640 });
+      expect([size, await spills(page)]).toEqual([size, []]);
+    }
     await page.setViewportSize(DEVICES.phone.viewport);
   }
   expect(await movesWhileArriving(page)).toEqual([]);

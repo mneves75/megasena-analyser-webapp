@@ -1,6 +1,6 @@
 /** `/dashboard`: the archive at a glance. */
 import type { Archive } from '../archive';
-import { date, dezenas, fixed, money, number, percent, plural, senaOutcome, times } from '../format';
+import { contests, date, dezenas, fixed, money, number, percent, plural, senaOutcome, times } from '../format';
 import { NAME, type Page } from '../page';
 import { frequencies, streaks, summary } from '../stats';
 import { DrawsTable, Facts, Links, Note, Ranking, Section, Source, Title } from '../ui';
@@ -27,8 +27,8 @@ export function dashboardPage(archive: Archive): Page {
         <Section id="arquivo" title="O arquivo em números">
           <Facts facts={[
             { term: 'Concursos registrados', value: number(archive.length) },
-            { term: 'Concursos que acumularam', value: percent(accumulatedCount, archive.length), hint: `${number(accumulatedCount)} concursos sem ganhador na sena.` },
-            { term: 'Prêmio médio da sena', value: money(averagePrizeSena), hint: 'Por aposta, nos concursos com ganhador.' },
+            { term: 'Concursos que acumularam', value: percent(accumulatedCount, archive.length), hint: `${contests(accumulatedCount)} sem ganhador na sena.` },
+            { term: 'Prêmio médio da sena', value: money(averagePrizeSena, 0), hint: 'Por aposta, nos concursos com ganhador.' },
           ]} />
         </Section>
         <div class="pair">
