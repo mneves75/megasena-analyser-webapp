@@ -4,8 +4,8 @@
   "description": "Análise estatística avançada e gerador inteligente de apostas da Mega-Sena",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#fbfdfe",
-  "theme_color": "#fbfdfe",
+  "background_color": "#fafbfc",
+  "theme_color": "#fafbfc",
   "scope": "/",
   "lang": "pt-BR",
   "categories": [

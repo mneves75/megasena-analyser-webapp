@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { ARCHIVE_DRIVEN_PATHS, EDITORIAL_PATHS } from '@/lib/seo/archive-paths';
 import { absoluteUrl } from '@/lib/seo/metadata';
-import { loadSitemapData } from '@/src/lib/archive';
+import { loadSitemapData, orWait } from '@/src/lib/archive';
 import { MEGASENA_CONSTANTS } from '@/lib/constants';
 
 const escapeXml = (value: string): string =>
@@ -52,7 +52,7 @@ export async function renderSitemapResponse(): Promise<Response> {
 export const Route = createFileRoute('/sitemap.xml')({
   server: {
     handlers: {
-      GET: () => renderSitemapResponse(),
+      GET: () => orWait(renderSitemapResponse),
     },
   },
 });

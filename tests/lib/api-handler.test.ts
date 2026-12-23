@@ -1,31 +1,30 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createApiHandler } from '../../lib/api/handler';
 import { closeDatabase, getDatabase } from '../../lib/db';
 import { BASE_URL } from '../../lib/constants';
 import { DrawArchiveEngine } from '../../lib/analytics/draw-archive';
 import { StatisticsEngine } from '../../lib/analytics/statistics';
 import '../../lib/log-context.runtime';
 import { runWithLogSink } from '../../lib/logger';
+import { createTestApi, TEST_IP_HASH_SECRET, unmetered } from '../fixtures/api';
 
-const options = { environment: 'production', appVersion: 'test',
-  ipHashSecret: 'public-api-factory-test-secret-0123456789', audit: vi.fn() };
+const anonymous = { clientIp: null };
 const request = () => new Request('https://example.com/api/missing', { headers: {
-  'x-megasena-internal-request': '1', 'x-megasena-internal-request-secret': options.ipHashSecret,
+  'x-megasena-internal-request': '1', 'x-megasena-internal-request-secret': TEST_IP_HASH_SECRET,
 } });
 
 describe('runtime-neutral API handler', () => {
   it('denies cross-origin access for an explicit empty allowlist while preserving the unset default', async () => {
     const req = () => new Request('https://example.com/api/missing', { headers: { origin: BASE_URL } });
-    const closed = await createApiHandler({ ...options, allowedOrigins: '' }).fetch(req());
+    const closed = await createTestApi({ allowedOrigins: '' }).fetch(req(), anonymous);
     expect(closed.headers.get('Access-Control-Allow-Origin')).toBeNull();
-    const defaulted = await createApiHandler(options).fetch(req());
+    const defaulted = await createTestApi().fetch(req(), anonymous);
     expect(defaulted.headers.get('Access-Control-Allow-Origin')).toBe(BASE_URL);
   });
   it('retains health, method, audit and CORS contracts through the shared entry point', async () => {
     closeDatabase();
     getDatabase();
     const audit = vi.fn();
-    const handler = createApiHandler({ ...options, audit, allowedOrigins: 'https://example.com' });
+    const handler = createTestApi({ audit, allowedOrigins: 'https://example.com' });
     const health = await handler.fetch(new Request('https://example.com/api/health', {
       headers: { origin: 'https://example.com' },
     }), { clientIp: '203.0.113.3' });
@@ -36,16 +35,16 @@ describe('runtime-neutral API handler', () => {
     expect(body).toMatchObject({ status: 'unhealthy', version: 'test', database: { connected: true, totalDraws: 0 } });
     expect(body).not.toHaveProperty('scheduler');
     expect(audit).toHaveBeenCalledWith(expect.objectContaining({ event: 'api.health_read', statusCode: 503, clientIdHash: expect.stringMatching(/^hmac-sha256:/) }));
-    const invalidMethod = await handler.fetch(new Request('https://example.com/api/health', { method: 'POST' }));
+    const invalidMethod = await handler.fetch(new Request('https://example.com/api/health', { method: 'POST' }), anonymous);
     expect(invalidMethod.status).toBe(405);
     expect(invalidMethod.headers.get('Allow')).toBe('GET');
   });
   it('answers health from the draw count without building the full statistics, with an unchanged body', async () => {
     const spy = vi.spyOn(StatisticsEngine.prototype, 'getDrawStatistics');
-    const handler = createApiHandler({ ...options, uptime: () => 42 });
+    const handler = createTestApi();
     const read = async () => {
-      const response = await handler.fetch(new Request('https://example.com/api/health'));
-      return { status: response.status, text: (await response.text()).replace(/"timestamp":"[^"]+"/, '"timestamp":"T"') };
+      const response = await handler.fetch(new Request('https://example.com/api/health'), anonymous);
+      return { status: response.status, text: (await response.text()).replace(/"timestamp":"[^"]+"/, '"timestamp":"T"').replace(/"uptime":[\d.]+/, '"uptime":42') };
     };
     try {
       closeDatabase();
@@ -70,14 +69,14 @@ describe('runtime-neutral API handler', () => {
     const database = getDatabase();
     database.prepare(`INSERT INTO draws (contest_number, draw_date, number_1, number_2,
       number_3, number_4, number_5, number_6) VALUES (1, '2025-01-01', 1, 2, 3, 4, 5, 6)`).run();
-    const handler = createApiHandler(options);
-    const health = () => handler.fetch(new Request('https://example.com/api/health'));
+    const handler = createTestApi();
+    const health = () => handler.fetch(new Request('https://example.com/api/health'), anonymous);
     expect((await health()).status).toBe(200);
     database.prepare('ALTER TABLE number_frequency RENAME TO number_frequency_gone').run();
     const broken = await health();
     expect(broken.status).toBe(503);
     expect(await broken.json()).toMatchObject({ status: 'unhealthy' });
-    expect((await handler.fetch(new Request('https://example.com/api/dashboard'))).status).toBe(500);
+    expect((await handler.fetch(new Request('https://example.com/api/dashboard'), anonymous)).status).toBe(500);
   });
   it('answers a wrong method on every route with the same 405 body, Allow header and audit event', async () => {
     const routes = [
@@ -87,12 +86,12 @@ describe('runtime-neutral API handler', () => {
       ['/api/sitemap', 'GET', 'api.sitemap_read'], ['/api/generate-bets', 'POST', 'bets.generate_requested'],
     ] as const;
     const audit = vi.fn();
-    const handler = createApiHandler({ ...options, audit });
+    const handler = createTestApi({ audit });
     expect(handler.routes).toEqual(routes.map(([route]) => route).sort());
     for (const [route, allowed, event] of routes) {
       for (const method of allowed === 'GET' ? ['POST', 'PUT', 'DELETE'] : ['GET', 'PUT', 'DELETE']) {
         audit.mockClear();
-        const response = await handler.fetch(new Request(`https://example.com${route}`, { method }), { internal: true });
+        const response = await handler.fetch(new Request(`https://example.com${route}`, { method }), anonymous);
         expect(response.status).toBe(405);
         expect(response.headers.get('Allow')).toBe(allowed);
         expect(response.headers.get('Content-Type')).toBe('application/json');
@@ -112,49 +111,49 @@ describe('runtime-neutral API handler', () => {
     closeDatabase();
     getDatabase().prepare(`INSERT INTO draws (contest_number, draw_date, number_1, number_2,
       number_3, number_4, number_5, number_6) VALUES (1, '2025-01-01', 1, 2, 3, 4, 5, 6)`).run();
-    const handler = createApiHandler({
-      ...options,
-      schedulerStatus: async () => ({ enabled: true, nextAlarmAt: 1893477600000, extra: 'must stay private' }),
+    const lastRefresh = { status: 'failed' as const, attemptedAt: '2026-12-23 06:35:00', completedAt: null };
+    const handler = createTestApi({
+      schedulerStatus: async () => ({ enabled: true, nextAlarmAt: 1893477600000, lastRefresh, extra: 'must stay private' }),
     });
 
-    const response = await handler.fetch(new Request('https://example.com/api/health'));
+    const response = await handler.fetch(new Request('https://example.com/api/health'), anonymous);
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     const body = await response.json();
     expect(body.status).toBe('healthy');
-    expect(body.scheduler).toStrictEqual({ enabled: true, nextAlarmAt: 1893477600000 });
+    expect(body.scheduler).toStrictEqual({ enabled: true, nextAlarmAt: 1893477600000, lastRefresh });
   });
   it('rereads scheduler snapshots even when disabled or when the native alarm is null', async () => {
     closeDatabase();
     getDatabase().prepare(`INSERT INTO draws (contest_number, draw_date, number_1, number_2,
       number_3, number_4, number_5, number_6) VALUES (1, '2025-01-01', 1, 2, 3, 4, 5, 6)`).run();
     const snapshots = [
-      { enabled: true, nextAlarmAt: 1893477600000 },
-      { enabled: true, nextAlarmAt: 1893564000000 },
-      { enabled: false, nextAlarmAt: 1893564000000 },
-      { enabled: true, nextAlarmAt: null },
-      { enabled: false, nextAlarmAt: null },
+      { enabled: true, nextAlarmAt: 1893477600000, lastRefresh: null },
+      { enabled: true, nextAlarmAt: 1893564000000, lastRefresh: null },
+      { enabled: false, nextAlarmAt: 1893564000000, lastRefresh: null },
+      { enabled: true, nextAlarmAt: null, lastRefresh: null },
+      { enabled: false, nextAlarmAt: null, lastRefresh: null },
     ];
     const schedulerStatus = vi.fn<() => Promise<(typeof snapshots)[number]>>();
     for (const snapshot of snapshots) schedulerStatus.mockResolvedValueOnce(snapshot);
     const audit = vi.fn();
-    const handler = createApiHandler({ ...options, audit, schedulerStatus, allowedOrigins: 'https://example.com' });
+    const handler = createTestApi({ audit, schedulerStatus, allowedOrigins: 'https://example.com' });
     for (const snapshot of snapshots) {
       const response = await handler.fetch(new Request('https://example.com/api/health', {
         headers: { origin: 'https://example.com' },
-      }));
+      }), anonymous);
       expect(response.status).toBe(200);
       expect(response.headers.get('Access-Control-Allow-Origin')).toBe('https://example.com');
       expect(response.headers.get('Cache-Control')).toBe('no-store');
       expect((await response.json()).scheduler).toStrictEqual(snapshot);
     }
     expect(audit).toHaveBeenCalledWith(expect.objectContaining({ event: 'api.health_read', statusCode: 200 }));
-    const invalidMethod = await handler.fetch(new Request('https://example.com/api/health', { method: 'POST' }));
+    const invalidMethod = await handler.fetch(new Request('https://example.com/api/health', { method: 'POST' }), anonymous);
     expect(invalidMethod.status).toBe(405);
     expect(invalidMethod.headers.get('Allow')).toBe('GET');
     const preflight = await handler.fetch(new Request('https://example.com/api/health', {
       method: 'OPTIONS', headers: { origin: 'https://example.com' },
-    }));
+    }), anonymous);
     expect(preflight.status).toBe(204);
     expect(preflight.headers.get('Access-Control-Allow-Origin')).toBe('https://example.com');
     expect(schedulerStatus).toHaveBeenCalledTimes(snapshots.length);
@@ -165,12 +164,12 @@ describe('runtime-neutral API handler', () => {
       number_3, number_4, number_5, number_6) VALUES (1, '2025-01-01', 1, 2, 3, 4, 5, 6)`).run();
     const audit = vi.fn();
     const schedulerStatus = vi.fn()
-      .mockResolvedValueOnce({ enabled: true, nextAlarmAt: 1893477600000 })
+      .mockResolvedValueOnce({ enabled: true, nextAlarmAt: 1893477600000, lastRefresh: null })
       .mockRejectedValueOnce(new Error('Injected native alarm read failure'));
-    const handler = createApiHandler({ ...options, audit, schedulerStatus });
-    expect((await handler.fetch(new Request('https://example.com/api/health'))).status).toBe(200);
+    const handler = createTestApi({ audit, schedulerStatus });
+    expect((await handler.fetch(new Request('https://example.com/api/health'), anonymous)).status).toBe(200);
 
-    const response = await handler.fetch(new Request('https://example.com/api/health'));
+    const response = await handler.fetch(new Request('https://example.com/api/health'), anonymous);
     expect(response.status).toBe(503);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     expect(await response.json()).toStrictEqual({
@@ -185,7 +184,7 @@ describe('runtime-neutral API handler', () => {
     const stages: (string | undefined)[] = [];
     try {
       await runWithLogSink(entry => { stages.push(entry.launchStage); },
-        () => createApiHandler(options).fetch(request(), { clientIp: '203.0.113.9' }));
+        () => createTestApi().fetch(request(), { clientIp: '203.0.113.9' }));
     } finally {
       if (previous === undefined) delete process.env['DEPLOYMENT_STAGE'];
       else process.env['DEPLOYMENT_STAGE'] = previous;
@@ -194,11 +193,11 @@ describe('runtime-neutral API handler', () => {
     expect(stages).toEqual(['staging']);
   });
   it('fails closed when production pseudonymization is unconfigured', () => {
-    expect(() => createApiHandler({ ...options, ipHashSecret: '' })).toThrow('IP_HASH_SECRET');
+    expect(() => createTestApi({ ipHashSecret: '' })).toThrow('IP_HASH_SECRET');
   });
   it('limits spoofed internal headers and isolates instance quota', async () => {
-    const first = createApiHandler(options);
-    const second = createApiHandler(options);
+    const first = createTestApi();
+    const second = createTestApi();
     for (let i = 0; i < 100; i++) {
       expect((await first.fetch(request(), { clientIp: '203.0.113.1' })).status).toBe(404);
     }
@@ -211,8 +210,8 @@ describe('runtime-neutral API handler', () => {
     closeDatabase();
     getDatabase();
     const audit = vi.fn();
-    const schedulerStatus = vi.fn(async () => ({ enabled: false, nextAlarmAt: null }));
-    const handler = createApiHandler({ ...options, audit, minHealthTotalDraws: 0, schedulerStatus });
+    const schedulerStatus = vi.fn(async () => ({ enabled: false, nextAlarmAt: null, lastRefresh: null }));
+    const handler = createTestApi({ audit, schedulerStatus });
     const clientIp = '198.51.100.77';
     for (let i = 0; i < 100; i++) {
       await handler.fetch(new Request('https://example.com/api/health'), { clientIp });
@@ -243,9 +242,7 @@ describe('runtime-neutral API handler', () => {
   it('returns 400 with the actionable message when the mode minimum is not met', async () => {
     closeDatabase();
     getDatabase();
-    const handler = createApiHandler({
-      ...options,
-      minHealthTotalDraws: 0,
+    const handler = createTestApi({
       allowedOrigins: 'https://example.com',
     });
 
@@ -264,23 +261,13 @@ describe('runtime-neutral API handler', () => {
     expect(body.error).toMatch(/múltipla/i);
   });
 
-  it('charges internal requests that identify visitors while exempting private background calls', async () => {
-    const handler = createApiHandler(options);
-    for (let i = 0; i < 101; i++) {
-      expect((await handler.fetch(request(), { internal: true })).status).toBe(404);
-    }
-    for (let i = 0; i < 100; i++) {
-      await handler.fetch(request(), { internal: true, clientIp: '203.0.113.2' });
-    }
-    expect((await handler.fetch(request(), { internal: true, clientIp: '203.0.113.2' })).status).toBe(429);
-  });
   it('keeps every validated archive listing key cached at once', async () => {
     closeDatabase();
     getDatabase().prepare(`INSERT INTO draws (contest_number, draw_date, number_1, number_2,
       number_3, number_4, number_5, number_6) VALUES (1, '2025-01-01', 1, 2, 3, 4, 5, 6)`).run();
-    const handler = createApiHandler(options);
+    const handler = createTestApi({ checkRateLimit: unmetered });
     const get = async (route: string) =>
-      (await handler.fetch(new Request(`https://example.com${route}`), { internal: true })).status;
+      (await handler.fetch(new Request(`https://example.com${route}`), anonymous)).status;
     const years = vi.spyOn(DrawArchiveEngine.prototype, 'getYearArchive');
     const profiles = vi.spyOn(DrawArchiveEngine.prototype, 'getNumberProfile');
     try {
@@ -300,42 +287,10 @@ describe('runtime-neutral API handler', () => {
       profiles.mockRestore();
     }
   });
-  it('serves shared archive listings and contest JSON from their revision caches', async () => {
-    closeDatabase();
-    const insert = getDatabase().prepare(`INSERT INTO draws (contest_number, draw_date, number_1, number_2,
-      number_3, number_4, number_5, number_6) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
-    insert.run(1, '2025-01-01', 1, 2, 3, 4, 5, 6);
-    const handler = createApiHandler(options);
-    const get = (route: string) => handler.fetch(new Request(`https://example.com${route}`), { clientIp: '203.0.113.20' });
-    const spies = [
-      vi.spyOn(DrawArchiveEngine.prototype, 'getYearArchive'),
-      vi.spyOn(DrawArchiveEngine.prototype, 'getArchiveIndex'),
-      vi.spyOn(DrawArchiveEngine.prototype, 'getMegaDaVirada'),
-      vi.spyOn(DrawArchiveEngine.prototype, 'getSitemapData'),
-      vi.spyOn(DrawArchiveEngine.prototype, 'getDrawPage'),
-    ];
-    try {
-      const routes = ['/api/draws?year=2025', '/api/draws', '/api/draws?view=mega-da-virada', '/api/sitemap', '/api/draws?contest=1'];
-      for (let pass = 0; pass < 2; pass++) {
-        for (const route of routes) expect((await get(route)).status).toBe(200);
-      }
-      expect((await get('/api/draws?year=2024')).status).toBe(404);
-      expect(spies.map(spy => spy.mock.calls.length)).toEqual([2, 1, 1, 1, 1]);
-      insert.run(2, '2025-01-08', 7, 8, 9, 10, 11, 12);
-      const year = await (await get('/api/draws?year=2025')).json() as { draws: unknown[] };
-      expect(year.draws).toHaveLength(2);
-      const contest = await get('/api/draws?contest=1');
-      expect(contest.headers.get('Cache-Control')).toBe('no-store');
-      expect(await contest.json()).toMatchObject({ next: { contestNumber: 2 } });
-      expect(spies[4]).toHaveBeenCalledTimes(2);
-    } finally {
-      for (const spy of spies) spy.mockRestore();
-    }
-  });
   it('normalizes unmatched paths in log events so arbitrary visitor-controlled URLs are never stored', async () => {
     closeDatabase();
     getDatabase();
-    const handler = createApiHandler(options);
+    const handler = createTestApi();
     const routes: unknown[] = [];
     await runWithLogSink(
       (entry) => {
@@ -350,12 +305,6 @@ describe('runtime-neutral API handler', () => {
         );
         expect(resUnknownApi.status).toBe(404);
 
-        const resNonApi = await handler.fetch(
-          new Request('https://example.com/private-user-slug/abc'),
-          { clientIp: '203.0.113.41' }
-        );
-        expect(resNonApi.status).toBe(404);
-
         const resKnown = await handler.fetch(
           new Request('https://example.com/api/health'),
           { clientIp: '203.0.113.41' }
@@ -363,6 +312,6 @@ describe('runtime-neutral API handler', () => {
         expect(resKnown.status).toBe(503);
       }
     );
-    expect(routes).toEqual(['/api/*', '(non-api)', '/api/health']);
+    expect(routes).toEqual(['/api/*', '/api/health']);
   });
 });

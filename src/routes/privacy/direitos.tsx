@@ -84,7 +84,7 @@ function PrivacyRightsPage(): React.JSX.Element {
           <h2>{pt.privacyRights.anpdTitle}</h2>
           <p>{pt.privacyRights.anpdBody}</p>
           <p>
-            <a href={pt.privacyRights.anpdLinkHref} target="_blank" rel="noopener noreferrer">
+            <a href={pt.privacyRights.anpdLinkHref}>
               {pt.privacyRights.anpdLinkLabel}
             </a>
           </p>

@@ -17,10 +17,6 @@ for (const p of PRIME_NUMBERS) PRIME_TABLE[p] = 1;
 export class PrimeAnalysisEngine {
   private readonly db = getDatabase();
 
-  isPrime(num: number): boolean {
-    return num >= 1 && num <= 60 && PRIME_TABLE[num] === 1;
-  }
-
   getPrimeDistribution(): PrimeStats {
     const snap = getDrawSnapshot(this.db);
     const totalDraws = snap.count;

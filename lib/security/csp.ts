@@ -1,35 +1,20 @@
 export const HSTS_HEADER_VALUE = 'max-age=31536000; includeSubDomains; preload';
 
-export interface CspOptions {
-  isDev: boolean;
-  nonce?: string;
-  isSecure?: boolean;
-}
-
-export function buildCsp({ isDev, nonce, isSecure = true }: CspOptions): string {
-  const scriptSrc = isDev
-    ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
-    : `script-src 'self'${nonce ? ` 'nonce-${nonce}' 'strict-dynamic'` : ''}`;
-  const styleSrc = isDev
-    ? "style-src 'self' 'unsafe-inline'"
-    : `style-src 'self'${nonce ? ` 'nonce-${nonce}'` : ''}`;
-
+export function buildCsp({ nonce, isSecure = true }: { nonce: string; isSecure?: boolean }): string {
   const directives = [
     // Fetch directives - control where resources can be loaded from
     "default-src 'self'",
-    scriptSrc,
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
     // CSP3: when script-src-elem is present it fully replaces script-src for
     // <script> elements, with no fallback. Without 'strict-dynamic' here the
     // bare 'self' would be honoured, letting any same-origin script element load
     // with no nonce — strictly weaker than the script-src above. Repeating
     // 'strict-dynamic' makes 'self' inert and keeps one effective policy.
-    !isDev && nonce ? `script-src-elem 'self' 'nonce-${nonce}' 'strict-dynamic'` : null,
-    styleSrc,
+    `script-src-elem 'self' 'nonce-${nonce}' 'strict-dynamic'`,
+    `style-src 'self' 'nonce-${nonce}'`,
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
-    `connect-src 'self'${
-      isDev ? ' http://localhost:* https://localhost:* ws://localhost:*' : ''
-    }`,
+    "connect-src 'self'",
     "object-src 'none'",
     "frame-src 'none'",
     "worker-src 'self'",
@@ -43,13 +28,13 @@ export function buildCsp({ isDev, nonce, isSecure = true }: CspOptions): string 
     "frame-ancestors 'none'",
 
     // Only upgrade to HTTPS when actually served over HTTPS
-    !isDev && isSecure ? 'upgrade-insecure-requests' : null,
+    isSecure ? 'upgrade-insecure-requests' : null,
   ].filter(Boolean);
 
   return directives.join('; ');
 }
 
-export function buildSecurityHeaders(csp: string, isDev: boolean, isSecure = true): Record<string, string> {
+export function buildSecurityHeaders(csp: string, isSecure = true): Record<string, string> {
   const headers: Record<string, string> = {
     'Content-Security-Policy': csp,
     'Cross-Origin-Embedder-Policy': 'require-corp',
@@ -62,14 +47,14 @@ export function buildSecurityHeaders(csp: string, isDev: boolean, isSecure = tru
     'X-DNS-Prefetch-Control': 'off',
   };
 
-  if (!isDev && isSecure) {
+  if (isSecure) {
     headers['Strict-Transport-Security'] = HSTS_HEADER_VALUE;
   }
 
   return headers;
 }
 
-export function buildApiSecurityHeaders(isDev: boolean, isSecure = true): Record<string, string> {
+export function buildApiSecurityHeaders(isSecure = true): Record<string, string> {
   const headers: Record<string, string> = {
     // Dynamic JSON; never store in a shared/CDN cache. Prevents the edge from
     // serving a stale /api/health (and other endpoints) across deploys.
@@ -84,13 +69,9 @@ export function buildApiSecurityHeaders(isDev: boolean, isSecure = true): Record
     'X-DNS-Prefetch-Control': 'off',
   };
 
-  if (!isDev && isSecure) {
+  if (isSecure) {
     headers['Strict-Transport-Security'] = HSTS_HEADER_VALUE;
   }
 
   return headers;
-}
-
-export function isDevelopment(): boolean {
-  return process.env['NODE_ENV'] === 'development';
 }

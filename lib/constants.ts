@@ -15,8 +15,6 @@ export const MEGASENA_CONSTANTS = {
   MIN_NUMBER: 1,
   MAX_NUMBER: 60,
   NUMBERS_PER_BET: 6,
-  MIN_NUMBERS_MULTIPLE: 6,
-  MAX_NUMBERS_MULTIPLE: 20,
 } as const;
 
 // Bet Prices (as of July 2025 - Official CAIXA values after 20% increase)
@@ -77,7 +75,7 @@ export const BET_ALLOCATION = {
 export const BET_GENERATION_LIMITS = {
   MAX_BETS_PER_GENERATION: 200,
   // Optimized-mode DP complexity scales with budget; cap it to keep the
-  // single-threaded Bun API responsive and avoid OOM under load.
+  // single-threaded Durable Object responsive.
   OPTIMIZED_MAX_BUDGET: 20000,
   // Ceiling for every other mode. Shared by the client form and the API schema
   // so the UI never offers a budget the server will reject.

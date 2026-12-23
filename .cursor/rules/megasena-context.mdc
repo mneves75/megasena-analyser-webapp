@@ -2,158 +2,83 @@
 
 ## Project Overview
 
-Statistical analyzer for Brazil's Mega-Sena lottery, built with TanStack Start, React 19,
-TypeScript, and SQLite. It fetches historical draws from the official CAIXA API into a
-local database, runs frequency/pattern statistics, and generates budget-constrained
-betting strategies. It makes **no predictions** — lottery outcomes are random and the
-UI must say so. User-facing copy is pt-BR.
+Statistical analyzer for Brazil's Mega-Sena lottery. It stores the official CAIXA draws, computes
+frequency and pattern statistics, and generates budget-constrained bets. It makes **no
+predictions** — lottery outcomes are random and the UI must say so. User-facing copy is pt-BR.
 
 `AGENTS.md` at the repo root is the canonical agent contract; this file is a summary.
-Worker retry count and alarm scheduling share one storage transaction. Preserve
-`DAILY_REFRESH_ENABLED=1` only in production; staging uses `0` and empty Crons.
-Disabled objects cancel existing native alarms, ignore stale deliveries and allow
-private one-off refresh without scheduling retries.
-After production acceptance and verified backup/restoration, the isolated
-`cloudflare/staging-off/` unit returns `410` and deletes the staging namespace.
-Its explicit account/mode guards and fresh deletion preflight are required;
-the next release provisions a new namespace. See `docs/DEPLOY.md`.
-Worker `/api/health` reports only `scheduler.enabled` and native `scheduler.nextAlarmAt`
-(epoch milliseconds or null), reread even when disabled. Bun omits it; lookup failures
-use the existing 503/no-store path. A snapshot is not proof of past inactivity, and
-health probes themselves write audit/log records. Preserve
-configured audit/log retention per environment before migrating retained rows;
-defaults remain 400/30 days. See `docs/DEPLOY.md` for build inputs and acceptance.
-`lib/site-domains.json` owns canonical/alias hostnames. The Worker preserves alias
-redirects only in production; `CLOUDFLARE_BIND_CUSTOM_DOMAINS=1` explicitly enables
-domain attachment after data and rollback acceptance. Ordinary builds do not cut DNS.
 
 ## Architecture
 
-- **Framework**: TanStack Start (`@tanstack/react-start` + `@tanstack/react-router`) over `@cloudflare/vite-plugin` (`src/routes/` holds routes, `src/lib/*.server.ts` holds `.handler()` dynamic-imported server loaders)
-- **API**: `lib/api/handler.ts` owns the shared contract. The local Bun adapter
-  `server.ts` listens on port 3201. The production and staging Worker uses private `DATA` binding to `MegaSenaData`.
-- **CSP & Edge Cache**: `cloudflare/worker.ts` mints the per-request CSP nonce (`src/lib/csp-nonce.ts`), applies page security headers (`buildCsp` + `buildSecurityHeaders`), drops scanner probes with fast 404 (`lib/security/scanner-guard.ts`), serves pre-rendered PNGs from `ASSETS` with pure-TS PNG fallback, and wraps cacheable HTML in `lib/cloudflare/edge-cache.ts`; the API handler uses `buildApiSecurityHeaders`.
-- **Database**: SQLite via Bun's native `bun:sqlite` (not `better-sqlite3`), WAL mode,
-  migrations in `db/migrations/`
-- **Runtime**: Bun `>=1.4.2` for local scripts/SQLite; production and staging Cloudflare paths use Workers
-  with TanStack Start/Vite and SQLite Durable Object storage (with lazy seed bootstrap in `cloudflare/data-object.ts`).
-- **Deps**: pnpm 11 (`pnpm-lock.yaml`); overrides live in `pnpm-workspace.yaml`
-- **Styling**: Tailwind CSS 4 with a semantic-token design system (`src/styles/globals.css`)
-- **Type Safety**: strict TypeScript throughout
+- **Worker**: `cloudflare/worker.ts` is the whole site. It drops scanner probes, serves images from
+  `ASSETS`, mints the per-request CSP nonce, and wraps pages in `lib/cloudflare/edge-cache.ts`.
+- **Pages**: TanStack Start routes in `src/routes/`, rendered as finished HTML by `src/server.tsx`
+  without hydration. `src/client.ts` runs the site-wide controls through `data-action`; React
+  reaches the browser only for the generator (`src/generator-island.tsx`).
+- **API**: `lib/api/handler.ts`, running inside the Durable Object `MegaSenaData`
+  (`cloudflare/data-object.ts`). Pages read it through `lib/cloudflare/api-transport.ts`.
+- **Database**: SQLite in the Durable Object, migrations in `db/migrations/`. The Bun scripts use a
+  separate `bun:sqlite` file through `lib/db.ts`; Vitest uses an in-memory `node:sqlite` database.
+- **Styling**: Tailwind CSS 4 with semantic tokens (`src/styles/globals.css`).
+
+## Production Data
+
+- `db/seed/draws.json` fills an empty database. With the daily refresh on (production only), each
+  new build also adds the seed's newer draws and never rewrites an existing row.
+- The Durable Object asks CAIXA for new draws at 06:00 UTC with up to three retries, but CAIXA can
+  refuse the Worker. The reliable path is a new seed plus a release (`docs/DEPLOY.md`).
+- `/api/health` answers `healthy` even when the refresh fails; read `scheduler.lastRefresh`.
+  Probes spend quota and write audit/log rows.
+- A database restore follows the mandatory four steps in `docs/DEPLOY.md`.
+- `cloudflare/staging-off/` returns `410` and deletes the staging namespace. It needs the
+  preflight in `docs/DEPLOY.md`.
+
+## Edge Cache
+
+Keys combine `APP_VERSION`, `BUILD_ID` (new on every build) and the draws revision, so a deploy or
+a new draw never reuses old pages. HTML is stored only with exactly one `EdgeCacheable` marker.
+Queries, cookies, authorization, range and conditional headers bypass it, and clients receive
+`no-store`. Contracts: `docs/perf/CACHE.md`.
 
 ## Key Modules
 
-### Database (`lib/db.ts`)
-
-- Connection management with WAL mode, migration runner, prepared statements
-- Under Vitest, opens an in-memory `node:sqlite` database with the real migrations
-
-### Analytics Engine (`lib/analytics/`)
-
-- `statistics.ts`: frequency analysis and pattern detection
-- `bet-generator.ts`: strategy-based bet generation + DP bet-size optimizer
-- Focused engines: delay, decade, pair, parity, prime, streak, sum, time-series,
-  prize-correlation, all reading the revision-keyed `DrawSnapshot` (`draw-snapshot.ts`)
-- `lib/state-machines/`: explicit pure FSMs, invariants proven in `tests/formal/`
-
-### API Layer (`lib/api/`)
-
-- `caixa-client.ts`: CAIXA integration with retry and progressive rate limiting
-- `response-cache.ts`: contest-response cache keyed by app version and draws revision
-- `lib/cloudflare/edge-cache.ts`: Worker Cache API layer for social images,
-  `sitemap.xml`, `llms.txt`, canonical archive HTML and the pages `/`, `/dashboard`,
-  `/dashboard/statistics`, `/resultados`, `/numeros` and `/mega-da-virada`; HTML is stored
-  only with exactly one `EdgeCacheable` completeness marker (MISS streams via `tee()`; metadata in `<head>` for all via `htmlLimitedBots: /.*/`; no-User-Agent HTML bypasses). Keyed by `APP_VERSION` and
-  the draws revision (`MegaSenaData.drawsVersion()` = `<object APP_VERSION>:<revision>`). HTML requests with any nonempty query bypass reads and writes;
-  query-independent image/index routes retain path-only keys.
-  Static pages (`/about`, `/privacy`, `/privacy/direitos`, `/terms`) key by build and UTC year
-  with no DO RPC. Draws-keyed HITs use a revision pointer (30 s fresh, single-flight
-  revalidation to 120 s; a MISS stores under the revision it read and advances `fetchedAt` in
-  `writeColoVersion` as a timestamp fence against delayed cross-isolate RPCs; a DB
-  restore requires pausing with `DAILY_REFRESH_ENABLED=0` override + verifying `/api/health`,
-  restoring, deploying a fresh post-restore `APP_VERSION` to 100% before writes, then
-  re-enabling; `docs/perf/CACHE.md`).
-  Unmatched API routes normalize to `/api/*` (or `(non-api)`) in `log_events`.
-  HTML HITs rewrite the CSP nonce in headers and body; clients
-  receive `no-store`. Compressed HTML and unkeyed `Vary` responses are not stored.
-  Authorization, cookies, framework navigation, range/conditional headers and
-  `_rsc` bypass reads and writes. Bump `APP_VERSION` (from `package.json`'s version)
-  whenever renderers change.
-
-### Security (`lib/security/`)
-
-- `csp.ts` builds both the page CSP (nonce-based; `buildCsp` + `buildSecurityHeaders`
-  in `proxy.ts`) and the API header set (`buildApiSecurityHeaders` in `lib/api/handler.ts`)
-- `pseudonymize.ts` HMACs client IPs with `IP_HASH_SECRET`
-
-### UI Components (`components/`, `src/components/`)
-
-- A hand-written `Button` in `components/ui/` (no shadcn/ui), `number-field.tsx` (the 6×10 field of sixty), `figures.tsx` (server-rendered SVG `Bar`/`Columns`; no chart library), `error-state.tsx`, and the archive vocabulary in `src/components/archive-ui.tsx`, `src/components/latest-draw-figure.tsx`, `src/components/edge-cacheable.tsx`, `src/components/generator-form.tsx`
-- Design tokens in `src/styles/globals.css`
-
-## Important Patterns
-
-### Database Queries
-
-Always use prepared statements:
-
-```typescript
-db.prepare('SELECT * FROM draws WHERE contest_number = ?').get(number)
-```
-
-Batch large ingestions in a single transaction with rollback, and run
-`scripts/optimize-db.ts` after big pulls.
-
-### Bet Generation Strategies
-
-`BetStrategy` in `lib/analytics/bet-generator.types.ts`: `random`, `hot_numbers`,
-`cold_numbers`, `balanced`, `fibonacci`.
-
-### Design System
-
-- Use semantic tokens (`bg-background`, `text-foreground`, `bg-card`)
-- Never hardcode colors (`text-white`, `bg-blue-500`)
-- Edit `app/globals.css` / `tailwind.config.cjs` before touching components
+- `lib/analytics/`: engines that read one revision-keyed `DrawSnapshot` (`draw-snapshot.ts`), and
+  `bet-generator.ts` (strategies plus the DP bet-size optimizer)
+- `lib/state-machines/`: pure state machines, proven in `tests/formal/` and `docs/formal/`
+- `lib/api/`: handler, archive contract, CAIXA client, response cache
+- `lib/rate-limit.ts`: the only limiter, in SQL. `lib/row-writer.ts`: audit and log writer
+- `lib/security/`: CSP and headers, IP pseudonymization, scanner guard, metadata sanitizer
+- `components/`, `src/components/`: hand-written UI and server-rendered SVG figures; no component
+  or chart library
 
 ## Common Tasks
 
-Generator error/decimal-budget and shutdown invariants follow `AGENTS.md`.
-ChatGPT Search eligibility and measurement follow `docs/CHATGPT-SEARCH.md`;
-preserve the absence of acquisition analytics.
-
-### Add New Strategy
+### Add a Strategy
 
 1. Extend `BetStrategy` in `lib/analytics/bet-generator.types.ts`
-2. Handle it in the generator in `lib/analytics/bet-generator.ts`
-3. Expose it in the generator UI and in the `lib/api/handler.ts` request schema
+2. Handle it in `lib/analytics/bet-generator.ts`
+3. Expose it in the generator UI and in the request schema of `lib/api/handler.ts`
 
 ### Add an API Endpoint
 
-Add it to `lib/api/handler.ts` with Zod validation — never to `app/`.
+Add one record to `routes` in `lib/api/handler.ts` and validate its input there — never a file in
+`src/routes/`.
 
-### Modify Schema
+### Modify the Schema
 
-1. Add a migration in `db/migrations/`
-2. Run `bun run db:migrate`
-3. Update TypeScript types as needed
+1. Add a migration in `db/migrations/` and register it in `cloudflare/data-object.ts`
+2. Run `bun run db:migrate` for the local file and `bun run test:cloudflare` for the Worker
+3. Update the TypeScript types
 
-For the staging Worker, register the migration in `cloudflare/data-object.ts` and
-verify it with `bun run test:cloudflare`; the Bun CLI does not migrate remote storage.
+### Change the UI
 
-## Testing
-
-- Vitest: `tests/lib/`, `tests/components/`, `tests/routes/`, `tests/scripts/`, `tests/formal/`, `tests/properties/`, `tests/cloudflare/`; legacy Playwright specs in `tests/app/`
-- Coverage thresholds over `components/**` and `lib/**` ratchet toward 80% (`vitest.config.ts`)
-- `bun run test -- --run`
-- `bun run test:sqlite` verifies real SQLite delay analytics through the guarded disposable fixture reset.
-- For UI verification, use Argent Chromium (`bun run test:argent` and `qa-generator-ptbr-budget`).
-
-The Cloudflare path adds `build:cloudflare`, `build:cloudflare:production` and `test:cloudflare` for Worker/DO runtime evidence, including persistence, atomic ingestion and private-binding controls. Run Argent against this runtime. Existing coverage and Bun SQLite gates remain binding.
+Use semantic tokens (`bg-background`, `text-foreground`), never hardcoded colors, and edit
+`src/styles/globals.css` before touching components. Always use prepared statements for SQL.
 
 ## Security Considerations
 
-- Never commit `.env` files; the database file is git-ignored
-- `IP_HASH_SECRET` (≥32 chars) required in production — the server exits without it
-- Zod validation on every API input; rate limiting 100 req/min per network (IPv6 /64, IPv4 address; `rateLimitSubject`)
-- Audit/log retention hard-deletes rows by design (`audit:prune`, `log:prune`); otherwise only
-  expired rate-limit windows, the rebuilt pair cache and the e2e fixture are cleared with DELETE
+- Never commit `.env` files; the local database file is git-ignored
+- `IP_HASH_SECRET` (≥32 chars) is always required; the API does not start without it
+- The visitor's address comes only from `cf-connecting-ip`; 100 req/min per IPv4 address or IPv6 /64
+- Audit rows live 400 days and log rows 30 days by default
+- Preserve the absence of acquisition analytics (`docs/CHATGPT-SEARCH.md`)

@@ -11,7 +11,7 @@ export default defineConfig(({ mode }) => {
   return {
   worker: defineWorker({
     name,
-    // Apply only after the retained-data and rollback acceptance gates pass.
+    // Moves the public domains, so only when asked for.
     ...(process.env['CLOUDFLARE_BIND_CUSTOM_DOMAINS'] === '1' ? {
       domains: isProduction ? [siteDomains.primaryDomain, ...siteDomains.redirectDomains] : [`staging.${siteDomains.primaryDomain}`],
     } : {}),
@@ -24,8 +24,9 @@ export default defineConfig(({ mode }) => {
       DATA: bindings.durableObject({ worker: name, exportName: 'MegaSenaData' }),
       IP_HASH_SECRET: bindings.secret(),
       APP_VERSION: bindings.text(pkg.version),
+      // Cached HTML names this build's hashed files, so it must not outlive the build.
+      BUILD_ID: bindings.text(Date.now().toString(36)),
       NODE_ENV: bindings.text('production'),
-      ENVIRONMENT: bindings.text('production'),
       DEPLOYMENT_STAGE: bindings.text(isProduction ? 'production' : 'staging'),
       // An omitted production binding retains the API's canonical-origin default.
       ...(isProduction && allowedOrigins === undefined ? {} : {
@@ -35,7 +36,6 @@ export default defineConfig(({ mode }) => {
       DAILY_REFRESH_ENABLED: bindings.text(isProduction ? '1' : '0'),
       AUDIT_RETENTION_DAYS: bindings.text(process.env[isProduction ? 'CLOUDFLARE_PRODUCTION_AUDIT_RETENTION_DAYS' : 'CLOUDFLARE_STAGING_AUDIT_RETENTION_DAYS'] ?? '400'),
       LOG_RETENTION_DAYS: bindings.text(process.env[isProduction ? 'CLOUDFLARE_PRODUCTION_LOG_RETENTION_DAYS' : 'CLOUDFLARE_STAGING_LOG_RETENTION_DAYS'] ?? '30'),
-      TRUSTED_CLIENT_IP_HEADER: bindings.text('cf-connecting-ip'),
     },
     exports: { MegaSenaData: exports.durableObject({ storage: 'sqlite' }) },
     // MegaSenaData owns the persisted daily alarm; retire existing Cron registrations separately.

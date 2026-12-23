@@ -1,5 +1,4 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { createServerFn } from '@tanstack/react-start';
 import { PageJsonLd } from '@/components/seo/page-json-ld';
 import { buildPageMetadata } from '@/lib/seo/metadata';
 import { generateResultsDatasetSchema, type BreadcrumbItem } from '@/lib/seo/schemas';
@@ -9,13 +8,13 @@ import { countLabel, dezena, joinPtBr, senaOutcome } from '@/src/lib/format';
 import {
   AnswerSummary,
   ArchiveFreshness,
-  ArchiveLink,
   Breadcrumbs,
   DrawsTable,
   FactList,
   PageTitle,
   RandomnessNote,
   SectionHeading,
+  TableColumns,
   TableFrame,
   cellClass,
   inlineLinkClass,
@@ -33,10 +32,8 @@ const BREADCRUMBS: BreadcrumbItem[] = [
   { name: 'Resultados', url: PATH },
 ];
 
-const getArchiveIndexFn = createServerFn({ method: 'GET' }).handler(() => loadArchiveIndex());
-
 export const Route = createFileRoute('/resultados/')({
-  loader: () => getArchiveIndexFn(),
+  loader: () => loadArchiveIndex(),
   head: () =>
     buildPageMetadata({
       path: PATH,
@@ -106,9 +103,9 @@ function ResultsHubPage(): React.JSX.Element {
               <p className="tabular-nums text-muted-foreground">
                 Sorteio de {formatDate(latest.drawDate)}
               </p>
-              <ArchiveLink href={`/concurso/${latest.contestNumber}`} className={inlineLinkClass}>
+              <a href={`/concurso/${latest.contestNumber}`} className={inlineLinkClass}>
                 Ver prêmios e análise do concurso {latest.contestNumber}
-              </ArchiveLink>
+              </a>
             </LatestDrawFigure>
           </section>
         ) : null}
@@ -158,6 +155,7 @@ function ResultsHubPage(): React.JSX.Element {
           <TableFrame label="Resultados da Mega-Sena por ano">
             <table className={tableClass}>
               <caption className="sr-only">Resultados da Mega-Sena por ano</caption>
+              <TableColumns widths={['w-[22%]', 'w-[30%]', 'w-[26%]', 'w-[22%]']} />
               <thead>
                 <tr>
                   <th scope="col" className={thClass}>
@@ -178,9 +176,9 @@ function ResultsHubPage(): React.JSX.Element {
                 {years.map((summary) => (
                   <tr key={summary.year}>
                     <th scope="row" className={cellClass}>
-                      <ArchiveLink href={`/resultados/${summary.year}`} className={inlineLinkClass}>
+                      <a href={`/resultados/${summary.year}`} className={inlineLinkClass}>
                         {summary.year}
-                      </ArchiveLink>
+                      </a>
                     </th>
                     <td className={cn(cellClass, 'text-right')}>
                       {formatNumber(summary.drawCount)}
@@ -196,15 +194,15 @@ function ResultsHubPage(): React.JSX.Element {
       ) : null}
 
       <nav aria-label="Mais estatísticas" className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-        <ArchiveLink href="/mega-da-virada" className={inlineLinkClass}>
+        <a href="/mega-da-virada" className={inlineLinkClass}>
           Todas as edições da Mega da Virada
-        </ArchiveLink>
-        <ArchiveLink href="/numeros" className={inlineLinkClass}>
+        </a>
+        <a href="/numeros" className={inlineLinkClass}>
           Frequência de cada número
-        </ArchiveLink>
-        <ArchiveLink href="/dashboard/statistics" className={inlineLinkClass}>
+        </a>
+        <a href="/dashboard/statistics" className={inlineLinkClass}>
           Estatísticas detalhadas
-        </ArchiveLink>
+        </a>
       </nav>
 
       <RandomnessNote />

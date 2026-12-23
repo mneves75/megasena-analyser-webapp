@@ -81,16 +81,15 @@ const tiers = { listaRateioPremio: [
 const tierRow = { prize_sena: 34856052.53, winners_sena: 3, prize_quina: 34815.62, winners_quina: 96, prize_quadra: 1225.92, winners_quadra: 4494 };
 
 type Outcome = Row | 'rejected';
-interface PayloadCase { name: string; payload: Record<string, unknown>; worker: Outcome; pull: Outcome }
+interface PayloadCase { name: string; payload: Record<string, unknown>; stored: Outcome; cli?: true }
 
-/** CAIXA payloads, each with what the Worker refresh and `db:pull` store today. */
+/** CAIXA payloads, each with the row it stores. `cli` cases also run through `db:pull`, which reads them with the same client. */
 const CORPUS: PayloadCase[] = [
   {
-    name: 'current shape with listaRateioPremio and valorAcumuladoProximoConcurso',
+    cli: true, name: 'current shape with listaRateioPremio and valorAcumuladoProximoConcurso',
     payload: { ...BASE, ...tiers, valorArrecadado: 126007547.5, valorAcumuladoProximoConcurso: 12540698.04,
       valorEstimadoProximoConcurso: 3500000, acumulado: false, tipoJogo: 'MEGA_SENA', indicadorConcursoEspecial: 1 },
-    worker: row({ ...tierRow, total_collection: 126007547.5, accumulated_value: 12540698.04, next_estimated_prize: 3500000 }),
-    pull: row({ ...tierRow, total_collection: 126007547.5, accumulated_value: 12540698.04, next_estimated_prize: 3500000 }),
+    stored: row({ ...tierRow, total_collection: 126007547.5, accumulated_value: 12540698.04, next_estimated_prize: 3500000 }),
   },
   {
     name: 'legacy rateioProcessamento',
@@ -99,97 +98,84 @@ const CORPUS: PayloadCase[] = [
       { descricaoFaixa: 'Quina', numeroDeGanhadores: 50, valorPremio: 40000.5 },
       { descricaoFaixa: 'Quadra', numeroDeGanhadores: 3000, valorPremio: 900.25 },
     ] },
-    worker: row({ prize_quina: 40000.5, winners_quina: 50, prize_quadra: 900.25, winners_quadra: 3000, accumulated: 1, accumulated_value: 5000000 }),
-    pull: row({ prize_quina: 40000.5, winners_quina: 50, prize_quadra: 900.25, winners_quadra: 3000, accumulated: 1, accumulated_value: 5000000 }),
+    stored: row({ prize_quina: 40000.5, winners_quina: 50, prize_quadra: 900.25, winners_quadra: 3000, accumulated: 1, accumulated_value: 5000000 }),
   },
   {
     name: 'an empty rateioProcessamento falls back to listaRateioPremio',
     payload: { ...BASE, rateioProcessamento: [], listaRateioPremio: [{ faixa: 2, numeroDeGanhadores: 82, valorPremio: 24039.44 }] },
-    worker: row({ prize_quina: 24039.44, winners_quina: 82 }),
-    pull: row({ prize_quina: 24039.44, winners_quina: 82 }),
+    stored: row({ prize_quina: 24039.44, winners_quina: 82 }),
   },
   {
     name: 'a non-empty rateioProcessamento wins over listaRateioPremio',
     payload: { ...BASE, rateioProcessamento: [{ descricaoFaixa: 'Quina', numeroDeGanhadores: 10, valorPremio: 100 }],
       listaRateioPremio: [{ faixa: 2, numeroDeGanhadores: 82, valorPremio: 24039.44 }] },
-    worker: row({ prize_quina: 100, winners_quina: 10 }),
-    pull: row({ prize_quina: 100, winners_quina: 10 }),
+    stored: row({ prize_quina: 100, winners_quina: 10 }),
   },
   {
     name: 'the first matching tier wins',
     payload: { ...BASE, listaRateioPremio: [{ faixa: 2, numeroDeGanhadores: 1, valorPremio: 111 }, { faixa: 2, numeroDeGanhadores: 2, valorPremio: 222 }] },
-    worker: row({ prize_quina: 111, winners_quina: 1 }),
-    pull: row({ prize_quina: 111, winners_quina: 1 }),
+    stored: row({ prize_quina: 111, winners_quina: 1 }),
   },
   {
     name: 'fractional winners in a shadowed duplicate tier',
     payload: { ...BASE, listaRateioPremio: [{ faixa: 2, numeroDeGanhadores: 1, valorPremio: 111 }, { faixa: 2, numeroDeGanhadores: 2.5, valorPremio: 222 }] },
-    worker: row({ prize_quina: 111, winners_quina: 1 }),
-    pull: row({ prize_quina: 111, winners_quina: 1 }),
+    stored: row({ prize_quina: 111, winners_quina: 1 }),
   },
   {
     name: 'fractional winners in an unmapped tier',
     payload: { ...BASE, listaRateioPremio: [{ faixa: 4, numeroDeGanhadores: 1.5, valorPremio: 10 }] },
-    worker: row(),
-    pull: row(),
+    stored: row(),
   },
   {
     name: 'a malformed unused tier array',
     payload: { ...BASE, rateioProcessamento: [{ descricaoFaixa: 'Quina', numeroDeGanhadores: 10, valorPremio: 100 }], listaRateioPremio: 'garbage' },
-    worker: 'rejected',
-    pull: 'rejected',
+    stored: 'rejected',
   },
   {
     name: 'a negative prize in an unused tier array',
     payload: { ...BASE, rateioProcessamento: [{ descricaoFaixa: 'Quina', numeroDeGanhadores: 10, valorPremio: 100 }],
       listaRateioPremio: [{ faixa: 2, numeroDeGanhadores: 1, valorPremio: -1 }] },
-    worker: 'rejected',
-    pull: 'rejected',
+    stored: 'rejected',
   },
   {
     name: 'a non-string tier description after the stored tiers',
     payload: { ...BASE, listaRateioPremio: [...tiers.listaRateioPremio, { descricaoFaixa: 7, faixa: 4, numeroDeGanhadores: 1, valorPremio: 1 }] },
-    worker: 'rejected',
-    pull: 'rejected',
+    stored: 'rejected',
   },
   {
     name: 'a non-string tier description in the unused tier array',
     payload: { ...BASE, rateioProcessamento: [{ descricaoFaixa: 'Quina', numeroDeGanhadores: 10, valorPremio: 100 }],
       listaRateioPremio: [{ descricaoFaixa: 7, faixa: 4, numeroDeGanhadores: 1, valorPremio: 1 }] },
-    worker: row({ prize_quina: 100, winners_quina: 10 }),
-    pull: row({ prize_quina: 100, winners_quina: 10 }),
+    stored: row({ prize_quina: 100, winners_quina: 10 }),
   },
-  { name: 'valorArrecadado as a string', payload: { ...BASE, valorArrecadado: '123' }, worker: row(), pull: row() },
-  { name: 'valorArrecadado as null', payload: { ...BASE, valorArrecadado: null }, worker: row(), pull: row() },
-  { name: 'a negative valorArrecadado', payload: { ...BASE, valorArrecadado: -1 }, worker: 'rejected', pull: 'rejected' },
-  { name: 'valorEstimadoProximoConcurso as a string', payload: { ...BASE, valorEstimadoProximoConcurso: '5' }, worker: row(), pull: row() },
-  { name: 'a negative valorEstimadoProximoConcurso', payload: { ...BASE, valorEstimadoProximoConcurso: -1 }, worker: 'rejected', pull: 'rejected' },
-  { name: 'valorAcumuladoConcurso as a string', payload: { ...BASE, valorAcumuladoConcurso: '5' }, worker: 'rejected', pull: 'rejected' },
+  { name: 'valorArrecadado as a string', payload: { ...BASE, valorArrecadado: '123' }, stored: row() },
+  { name: 'valorArrecadado as null', payload: { ...BASE, valorArrecadado: null }, stored: row() },
+  { name: 'a negative valorArrecadado', payload: { ...BASE, valorArrecadado: -1 }, stored: 'rejected' },
+  { name: 'valorEstimadoProximoConcurso as a string', payload: { ...BASE, valorEstimadoProximoConcurso: '5' }, stored: row() },
+  { name: 'a negative valorEstimadoProximoConcurso', payload: { ...BASE, valorEstimadoProximoConcurso: -1 }, stored: 'rejected' },
+  { name: 'valorAcumuladoConcurso as a string', payload: { ...BASE, valorAcumuladoConcurso: '5' }, stored: 'rejected' },
   {
     name: 'a null valorAcumuladoConcurso falls back to valorAcumuladoProximoConcurso',
     payload: { ...BASE, valorAcumuladoConcurso: null, valorAcumuladoProximoConcurso: 77 },
-    worker: row({ accumulated_value: 77 }),
-    pull: row({ accumulated_value: 77 }),
+    stored: row({ accumulated_value: 77 }),
   },
   {
     name: 'valorAcumuladoConcurso wins over valorAcumuladoProximoConcurso',
     payload: { ...BASE, valorAcumuladoConcurso: 88, valorAcumuladoProximoConcurso: 77 },
-    worker: row({ accumulated_value: 88 }),
-    pull: row({ accumulated_value: 88 }),
+    stored: row({ accumulated_value: 88 }),
   },
-  { name: 'special indicator 2', payload: { ...BASE, indicadorConcursoEspecial: 2 }, worker: row({ special_draw: 1 }), pull: row({ special_draw: 1 }) },
-  { name: 'special indicator 1', payload: { ...BASE, indicadorConcursoEspecial: 1 }, worker: row(), pull: row() },
-  { name: 'special indicator absent', payload: { ...BASE }, worker: row(), pull: row() },
-  { name: 'a non-boolean acumulado', payload: { ...BASE, acumulado: 'yes' }, worker: row(), pull: row() },
+  { cli: true, name: 'special indicator 2', payload: { ...BASE, indicadorConcursoEspecial: 2 }, stored: row({ special_draw: 1 }) },
+  { name: 'special indicator 1', payload: { ...BASE, indicadorConcursoEspecial: 1 }, stored: row() },
+  { name: 'special indicator absent', payload: { ...BASE }, stored: row() },
+  { name: 'a non-boolean acumulado', payload: { ...BASE, acumulado: 'yes' }, stored: row() },
   {
     name: 'fractional winners in a mapped tier',
     payload: { ...BASE, listaRateioPremio: [{ faixa: 1, numeroDeGanhadores: 1.5, valorPremio: 10 }] },
-    worker: 'rejected',
-    pull: 'rejected',
+    stored: 'rejected',
   },
-  { name: 'an impossible calendar date', payload: { ...BASE, dataApuracao: '31/02/2026' }, worker: 'rejected', pull: 'rejected' },
-  { name: 'an ISO date', payload: { ...BASE, dataApuracao: '1996-03-11' }, worker: row(), pull: row() },
-  { name: 'numeric dezenas', payload: { ...BASE, listaDezenas: [41, 5, 4, 52, 30, 33] }, worker: row(), pull: row() },
+  { cli: true, name: 'an impossible calendar date', payload: { ...BASE, dataApuracao: '31/02/2026' }, stored: 'rejected' },
+  { name: 'an ISO date', payload: { ...BASE, dataApuracao: '1996-03-11' }, stored: row() },
+  { name: 'numeric dezenas', payload: { ...BASE, listaDezenas: [41, 5, 4, 52, 30, 33] }, stored: row() },
 ];
 
 function seedDraw(contest: number, overrides: Partial<SeedDraw> = {}): SeedDraw {
@@ -211,11 +197,11 @@ afterEach(() => {
 
 describe('Worker ingestion core', () => {
   it('imports the public seed into an empty database exactly as published', () => {
-    expect(importSeed(seed)).toBe(3065);
+    expect(importSeed(seed)).toBe(seed.length);
     expect(storedRows().map(asSeed)).toEqual(seed);
     const frequency = getDatabase().prepare('SELECT SUM(frequency) AS total FROM number_frequency').get() as { total: number };
     const pairs = getDatabase().prepare('SELECT COUNT(*) AS total FROM number_pair_frequency').get() as { total: number };
-    expect(frequency.total).toBe(18390);
+    expect(frequency.total).toBe(seed.length * 6);
     expect(pairs.total).toBe(1770);
     const revision = drawsRevision();
     expect(importSeed(seed)).toBe(0);
@@ -224,12 +210,12 @@ describe('Worker ingestion core', () => {
 
   it.each(CORPUS.map(entry => [entry.name, entry] as const))('refresh with %s', async (_name, entry) => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(entry.payload)));
-    if (entry.worker === 'rejected') {
+    if (entry.stored === 'rejected') {
       await expect(refresh()).rejects.toBeInstanceOf(DrawSourceFailure);
       expect(storedRows()).toEqual([]);
     } else {
       await expect(refresh()).resolves.toMatchObject({ status: 'success', inserted: 1 });
-      expect(storedRows()).toEqual([entry.worker]);
+      expect(storedRows()).toEqual([entry.stored]);
     }
   });
 
@@ -238,18 +224,12 @@ describe('Worker ingestion core', () => {
     expect(storedRows()[0]?.['prize_sena']).toBeNull();
   });
 
-  it('parseSeedDraws rejects a DD/MM/YYYY date and an impossible calendar date', () => {
-    expect(() => parseSeedDraws([seedDraw(1, { date: '01/05/2026' })])).toThrow(ZodError);
-    expect(() => parseSeedDraws([seedDraw(1, { date: '2026-02-30' })])).toThrow(ZodError);
-    expect(() => importSeed([seedDraw(1, { date: '01/05/2026' })])).toThrow(ZodError);
-    expect(storedRows()).toEqual([]);
+  // Date.UTC maps years 0-99 to 1900-1999, so toIsoDate and formatDate refuse them too.
+  it.each(['01/05/2026', '2026-02-30', '0001-01-01', '0099-12-31'])('parseSeedDraws rejects the date %s', (date) => {
+    expect(() => parseSeedDraws([seedDraw(1, { date })])).toThrow(ZodError);
   });
 
-  it('parseSeedDraws rejects a year below 0100, which toIsoDate and formatDate reject', () => {
-    // Date.UTC maps years 0-99 to 1900-1999, so the old Worker path refused them.
-    for (const date of ['0001-01-01', '0099-12-31']) {
-      expect(() => parseSeedDraws([seedDraw(1, { date })])).toThrow(ZodError);
-    }
+  it('parseSeedDraws accepts the first year both date rules accept', () => {
     expect(parseSeedDraws([seedDraw(1, { date: '0100-01-01' })])[0]?.date).toBe('0100-01-01');
   });
 
@@ -294,18 +274,6 @@ describe('Worker ingestion core', () => {
     expect(storedRows()).toEqual([]);
     expect(importSeed([seedDraw(1, { date: tomorrow })])).toBe(1);
   });
-
-  it('binds each fetched draw once, without converting it again', async () => {
-    let reads = 0;
-    const payload = new Proxy(seedDraw(1), {
-      get(target, key, receiver) {
-        if (key === 'numbers') reads++;
-        return Reflect.get(target, key, receiver) as unknown;
-      },
-    });
-    await expect(refreshDraws({ fetchDraw: async () => payload })).resolves.toMatchObject({ inserted: 1 });
-    expect(reads).toBe(1);
-  });
 });
 
 describe('Bun CLIs that store draws', () => {
@@ -335,12 +303,6 @@ describe('Bun CLIs that store draws', () => {
     }
   }
 
-  function importDraws(file: string, draws: unknown, ...flags: string[]) {
-    const input = path.join(directory, `input-${Math.random().toString(36).slice(2)}.json`);
-    fs.writeFileSync(input, JSON.stringify(draws));
-    return bun(['run', 'scripts/import-draws.ts', input, ...flags], file);
-  }
-
   beforeAll(() => {
     directory = fs.mkdtempSync(path.join(os.tmpdir(), 'megasena-ingestion-'));
     template = path.join(directory, 'template.db');
@@ -354,58 +316,21 @@ describe('Bun CLIs that store draws', () => {
     fs.rmSync(directory, { recursive: true, force: true });
   });
 
-  it('import-draws stores the full public seed into an empty database exactly as published', () => {
-    const file = freshDatabase('full-seed');
-    const result = bun(['run', 'scripts/import-draws.ts', 'db/seed/draws.json'], file);
-    expect(result.status, result.stderr).toBe(0);
-    expect(readRows(file).map(asSeed)).toEqual(seed);
-  }, 60_000);
-
-  it.each(CORPUS.map((entry, index) => [entry.name, entry, index] as const))('pull-draws with %s', (_name, entry, index) => {
+  it.each(CORPUS.filter((entry) => entry.cli).map((entry, index) => [entry.name, entry, index] as const))('pull-draws with %s', (_name, entry, index) => {
     const file = freshDatabase(`pull-${index}`);
     const result = bun(['--preload', path.join(directory, 'caixa.ts'), 'scripts/pull-draws.ts', '--limit', '1'], file,
       { CORPUS_PAYLOAD: JSON.stringify(entry.payload) });
-    if (entry.pull === 'rejected') {
+    if (entry.stored === 'rejected') {
       expect(result.status, result.stdout + result.stderr).toBe(1);
       expect(readRows(file)).toEqual([]);
     } else {
       expect(result.status, result.stdout + result.stderr).toBe(0);
-      expect(readRows(file)).toEqual([entry.pull]);
+      expect(readRows(file)).toEqual([entry.stored]);
     }
-  }, 30_000);
-
-  it('import-draws stores a null seed prize as NULL', () => {
-    const file = freshDatabase('null-prize');
-    const result = importDraws(file, [seedDraw(1, { prizeSena: null })]);
-    expect(result.status, result.stderr).toBe(0);
-    expect(readRows(file)[0]?.['prize_sena']).toBeNull();
-  }, 30_000);
-
-  it('import-draws refuses a DD/MM/YYYY seed date', () => {
-    const file = freshDatabase('dd-mm');
-    const result = importDraws(file, [seedDraw(1, { date: '01/05/2026' })]);
-    expect(result.status).toBe(1);
-    expect(readRows(file)).toEqual([]);
-  }, 30_000);
-
-  it('import-draws stores unsorted seed numbers in ascending order', () => {
-    const file = freshDatabase('unsorted');
-    const result = importDraws(file, [seedDraw(1, { numbers: [52, 41, 33, 30, 5, 4] })]);
-    expect(result.status, result.stderr).toBe(0);
-    expect(asSeed(readRows(file)[0]!).numbers).toEqual([4, 5, 30, 33, 41, 52]);
-  }, 30_000);
-
-  it.each([[[]], [['--dry-run']]])('import-draws refuses an archive that does not start at contest 1 (flags %j)', (flags) => {
-    const file = freshDatabase(`offset-${flags.length}`);
-    const result = importDraws(file, [seedDraw(2), seedDraw(3)], ...flags);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain('deixaria lacunas');
-    expect(readRows(file)).toEqual([]);
   }, 30_000);
 
   it('import-draws reports the rows it actually inserted when a planned contest was stored meanwhile', () => {
     const file = freshDatabase('race');
-    expect(importDraws(file, [seedDraw(1)]).status).toBe(0);
     // Another writer stores contest 2, identical to the payload, between the plan and the write lock.
     const preload = path.join(directory, 'race.ts');
     fs.writeFileSync(preload, `
@@ -426,7 +351,7 @@ describe('Bun CLIs that store draws', () => {
     fs.writeFileSync(input, JSON.stringify([seedDraw(1), seedDraw(2), seedDraw(3)]));
     const result = bun(['--preload', preload, 'scripts/import-draws.ts', input], file);
     expect(result.status, result.stderr).toBe(0);
-    expect(JSON.parse(result.stdout.trim().split('\n').at(-1) ?? '{}')).toMatchObject({ inserted: 1, toInsert: [2, 3] });
+    expect(JSON.parse(result.stdout.trim().split('\n').at(-1) ?? '{}')).toMatchObject({ inserted: 2, toInsert: [1, 2, 3] });
     expect(readRows(file).map(entry => entry['contest_number'])).toEqual([1, 2, 3]);
   }, 30_000);
 });

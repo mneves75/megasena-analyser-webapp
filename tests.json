@@ -1,0 +1,35 @@
+{
+  "release": "2.1.0",
+  "command": "bun run gate",
+  "checks": {
+    "lint": "pass",
+    "ast": "pass",
+    "types": "pass",
+    "unit": "pass",
+    "sqlite": "pass",
+    "formal": "pass",
+    "audit": "pass",
+    "audit-exceptions": "pass",
+    "doctor": "pass",
+    "build:staging": "pass",
+    "build:production": "pass",
+    "pages": "pass",
+    "runtime:database": "pass",
+    "runtime:database-persistence": "pass",
+    "runtime:scheduler": "pass",
+    "runtime:transport": "pass",
+    "runtime:worker": "pass"
+  },
+  "review": {
+    "security-gate": "no vulnerability found; two owner decisions open",
+    "code-review": "pass"
+  },
+  "production": {
+    "deploy:verify": "pending",
+    "security:csp:edge": "pending"
+  },
+  "notCovered": [
+    "touch feel, tap highlight, safe areas and browser bar colour on a real phone",
+    "CAIXA accepting the daily refresh"
+  ]
+}

@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Exhaustive BFS state-space model checker over all six production state machines
+ * Exhaustive BFS state-space model checker over all four production state machines
  * (`lib/state-machines/*`). Proves safety, boundedness, monotonicity, termination,
  * and deadlock-freedom directly on the real transition functions — or fails with
  * a minimal counterexample trace.
@@ -26,29 +26,16 @@ import {
   type CachedDrawsVersion,
 } from '@/lib/state-machines/edge-cache-fsm';
 import {
-  classifyRateLimit,
-  isRateLimitExempt,
-  resolveApiRoutePhase,
-} from '@/lib/state-machines/api-request-fsm';
-import {
   isRetryableHttpStatus,
   stepCaixaFetch,
   type CaixaAttemptOutcome,
 } from '@/lib/state-machines/caixa-fetch-fsm';
 import {
   INITIAL_GENERATOR_FORM_STATE,
-  initialDedupState,
-  stepDedupState,
   transitionGeneratorForm,
-  type DedupState,
   type GeneratorFormEvent,
   type GeneratorFormState,
 } from '@/lib/state-machines/generator-fsm';
-import {
-  stepSubprocessShutdown,
-  type SubprocessEvent,
-  type SubprocessPhase,
-} from '@/lib/state-machines/subprocess-fsm';
 import type { BetGenerationResult } from '@/lib/analytics/bet-generator.types';
 import { isScannerProbePath } from '@/lib/security/scanner-guard';
 
@@ -146,13 +133,13 @@ describe('Formal verification — exhaustive BFS model checking of all 6 state m
       }
 
       // Event 3: ALARM_FIRED
-      const alarmDec = planAlarmDelivery({ enabled: state.enabled, now: NOW, schedule });
+      const alarmDec = planAlarmDelivery({ enabled: state.enabled, refreshing: false, now: NOW, schedule });
       if (!state.enabled) {
         // Invariant I1: disabled alarm is completely inert.
         expect(alarmDec.action).toBe('ignore_disabled');
       } else if (state.kind !== 'none' && state.dueRel === 'early') {
         // Invariant I4: early delivery never spends a retry or runs refresh.
-        expect(alarmDec.action).toBe('reschedule_early');
+        expect(alarmDec.action).toBe('reschedule');
         enqueue({ ...state, hasAlarm: true });
       } else if (alarmDec.action === 'run_refresh') {
         const manualDec = planManualRefresh({ enabled: state.enabled, now: NOW, schedule });
@@ -260,40 +247,36 @@ describe('Formal verification — exhaustive BFS model checking of all 6 state m
     for (const method of methods) {
       for (const pathname of paths) {
         for (const search of ['', '?x=1']) {
-          for (const hasRscParam of [false, true]) {
-            for (const hasAuthorization of [false, true]) {
-              for (const hasCookie of [false, true]) {
-                for (const headerNames of frameworkHeaders) {
-                  for (const hasUserAgent of [false, true]) {
-                    combos++;
-                    const d = classifyCacheRequest({
-                      method,
-                      pathname,
-                      search,
-                      hasRscParam,
-                      hasAuthorization,
-                      hasCookie,
-                      headerNames,
-                      hasUserAgent,
-                    });
-                    const routeClass = classifyRoute(pathname);
-                    // Safety: private/mutating/framework/query-on-HTML/missing-UA-on-HTML NEVER hits cache.
-                    if (
-                      method !== 'GET' ||
-                      routeClass === 'bypass' ||
-                      hasAuthorization ||
-                      hasCookie ||
-                      hasRscParam ||
-                      headerNames.length > 0 ||
-                      ((routeClass === 'draws_html' || routeClass === 'static_html') &&
-                        (search !== '' || !hasUserAgent))
-                    ) {
-                      expect(d.action).toBe('bypass');
-                    } else if (routeClass === 'static_html') {
-                      expect(d.action).toBe('lookup_static');
-                    } else {
-                      expect(d.action).toBe('lookup_draws');
-                    }
+          for (const hasAuthorization of [false, true]) {
+            for (const hasCookie of [false, true]) {
+              for (const headerNames of frameworkHeaders) {
+                for (const hasUserAgent of [false, true]) {
+                  combos++;
+                  const d = classifyCacheRequest({
+                    method,
+                    pathname,
+                    search,
+                    hasAuthorization,
+                    hasCookie,
+                    headerNames,
+                    hasUserAgent,
+                  });
+                  const routeClass = classifyRoute(pathname);
+                  // Safety: private/mutating/framework/query-on-HTML/missing-UA-on-HTML NEVER hits cache.
+                  if (
+                    method !== 'GET' ||
+                    routeClass === 'bypass' ||
+                    hasAuthorization ||
+                    hasCookie ||
+                    headerNames.length > 0 ||
+                    ((routeClass === 'draws_html' || routeClass === 'static_html') &&
+                      (search !== '' || !hasUserAgent))
+                  ) {
+                    expect(d.action).toBe('bypass');
+                  } else if (routeClass === 'static_html') {
+                    expect(d.action).toBe('lookup_static');
+                  } else {
+                    expect(d.action).toBe('lookup_draws');
                   }
                 }
               }
@@ -302,7 +285,7 @@ describe('Formal verification — exhaustive BFS model checking of all 6 state m
         }
       }
     }
-    expect(combos).toBe(methods.length * paths.length * frameworkHeaders.length * 2 ** 5);
+    expect(combos).toBe(methods.length * paths.length * frameworkHeaders.length * 2 ** 4);
 
     // Last-started read wins (I7) & No Late-Write TTL Extension (I8) over all pairs.
     const versions = ['1.22.0:10', '1.22.0:11', '1.22.0:12', '1.23.0:10', '1.23.0:11'];
@@ -389,7 +372,6 @@ describe('Formal verification — exhaustive BFS model checking of all 6 state m
       { pathname: '/.env.backup', scanner: true, deterministic: false },
       { pathname: '/unlisted/status.php', scanner: true, deterministic: false },
       { pathname: '/%2egit/HEAD', scanner: true, deterministic: false },
-      { pathname: '/_serverFn/abc.php', scanner: false, deterministic: false },
       { pathname: '/assets/wp-admin/index.php', scanner: false, deterministic: false },
       { pathname: '/api/draws', scanner: false, deterministic: false },
       { pathname: '/concurso/3065/opengraph-image', scanner: false, deterministic: true },
@@ -399,7 +381,7 @@ describe('Formal verification — exhaustive BFS model checking of all 6 state m
         expect(isScannerProbePath(pathname)).toBe(scanner);
         for (const headerNames of [[], ['x-tsr-router']]) {
           const decision = classifyCacheRequest({ method: 'GET', pathname, headerNames, search: '',
-            hasRscParam: false, hasAuthorization: false, hasCookie: false, hasUserAgent: true });
+            hasAuthorization: false, hasCookie: false, hasUserAgent: true });
           expect(decision.action).toBe(deterministic && headerNames.length === 0 ? 'lookup_draws' : 'bypass');
         }
       }
@@ -423,53 +405,10 @@ describe('Formal verification — exhaustive BFS model checking of all 6 state m
     expect(completions).toBeGreaterThan(100);
   });
 
-  it('SM3 (API Request Pipeline): proves I11-I13 exhaustively', () => {
-    // I12: internal bypass ONLY when internal===true AND clientIp===null.
-    for (const internal of [undefined, false, true]) {
-      for (const clientIp of [undefined, null, '203.0.113.1']) {
-        expect(isRateLimitExempt({ internal, clientIp })).toBe(
-          internal === true && (clientIp ?? null) === null
-        );
-      }
-    }
-
-    // I11: Flood write bounding across counts 1..105.
-    const MAX = 100;
-    let recordedRejections = 0;
-    for (let count = 1; count <= 105; count++) {
-      const allowed = count <= MAX;
-      const s = classifyRateLimit({ exempt: false, allowed, count, maxRequests: MAX });
-      if (!allowed) {
-        if (!s.unrecorded) recordedRejections++;
-        if (count > MAX + 1) {
-          expect(s.phase).toBe('suppressed_rejection');
-          expect(s.unrecorded).toBe(true);
-          expect(s.logCorsRejection).toBe(false);
-          expect(s.auditRejection).toBe(false);
-        }
-      }
-    }
-    expect(recordedRejections).toBe(1);
-
-    // Exhaustive route phase dispatch
-    for (const isApiPath of [false, true]) {
-      for (const method of ['GET', 'POST', 'OPTIONS', 'DELETE']) {
-        for (const rateAllowed of [false, true]) {
-          for (const routeMethods of [null, ['GET'], ['POST']]) {
-            const phase = resolveApiRoutePhase({ isApiPath, method, rateAllowed, routeMethods });
-            if (isApiPath && !rateAllowed) expect(phase).toBe('rate_limited');
-            if (!isApiPath) expect(['non_api_options', 'non_api_not_found']).toContain(phase);
-          }
-        }
-      }
-    }
-  });
-
-  it('SM4 (CAIXA Fetch): proves I14-I15 termination and delay bounds across all outcomes', () => {
+  it('SM3 (CAIXA Fetch): proves I14-I15 termination and delay bounds across all outcomes', () => {
     const outcomes: CaixaAttemptOutcome[] = [
       { kind: 'http_ok' },
-      { kind: 'http_304', hasCachedBody: true },
-      { kind: 'http_304', hasCachedBody: false },
+      { kind: 'http_error', status: 304 },
       { kind: 'http_error', status: 400 },
       { kind: 'http_error', status: 404 },
       { kind: 'http_error', status: 429, retryAfterMs: 120_000 },
@@ -513,7 +452,7 @@ describe('Formal verification — exhaustive BFS model checking of all 6 state m
     expect(seen.size).toBe(MAX_RETRIES);
   });
 
-  it('SM5 (Bet Generator Form & Dedup): proves stale-response fencing and honest fallback labelling', () => {
+  it('SM4 (Bet Generator Form): proves stale-response fencing', () => {
     const dummyResult: BetGenerationResult = {
       bets: [],
       totalCost: 6,
@@ -558,62 +497,5 @@ describe('Formal verification — exhaustive BFS model checking of all 6 state m
       }
     }
     expect(visited.size).toBeGreaterThan(10);
-
-    // Exhaustive BFS over DedupState (bounds scaled to preserve all phases)
-    const bounds = { fallbackThreshold: 3, maxAttempts: 6, lastResortAttempts: 2 };
-    const dVisited = new Set<string>();
-    const dQueue: Array<{ state: DedupState; depth: number }> = [{ state: initialDedupState(), depth: 0 }];
-    const dKey = (st: DedupState) => JSON.stringify(st);
-    dVisited.add(dKey(initialDedupState()));
-
-    while (dQueue.length > 0) {
-      const { state, depth } = dQueue.shift()!;
-      expect(depth).toBeLessThanOrEqual(bounds.maxAttempts + bounds.lastResortAttempts);
-      if (state.phase === 'fallback' || state.phase === 'last_resort') {
-        expect(state.usedFallback).toBe(true);
-      }
-      if (state.phase === 'accepted' || state.phase === 'exhausted') continue;
-      for (const isUnique of [true, false]) {
-        const next = stepDedupState(state, isUnique, bounds);
-        if (next.phase === 'accepted' && depth >= bounds.fallbackThreshold) {
-          // Proven: random fallback is NEVER mislabelled as strategic!
-          expect(next.usedFallback).toBe(true);
-        }
-        const k = dKey(next);
-        if (!dVisited.has(k)) {
-          dVisited.add(k);
-          dQueue.push({ state: next, depth: depth + 1 });
-        }
-      }
-    }
-    expect(dVisited.has(JSON.stringify({ phase: 'exhausted' }))).toBe(true);
-    expect(dVisited.has(JSON.stringify({ phase: 'accepted', usedFallback: false }))).toBe(true);
-    expect(dVisited.has(JSON.stringify({ phase: 'accepted', usedFallback: true }))).toBe(true);
-  });
-
-  it('SM6 (Subprocess Shutdown): proves termination and strict SIGTERM -> SIGKILL order', () => {
-    const events: SubprocessEvent[] = ['STOP_REQUESTED', 'EXITED', 'GRACE_TIMEOUT'];
-    const visited = new Set<SubprocessPhase>(['running']);
-    const queue: SubprocessPhase[] = ['running'];
-
-    while (queue.length > 0) {
-      const phase = queue.shift()!;
-      for (const ev of events) {
-        const { phase: next, effect } = stepSubprocessShutdown(phase, ev);
-        // Never sends SIGKILL from running without trying SIGTERM first.
-        if (phase === 'running') expect(effect).not.toBe('send_force_kill');
-        // Terminal states are absorbing and emit no signals.
-        if (phase === 'exited' || phase === 'force_killed') {
-          expect(next).toBe(phase);
-          expect(effect).toBe('none');
-        }
-        if (!visited.has(next)) {
-          visited.add(next);
-          queue.push(next);
-        }
-      }
-    }
-    // Every phase is reachable (no dead states).
-    expect([...visited].sort()).toEqual(['exited', 'force_killed', 'force_killing', 'running', 'terminating']);
   });
 });

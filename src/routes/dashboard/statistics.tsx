@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
-import { createServerFn } from '@tanstack/react-start';
 import { Bar, Columns, n } from '@/components/figures';
 import { PageJsonLd } from '@/components/seo/page-json-ld';
 import { cn, formatCurrency, formatDate, formatDecimal, formatNumber } from '@/lib/utils';
@@ -15,16 +14,17 @@ import type { PrizeCorrelation } from '@/lib/analytics/prize-correlation';
 import { countLabel, dezena, formatDecimal as fixedDecimal, joinPtBr } from '@/src/lib/format';
 import {
   AnswerSummary,
-  ArchiveLink,
   FrequencyGrid,
   FactList,
   PageTitle,
   RandomnessNote,
   RankedList,
   SectionHeading,
+  TableColumns,
   TableFrame,
   cellClass,
   inlineLinkClass,
+  numberLinkClass,
   rankBy,
   tableClass,
   thClass,
@@ -36,10 +36,6 @@ import type { StatisticsLoaderData } from '@/src/lib/page-loaders.server';
 import { pt } from '@/lib/i18n';
 import { buildPageMetadata } from '@/lib/seo/metadata';
 
-const getStatisticsDataFn = createServerFn({ method: 'GET' }).handler(async () => {
-  const { fetchStatisticsData } = await import('@/src/lib/page-loaders.server');
-  return fetchStatisticsData();
-});
 
 const SECTION_SCROLL_MARGIN = 'scroll-mt-[calc(var(--app-header-height,4rem)_+_3.5rem)]';
 
@@ -111,12 +107,12 @@ function Disclosure({
 
 function DezenaLink({ number }: { number: number }): React.JSX.Element {
   return (
-    <ArchiveLink
+    <a
       href={`/numeros/${number}`}
-      className={cn(inlineLinkClass, 'font-condensed text-base font-semibold')}
+      className={numberLinkClass}
     >
       {dezena(number)}
-    </ArchiveLink>
+    </a>
   );
 }
 
@@ -154,6 +150,7 @@ function PairsTable({
     <TableFrame label={caption}>
       <table className={tableClass}>
         <caption className="sr-only">{caption}</caption>
+        <TableColumns widths={['w-[23%] sm:w-[15%]', 'w-[26%] sm:w-[15%]', 'w-[22%] sm:w-[19%]', 'hidden sm:table-column w-[33%]', 'w-[29%] sm:w-[18%]']} />
         <thead>
           <tr>
             <th scope="col" className={thClass}>
@@ -165,7 +162,7 @@ function PairsTable({
             <th scope="col" className={cn(thClass, 'text-right')}>
               Vezes juntos
             </th>
-            <td aria-hidden className={thClass} />
+            <td aria-hidden className={cn(thClass, wideCellClass)} />
             <th scope="col" className={cn(thClass, 'text-right')}>
               {pt.statistics.pairs.correlationLabel}
             </th>
@@ -175,13 +172,13 @@ function PairsTable({
           {pairs.map((pair, index) => (
             <tr key={`${pair.pair[0]}-${pair.pair[1]}`}>
               <td className={cn(cellClass, 'text-muted-foreground')}>{firstPosition + index}º</td>
-              <th scope="row" className={cellClass}>
+              <th scope="row" className={cn(cellClass, 'whitespace-nowrap')}>
                 <DezenaLink number={pair.pair[0]} />
                 <span className="text-muted-foreground"> e </span>
                 <DezenaLink number={pair.pair[1]} />
               </th>
               <td className={cn(cellClass, 'text-right')}>{formatNumber(pair.frequency)}</td>
-              <td aria-hidden className={cn(cellClass, 'w-1/3')}>
+              <td aria-hidden className={cn(cellClass, wideCellClass, 'align-middle!')}>
                 <Bar value={pair.frequency} max={max} />
               </td>
               <td className={cn(cellClass, 'text-right')}>{fixedDecimal(pair.correlation, 2)}</td>
@@ -249,6 +246,7 @@ function StreakTable({
   return (
     <TableFrame labelledBy={labelId}>
       <table aria-labelledby={labelId} className={tableClass}>
+        <TableColumns widths={['w-[21%] sm:w-[16%]', 'w-[30%] sm:w-[33%]', 'w-[29%] sm:w-[31%]', 'w-[20%]']} />
         <thead>
           <tr>
             <th scope="col" className={thClass}>
@@ -277,12 +275,12 @@ function StreakTable({
               </td>
               <td className={cellClass}>
                 {streak.lastDrawnContest ? (
-                  <ArchiveLink
+                  <a
                     href={`/concurso/${streak.lastDrawnContest}`}
                     className={inlineLinkClass}
                   >
                     {streak.lastDrawnContest}
-                  </ArchiveLink>
+                  </a>
                 ) : (
                   '—'
                 )}
@@ -305,6 +303,7 @@ function PrizeTable({
   return (
     <TableFrame labelledBy={labelId}>
       <table aria-labelledby={labelId} className={tableClass}>
+        <TableColumns widths={['w-[22%] sm:w-[23%]', 'w-[49%] sm:w-[48%]', 'w-[29%]']} />
         <thead>
           <tr>
             <th scope="col" className={thClass}>
@@ -344,7 +343,7 @@ function signedPoints(value: number): string {
 }
 
 export const Route = createFileRoute('/dashboard/statistics')({
-  loader: () => getStatisticsDataFn(),
+  loader: async () => (await import('@/src/lib/page-loaders.server')).fetchStatisticsData(),
   head: () =>
     buildPageMetadata({
       path: '/dashboard/statistics',
@@ -561,6 +560,7 @@ export function StatisticsPageView({ data, fresh }: StatisticsLoaderData): React
               <TableFrame label={pt.statistics.decades.title}>
                 <table className={tableClass}>
                   <caption className="sr-only">{pt.statistics.decades.title}</caption>
+                  <TableColumns widths={['w-[16%] sm:w-[12%]', 'hidden sm:table-column w-[16%]', 'w-[29%] sm:w-[19%]', 'w-[20%] sm:w-[16%]', 'w-[35%] sm:w-[37%]']} />
                   <thead>
                     <tr>
                       <th scope="col" className={thClass}>
@@ -599,7 +599,7 @@ export function StatisticsPageView({ data, fresh }: StatisticsLoaderData): React
                           {signedPoints(decade.deviation)}
                         </td>
                         <td className={cellClass}>
-                          <span className="flex flex-wrap gap-x-3 gap-y-1">
+                          <span className="grid gap-x-3 gap-y-1 sm:flex">
                             {decade.topNumbers.slice(0, 3).map((top) => (
                               <span key={top.number} className="whitespace-nowrap">
                                 <DezenaLink number={top.number} />{' '}
@@ -672,6 +672,7 @@ export function StatisticsPageView({ data, fresh }: StatisticsLoaderData): React
               <TableFrame label={pt.statistics.parity.title}>
                 <table className={tableClass}>
                   <caption className="sr-only">{pt.statistics.parity.title}</caption>
+                  <TableColumns widths={['w-[35%]', 'w-[27%]', 'w-[38%]']} />
                   <thead>
                     <tr>
                       <th scope="col" className={thClass}>
@@ -761,6 +762,7 @@ export function StatisticsPageView({ data, fresh }: StatisticsLoaderData): React
               <TableFrame label={pt.statistics.primes.distributionTitle}>
                 <table className={tableClass}>
                   <caption className="sr-only">{pt.statistics.primes.distributionTitle}</caption>
+                  <TableColumns widths={['w-[38%]', 'w-[26%]', 'w-[36%]']} />
                   <thead>
                     <tr>
                       <th scope="col" className={thClass}>
@@ -824,6 +826,7 @@ export function StatisticsPageView({ data, fresh }: StatisticsLoaderData): React
               <TableFrame label="Percentis da soma das seis dezenas">
                 <table className={tableClass}>
                   <caption className="sr-only">Percentis da soma das seis dezenas</caption>
+                  <TableColumns widths={['w-[40%]', 'w-[60%]']} />
                   <thead>
                     <tr>
                       <th scope="col" className={thClass}>
@@ -910,6 +913,7 @@ export function StatisticsPageView({ data, fresh }: StatisticsLoaderData): React
               <TableFrame label={pt.statistics.patterns.title}>
                 <table className={tableClass}>
                   <caption className="sr-only">{pt.statistics.patterns.title}</caption>
+                  <TableColumns widths={['w-[42%] sm:w-[54%]', 'w-[26%] sm:w-[19%]', 'w-[32%] sm:w-[27%]']} />
                   <thead>
                     <tr>
                       <th scope="col" className={thClass}>

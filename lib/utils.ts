@@ -1,9 +1,5 @@
-import { type ClassValue, clsx } from 'clsx';
-import { twMerge } from 'tailwind-merge';
-
-export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
-}
+/** Joins class names. Two classes for one property are not reconciled: write only the wanted one. */
+export { clsx as cn } from 'clsx';
 
 /**
  * Rounds a number to a specified number of decimal places

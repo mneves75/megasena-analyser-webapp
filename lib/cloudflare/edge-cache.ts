@@ -7,7 +7,6 @@
  */
 import {
   classifyCacheRequest,
-  classifyRoute,
   evaluateStoreEligibility,
   evaluateVersionFreshness,
   mergeDrawsVersion,
@@ -46,28 +45,36 @@ const CSP_NONCE = /'nonce-([^']+)'/;
 const INTERNAL_VERSION_PATH = '/__megasena/draws-version';
 
 /**
- * HTML serialization of `app/_components/edge-cacheable.tsx`. The quoted value
- * cannot occur in the JSON-escaped RSC payload inlined in the same document, so
- * only an element React actually rendered into the HTML matches.
+ * HTML of `src/components/edge-cacheable.tsx`. Text escapes its quotes, so only
+ * the element itself matches.
  */
 export const EDGE_CACHE_MARKER = 'data-edge-cache="complete"';
 
 // Isolate-local monotonic high-water mark keyed by origin + buildVersion.
 const isolateDrawsVersions = new Map<string, CachedDrawsVersion>();
 
+interface SharedWork {
+  readonly promise: Promise<unknown>;
+  readonly startedAt: number;
+}
+
 // One background revalidation per isolate key, so a burst of stale HITs costs one RPC.
-const revalidations = new Map<string, Promise<unknown>>();
+const revalidations = new Map<string, SharedWork>();
 // Cache API match/put is not atomic. Serialize the writes this isolate owns.
-const coloWrites = new Map<string, Promise<void>>();
+const coloWrites = new Map<string, SharedWork>();
+// The platform cancels a request's background work after 30 s and its promise then
+// never settles. Work older than this no longer blocks the requests that follow.
+const SHARED_WORK_MS = 30_000;
+
+function pendingWork(work: Map<string, SharedWork>, key: string, now: number): Promise<unknown> | undefined {
+  const entry = work.get(key);
+  return entry && now - entry.startedAt < SHARED_WORK_MS ? entry.promise : undefined;
+}
 
 export function resetDrawsVersionIsolateCache(): void {
   isolateDrawsVersions.clear();
   revalidations.clear();
   coloWrites.clear();
-}
-
-export function isDeterministicRoute(url: URL): boolean {
-  return classifyRoute(url.pathname) === 'draws_deterministic';
 }
 
 function isHtmlResponse(response: Response): boolean {
@@ -78,8 +85,8 @@ function cspNonce(headers: Headers): string | null {
   return CSP_NONCE.exec(headers.get('Content-Security-Policy') ?? '')?.[1] ?? null;
 }
 
-// Same shape as proxy.ts: 16 random bytes, base64.
-function freshNonce(): string {
+/** 16 random bytes, base64. */
+export function freshNonce(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   let binary = '';
   for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]!);
@@ -236,7 +243,6 @@ export async function withDrawsEdgeCache(
     method: request.method,
     pathname: url.pathname,
     search: url.search,
-    hasRscParam: url.searchParams.has('_rsc'),
     hasAuthorization: request.headers.has('Authorization'),
     hasCookie: request.headers.has('Cookie'),
     headerNames: [...request.headers.keys()],
@@ -279,13 +285,13 @@ export async function withDrawsEdgeCache(
         const merged = mergeDrawsVersion(previous, candidate);
         if (merged !== previous) {
           isolateDrawsVersions.set(isolateKey, merged);
-          const pending = (coloWrites.get(isolateKey) ?? Promise.resolve())
+          const pending = (pendingWork(coloWrites, isolateKey, clock()) ?? Promise.resolve())
             .then(() => writeColoVersion(cache, pointerKey, merged, drawsVersionCache.maxStaleMs))
             .catch(() => { /* best effort */ })
             .finally(() => {
-              if (coloWrites.get(isolateKey) === pending) coloWrites.delete(isolateKey);
+              if (coloWrites.get(isolateKey)?.promise === pending) coloWrites.delete(isolateKey);
             });
-          coloWrites.set(isolateKey, pending);
+          coloWrites.set(isolateKey, { promise: pending, startedAt: clock() });
           waitUntil(pending);
         }
         return fresh;
@@ -312,11 +318,13 @@ export async function withDrawsEdgeCache(
         const hintKey = pageKey(url.origin, url.pathname, buildVersion, best.version);
         const cached = await cache.match(hintKey);
         if (cached) {
-          if (freshness === 'stale_revalidate' && !revalidations.has(isolateKey)) {
+          if (freshness === 'stale_revalidate' && !pendingWork(revalidations, isolateKey, clock())) {
             const revalidation = fetchAuthoritative()
               .catch(() => { /* preserve current state */ })
-              .finally(() => revalidations.delete(isolateKey));
-            revalidations.set(isolateKey, revalidation);
+              .finally(() => {
+                if (revalidations.get(isolateKey)?.promise === revalidation) revalidations.delete(isolateKey);
+              });
+            revalidations.set(isolateKey, { promise: revalidation, startedAt: clock() });
             waitUntil(revalidation);
           }
           return await withCacheStatus(cached, 'HIT', cached.headers.get(ORIGINAL_CACHE_CONTROL));

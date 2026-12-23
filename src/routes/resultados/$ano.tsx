@@ -1,5 +1,4 @@
 import { createFileRoute, notFound } from '@tanstack/react-router';
-import { createServerFn } from '@tanstack/react-start';
 import {
   FIRST_DRAW_YEAR,
   LAST_ACCEPTED_YEAR,
@@ -10,7 +9,7 @@ import { PageJsonLd } from '@/components/seo/page-json-ld';
 import { buildPageMetadata } from '@/lib/seo/metadata';
 import type { BreadcrumbItem } from '@/lib/seo/schemas';
 import { formatCurrency, formatDate, formatNumber } from '@/lib/utils';
-import { loadYearArchive } from '@/src/lib/archive';
+import { loadYearArchive, missingPageHead } from '@/src/lib/archive';
 import { countLabel, dezena, joinPtBr } from '@/src/lib/format';
 import { resolveIntegerParam } from '@/src/lib/route-params';
 import {
@@ -27,21 +26,19 @@ import { EdgeCacheable } from '@/src/components/edge-cacheable';
 
 const TOP_NUMBERS_LISTED = 6;
 
-const getYearArchiveFn = createServerFn({ method: 'GET' })
-  .validator((raw: { ano: string }) => raw)
-  .handler(async ({ data }): Promise<YearArchive> => {
-    const year = resolveIntegerParam(
-      data.ano,
-      FIRST_DRAW_YEAR,
-      LAST_ACCEPTED_YEAR,
-      (value) => `/resultados/${value}`
-    );
-    const archive = await loadYearArchive(year);
-    if (!archive) {
-      throw notFound();
-    }
-    return archive;
-  });
+async function resolveYearArchive(ano: string): Promise<YearArchive> {
+  const year = resolveIntegerParam(
+    ano,
+    FIRST_DRAW_YEAR,
+    LAST_ACCEPTED_YEAR,
+    (value) => `/resultados/${value}`
+  );
+  const archive = await loadYearArchive(year);
+  if (!archive) {
+    throw notFound();
+  }
+  return archive;
+}
 
 function breadcrumbsFor(year: number): BreadcrumbItem[] {
   return [
@@ -76,9 +73,9 @@ function mostDrawnThisYear(draws: DrawRecord[]): { numbers: number[]; times: num
 }
 
 export const Route = createFileRoute('/resultados/$ano')({
-  loader: ({ params }) => getYearArchiveFn({ data: { ano: params.ano } }),
-  head: ({ loaderData }) => {
-    if (!loaderData) return { meta: [{ title: 'Ano não encontrado' }], links: [] };
+  loader: ({ params }) => resolveYearArchive(params.ano),
+  head: ({ loaderData, match }) => {
+    if (!loaderData) return missingPageHead(match.error, 'Ano não encontrado');
     const { year, draws } = loaderData;
     const { first, last } = yearBounds(draws);
     const accumulated = draws.filter((draw) => draw.sena.winners === 0).length;

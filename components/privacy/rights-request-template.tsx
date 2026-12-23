@@ -1,7 +1,5 @@
-'use client';
-
-import { useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
 interface RightsRequestTemplateProps {
   title: string;
@@ -11,27 +9,16 @@ interface RightsRequestTemplateProps {
   channel: string;
 }
 
-const COPY_RESET_MS = 2_000;
+const TEXT_ID = 'rights-request-text';
 
+/** The copy button is handled by `src/lib/site-controls.ts`. */
 export function RightsRequestTemplate({
   title,
   body,
   copyLabel,
   copiedLabel,
   channel,
-}: RightsRequestTemplateProps): React.ReactElement {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = async (): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(body);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), COPY_RESET_MS);
-    } catch {
-      setCopied(false);
-    }
-  };
-
+}: RightsRequestTemplateProps): React.JSX.Element {
   const mailtoHref = `mailto:${channel}?subject=${encodeURIComponent(
     'Solicitação LGPD'
   )}&body=${encodeURIComponent(body)}`;
@@ -39,18 +26,30 @@ export function RightsRequestTemplate({
   return (
     <section className="min-w-0 space-y-3">
       <h2>{title}</h2>
-      <pre className="max-w-full overflow-x-auto whitespace-pre-wrap break-words border-y border-border py-3 text-xs text-muted-foreground">
+      <pre
+        id={TEXT_ID}
+        className="max-w-full overflow-x-auto whitespace-pre-wrap break-words border-y border-border py-3 text-xs text-muted-foreground"
+      >
         {body}
       </pre>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-        <Button
+        {/* Both labels share one cell, so the button keeps its width when they swap. */}
+        <button
           type="button"
-          variant="outline"
-          onClick={() => void handleCopy()}
+          data-action="copy"
+          data-copy-from={TEXT_ID}
           aria-live="polite"
+          className={cn(buttonVariants({ variant: 'outline' }), 'group')}
         >
-          {copied ? copiedLabel : copyLabel}
-        </Button>
+          <span className="grid">
+            <span className="col-start-1 row-start-1 group-data-[copied]:invisible">
+              {copyLabel}
+            </span>
+            <span className="invisible col-start-1 row-start-1 group-data-[copied]:visible">
+              {copiedLabel}
+            </span>
+          </span>
+        </button>
         <a href={mailtoHref} className="min-w-0 break-all">
           {channel}
         </a>

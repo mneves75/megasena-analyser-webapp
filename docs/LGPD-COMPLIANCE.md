@@ -1,12 +1,12 @@
 # LGPD Compliance — Plano e Estado de Conformidade
 
-**Última atualização:** 2026-11-29
+**Última atualização:** 2026-12-23
 **Lei aplicável:** Lei nº 13.709/2018 (Lei Geral de Proteção de Dados Pessoais)
 **Autoridade reguladora:** ANPD — Autoridade Nacional de Proteção de Dados
 
 Este documento é a fonte única da verdade sobre o status LGPD do Mega-Sena Analyzer. Combina (a) o levantamento dos tratamentos de dados, (b) o plano de adequação e (c) o registro das medidas aplicadas. Atualize a tabela final sempre que houver alteração no tratamento.
 
-**Hospedagem:** a aplicação suporta VPS e Cloudflare Worker com SQLite Durable Object durante a migração. A transferência deve preservar finalidade, retenção e integridade dos registros. Não há nova finalidade de coleta, analytics de aquisição, cookie ou chave localStorage. A tabela distingue os ambientes; os textos públicos descrevem ambos.
+**Hospedagem:** produção e staging rodam na Cloudflare, num Worker com SQLite Durable Object. Nenhum código deste repositório executa em outro servidor nem copia registros para fora da Cloudflare de forma automática. A política pública ainda declara um servidor VPS de recuperação e backups de sete dias. Enquanto essa declaração existir, este documento a mantém no inventário, e o controlador deve confirmar se ainda há cópias ali e até quando.
 
 ---
 
@@ -30,18 +30,17 @@ Não há coleta deliberada de dado pessoal sensível, dado financeiro, identidad
 
 | ID | Atividade | Dados tratados | Finalidade | Base legal (Art. 7º/11) | Retenção | Origem | Compartilhamento | Local de armazenamento |
 |----|-----------|----------------|-----------|-------------------------|----------|--------|------------------|-----------------------|
-| T1 | Log estruturado de eventos da aplicação | Por requisição: requestId, rota (caminhos não mapeados normalizados para `/api/*` ou `(non-api)` para não armazenar URLs arbitrárias), método, status e duração; em `/api/generate-bets`, inclui também `budget`, `mode`, `strategy`, `betsCount`, `totalCost`, `remainingBudget`, `budgetUtilization` e `totalNumbers` (nunca dezenas). Pseudônimo do IP no formato `hmac-sha256:v1:<windowId>:<digest>` (HMAC-SHA256 com `IP_HASH_SECRET` e salt rotativo de 30 dias produzido por `lib/security/pseudonymize.ts`) somente no evento de limite excedido, uma vez por janela de limite; metadata sanitizada de erros. Sem user-agent | Operação do serviço, diagnóstico, troubleshooting, observabilidade | Art. 7º, IX — legítimo interesse do controlador (operação técnica) | 30 dias (padrão `LOG_RETENTION_DAYS=30`) | Servidor da aplicação | Operador de hospedagem | SQLite Durable Object na Cloudflare (produção e staging); SQLite no VPS (caminho de recuperação) |
-| T2 | Auditoria das chamadas à API (geração de aposta, leituras de resultados e estatísticas) | Pseudônimo do IP no formato `hmac-sha256:v1:<windowId>:<digest>` (mesmo esquema HMAC-SHA256 com salt rotativo), user-agent truncado, rota, método, status, duração, requestId, metadata sanitizada (em `/api/generate-bets`, inclui parâmetros técnicos `budget`, `mode`, `strategy`, `betsCount`, `totalCost` e `totalNumbers` — nunca dezenas) | Segurança, integridade, rate limiting, evidência forense | Art. 7º, IX — legítimo interesse / Art. 7º, VI — exercício regular de direitos em processo administrativo | Padrão 400 dias (`AUDIT_RETENTION_DAYS=400`); reavaliar para 180 dias | Servidor da aplicação | Operador de hospedagem | SQLite Durable Object na Cloudflare (produção e staging); SQLite no VPS (caminho de recuperação) |
-| T3 | Rate limit por ambiente | Pseudônimo HMAC-SHA256 do IP como chave; nenhum IP em texto claro no bucket | Proteção contra abuso | Art. 7º, IX — legítimo interesse | Janela de 60 s; limpeza conforme implementação do ambiente | Servidor da aplicação | Operador de hospedagem | Memória no Bun/VPS; buckets persistidos no SQLite Durable Object |
-| T4 | Preferências funcionais (tema + reconhecimento do aviso de privacidade) | `megasena-theme` (`light\|dark\|system`) e `megasena-privacy-ack` (versão do aviso já visualizada, ex.: `2026-05-20`) | UX (memorizar preferência) e UX/transparência (evitar reexibir aviso já visto) | Art. 7º, IX — legítimo interesse / storage estritamente necessário equivalente | Persistência indefinida sob controle do titular | Navegador | Não sai do dispositivo do titular | `localStorage` do navegador |
+| T1 | Log estruturado de eventos da aplicação | Por requisição: requestId, rota (caminhos desconhecidos da API gravados como `/api/*`, para não armazenar URLs arbitrárias), método, status e duração; em `/api/generate-bets`, inclui também `budget`, `mode`, `strategy`, `betsCount`, `totalCost`, `remainingBudget`, `budgetUtilization` e `totalNumbers` (nunca dezenas). Pseudônimo do IP no formato `hmac-sha256:v1:<windowId>:<digest>` (HMAC-SHA256 com `IP_HASH_SECRET` e salt rotativo de 30 dias produzido por `lib/security/pseudonymize.ts`) somente no evento de limite excedido, uma vez por janela de limite; metadata sanitizada de erros. Sem user-agent | Operação do serviço, diagnóstico, troubleshooting, observabilidade | Art. 7º, IX — legítimo interesse do controlador (operação técnica) | 30 dias (padrão) | Servidor da aplicação | Operador de hospedagem | SQLite Durable Object na Cloudflare |
+| T2 | Auditoria das chamadas à API (geração de aposta, leituras de resultados e estatísticas) | Pseudônimo do IP no formato `hmac-sha256:v1:<windowId>:<digest>` (mesmo esquema HMAC-SHA256 com salt rotativo), user-agent truncado, rota, método, status, duração, requestId, metadata sanitizada (em `/api/generate-bets`, inclui parâmetros técnicos `budget`, `mode`, `strategy`, `betsCount`, `totalCost` e `totalNumbers` — nunca dezenas) | Segurança, integridade, rate limiting, evidência forense | Art. 7º, IX — legítimo interesse / Art. 7º, VI — exercício regular de direitos em processo administrativo | 400 dias (padrão); reavaliar para 180 dias | Servidor da aplicação | Operador de hospedagem | SQLite Durable Object na Cloudflare |
+| T3 | Rate limit | Pseudônimo HMAC-SHA256 do IP como chave; nenhum IP em texto claro no bucket | Proteção contra abuso | Art. 7º, IX — legítimo interesse | Janela de 60 s; janelas expiradas são eliminadas na próxima requisição ou na atualização diária | Servidor da aplicação | Operador de hospedagem | SQLite Durable Object na Cloudflare |
+| T4 | Preferências funcionais (tema + reconhecimento do aviso de privacidade) | `megasena-theme` (`light\|dark`) e `megasena-privacy-ack` (versão do aviso já visualizada, ex.: `2026-05-20`) | UX (memorizar preferência) e UX/transparência (evitar reexibir aviso já visto) | Art. 7º, IX — legítimo interesse / storage estritamente necessário equivalente | Persistência indefinida sob controle do titular | Navegador | Não sai do dispositivo do titular | `localStorage` do navegador |
 | T5 | Tráfego HTTP intermediado por Cloudflare | IP, user-agent, headers HTTP padrão | CDN, mitigação DDoS, TLS e observabilidade Worker | Art. 7º, IX — legítimo interesse / Art. 33 — transferência internacional sob salvaguardas | Conforme política da Cloudflare; retenção adotada para Workers Logs: sete dias | Titular | Operador (Cloudflare) | Edge global da Cloudflare |
-| T6 | Backup periódico do banco SQLite no VPS | Cópia dos itens T1+T2 | Continuidade e disaster recovery | Art. 7º, IX — legítimo interesse | Backup vivo: 7 dias rolantes; antes de purga: cópia obrigatória | Servidor da aplicação | Não compartilhado | Volume local com permissões restritas |
+| T6 | Cópias do banco no servidor VPS de recuperação, se ainda existirem | Cópia dos itens T1+T2 | Continuidade e disaster recovery | Art. 7º, IX — legítimo interesse | 7 dias rolantes, conforme a política pública; a confirmar pelo controlador | Servidor da aplicação | Provedor de VPS | Servidor do provedor de VPS |
 
 **Notas técnicas sobre o pseudônimo (T1, T2, T3):**
 
-- O segredo `IP_HASH_SECRET` (≥ 32 caracteres) é exigido em produção. Sem ele, `server.ts` aborta com erro `security.ip_hash_secret_missing` (fail-closed).
-- O E2E injeta um valor público de teste em seu próprio processo. Não existe relaxamento nem geração automática do segredo em produção.
-- A rotação do segredo ou a passagem da janela mensal quebra a correlação entre pseudônimos antigos e novos, reduzindo risco de reidentificação histórica.
+- O segredo `IP_HASH_SECRET` (≥ 32 caracteres) é sempre exigido, também em desenvolvimento. Sem ele a API não inicia (fail-closed). Não há geração automática nem hash alternativo.
+- A rotação do segredo ou a passagem da janela de 30 dias quebra a correlação entre pseudônimos antigos e novos, reduzindo risco de reidentificação histórica.
 
 ### 2.2 Não tratamos
 
@@ -62,7 +61,7 @@ Não há coleta deliberada de dado pessoal sensível, dado financeiro, identidad
 |-------|---------------|------------------|
 | Controlador | Equipe Mega-Sena Analyzer (projeto independente) | Decide finalidades e meios |
 | Operador | Cloudflare, Inc. (CDN/edge, Worker e Durable Object em produção e staging) | Processa tráfego, execução e armazenamento operacional |
-| Operador | Provedor do servidor VPS (caminho de recuperação) | Processa armazenamento sob direção do controlador |
+| Operador | Provedor do servidor VPS de recuperação (declarado na política pública; a confirmar) | Processa armazenamento sob direção do controlador |
 | Encarregado (DPO) | Encarregado de Proteção de Dados — Mega-Sena Analyzer (`privacidade@megasena-analyzer.com.br`) | Canal único de comunicação com titulares e ANPD |
 
 O encarregado é divulgado de forma clara e acessível na Política de Privacidade conforme Art. 41, §1º. O canal `privacidade@megasena-analyzer.com.br` é monitorado e responde dentro do prazo do Art. 19.
@@ -87,12 +86,12 @@ Não há consentimento (Art. 7º, I) como base, porque não há tratamento opcio
 | Direito | Como exercer | Prazo de resposta | Implementação |
 |---------|--------------|-------------------|---------------|
 | Confirmação da existência de tratamento (I) | E-mail ao DPO | 15 dias | Resposta padrão indicando categorias T1–T6 e que não há cadastro |
-| Acesso aos dados (II) | E-mail em que o titular declara o(s) endereço(s) IP usados e o período (verificação de identidade técnica; não há cadastro) | 15 dias | O operador roda `bun run privacy:subject -- --ip <IPs> --from <AAAA-MM-DD> --to <AAAA-MM-DD> --export`, que recalcula o pseudônimo do titular em cada janela de sal do período e na janela imediatamente anterior (o pseudônimo é calculado no início da requisição e o registro é gravado no fim), como o caminho da requisição, e exporta em JSON as linhas correlacionáveis de `audit_logs` e `log_events`. No banco do Worker, `--sql-out <arquivo>` gera o lote para `cf durable-objects namespaces query --queries @<arquivo>`; o arquivo precisa ser novo (a ferramenta não sobrescreve nem segue link) e o lote roda na ordem em que foi gerado, `log_events` antes de `audit_logs`, porque a correlação por request id lê as linhas de auditoria. Sem `--from`, o período começa no maior entre 400 dias e `AUDIT_RETENTION_DAYS`. As contagens ficam guardadas como evidência |
+| Acesso aos dados (II) | E-mail em que o titular declara o(s) endereço(s) IP usados e o período (verificação de identidade técnica; não há cadastro) | 15 dias | O operador roda `bun run privacy:subject -- --ip <IPs> --from <AAAA-MM-DD> --to <AAAA-MM-DD> --export`, que recalcula o pseudônimo do titular em cada janela de sal do período e na janela imediatamente anterior (o pseudônimo é calculado no início da requisição e o registro é gravado no fim), como o caminho da requisição, e exporta em JSON as linhas correlacionáveis de `audit_logs` e `log_events`. No banco do Worker, `--sql-out <arquivo>` gera o lote de consultas SQL, enviado pela API de consulta de Durable Objects como descrito em [DEPLOY.md](DEPLOY.md#pedidos-de-titulares-no-banco-do-worker). O arquivo precisa ser novo (a ferramenta não sobrescreve nem segue link) e o lote roda na ordem em que foi gerado, `log_events` antes de `audit_logs`, porque a correlação por request id lê as linhas de auditoria. Sem `--from`, o período começa no maior entre 400 dias e `AUDIT_RETENTION_DAYS`. As contagens ficam guardadas como evidência |
 | Correção de dado incompleto/inexato/desatualizado (III) | E-mail | 15 dias | Não armazenamos identificadores diretos; pedido será respondido com explicação técnica e, se aplicável, anonimização adicional |
-| Anonimização, bloqueio ou eliminação de dados desnecessários, excessivos ou tratados em desconformidade (IV) | E-mail em que o titular declara o(s) IP(s) e o período | 15 dias | O operador roda `privacy:subject` com `--erase`, primeiro com `--dry-run`: elimina numa transação as linhas do titular nas duas tabelas e imprime só contagens, guardadas como evidência; no Worker, com `--sql-out`. A recuperação do provedor (PITR) mantém o dado restaurável por até 30 dias |
+| Anonimização, bloqueio ou eliminação de dados desnecessários, excessivos ou tratados em desconformidade (IV) | E-mail em que o titular declara o(s) IP(s) e o período | 15 dias | O operador roda `privacy:subject` com `--erase`, primeiro com `--dry-run`: elimina numa transação as linhas do titular nas duas tabelas e imprime só contagens, guardadas como evidência; no banco do Worker, com `--sql-out` e o envio descrito no item II; se o envio parar no meio, repetir o mesmo lote é seguro. A recuperação do provedor (PITR) mantém o dado restaurável por até 30 dias: cada lote de eliminação (só hashes e datas) fica guardado em local privado por 30 dias, e uma restauração refaz os que foram concluídos desde o ponto restaurado ([DEPLOY.md](DEPLOY.md#retenção-cópia-e-restauração)) |
 | Portabilidade (V) | E-mail em que o titular declara o(s) IP(s) e o período | 15 dias | Mesmo procedimento do item II: export JSON de `privacy:subject --export`, com as contagens guardadas como evidência |
 | Eliminação dos dados tratados com consentimento (VI) | N/A — não tratamos com consentimento | — | Não aplicável; informar a base legal usada |
-| Informação das entidades públicas/privadas com as quais houve compartilhamento (VII) | E-mail | 15 dias | Informar Cloudflare e provedor de hospedagem |
+| Informação das entidades públicas/privadas com as quais houve compartilhamento (VII) | E-mail | 15 dias | Informar os operadores da seção 3 |
 | Informação sobre a possibilidade de não fornecer consentimento e suas consequências (VIII) | N/A — sem consentimento | — | Não aplicável |
 | Revogação do consentimento (IX) | N/A | — | Não aplicável |
 | Revisão de decisões automatizadas (Art. 20) | N/A | — | Não tomamos decisões automatizadas sobre o titular |
@@ -120,29 +119,26 @@ Não usamos dark patterns, pop-ups bloqueantes injustificados ou linguagem evasi
 
 ### 7.1 Em trânsito
 
-- TLS obrigatório em produção. HSTS `max-age=31536000; includeSubDomains; preload` aplicado pela API Bun quando a requisição é segura.
-- HSTS no edge Cloudflare/Traefik para os ramos sem TLS terminado na aplicação.
+- TLS obrigatório em produção. O Worker envia HSTS `max-age=31536000; includeSubDomains; preload` em toda resposta HTTPS.
 - CSP nonce-based em produção; CSP deny-by-default em respostas JSON da API.
 - Cabeçalhos defensivos em todas as respostas: `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, COOP/CORP.
 - CORS com allowlist explícita; preflight rate-limitado.
 
 ### 7.2 Em repouso
 
-- Banco SQLite local com permissões `0640` sobre o arquivo e diretório `db/` restrito ao usuário do processo.
-- Cópias de backup com permissões equivalentes; backups assinados com checksum SHA-256.
-- Volume do servidor sob disco com criptografia em nível de sistema (LUKS/dm-crypt no provedor); recomendação registrada para hardening.
+- Banco SQLite em Durable Object privado, sem rota HTTP pública de administração. A Cloudflare documenta criptografia em repouso (referências na seção 9).
+- Cópias exportadas do banco contêm registros pseudonimizados: ficam fora do Git, com acesso restrito e prazo de eliminação.
 - Segredos jamais são commitados; `bun run security:secrets:history` audita histórico.
 
 ### 7.3 Pseudonimização (Art. 12 e 13)
 
-- IPs nunca persistidos em texto claro: substituídos no momento da entrada por `hmac-sha256:v1:<windowId>:<digest>` quando `IP_HASH_SECRET` está configurado (produção); fallback `sha256:<digest>` existe apenas no caminho de desenvolvimento sem segredo.
+- IPs nunca são persistidos em texto claro: são substituídos por `hmac-sha256:v1:<windowId>:<digest>` antes de qualquer gravação.
 - Aplicado: **HMAC-SHA256 com salt rotativo** (`IP_HASH_SECRET`, mínimo 32 caracteres) para impedir reverso por dicionário em horizonte de até 60 dias. Quando o segredo é rotacionado, hashes antigos deixam de correlacionar entre si, reforçando a desidentificação.
-- Produção é **fail-closed**: a aplicação recusa-se a iniciar (`process.exit(1)`) quando `IP_HASH_SECRET` está ausente ou inválido. Isso garante que a promessa pública de pseudonimização HMAC nunca seja silenciosamente substituída por SHA-256 cru.
+- A API é **fail-closed**: recusa-se a iniciar quando `IP_HASH_SECRET` está ausente ou tem menos de 32 caracteres.
 - **Provisionamento do segredo:**
   - Geração: `openssl rand -hex 32` (≥ 32 caracteres).
-  - Produção via Docker: `IP_HASH_SECRET` é exigido em `docker-compose.yml` (`${IP_HASH_SECRET:?...}`) — o container não sobe sem ele.
-  - `bun run start` (systemd / PM2 / shell) é **sempre fail-closed**. O operador precisa exportar `IP_HASH_SECRET` antes de subir o serviço.
-  - E2E (`bun run test:e2e`): o `playwright.config.ts` define um `IP_HASH_SECRET` público de teste apenas dentro do `webServer.env`, limitado à execução dos testes.
+  - Produção e staging: segredo do Worker, exigido em `cloudflare.config.ts` e enviado por arquivo privado ou pelo comando de rotação de [INCIDENT-RESPONSE.md](INCIDENT-RESPONSE.md).
+  - Desenvolvimento: valor próprio em `.env.local`, fora do Git.
   - Rotação recomendada: a cada 90 dias ou imediatamente após suspeita de comprometimento. Após rotação, hashes antigos perdem correlação automaticamente.
 - User-agent truncado a 120 caracteres e filtrado de caracteres de controle, sem parser de fingerprint.
 - Metadata estruturada passa por `sanitizeStructuredMetadata` antes da gravação/saída.
@@ -150,28 +146,27 @@ Não usamos dark patterns, pop-ups bloqueantes injustificados ou linguagem evasi
 ### 7.4 Controle de acesso
 
 - Não há painel administrativo público.
-- Scripts de manutenção (`audit:prune`, `log:prune`, `db:migrate`) exigem acesso SSH ao servidor.
-- Logs de operação registram quem executou retenção (`reason`) e a janela aplicada.
+- Operações sobre o banco de produção exigem acesso à conta Cloudflare. `db:migrate` atua só no SQLite local.
 
 ### 7.5 Verificação explícita de mecanismos de segurança
 
 | Mecanismo | Status no projeto | Justificativa / Mitigação |
 |-----------|-------------------|---------------------------|
-| **Cookies HTTP** | Nenhum cookie é definido pela aplicação | Não há sessão, autenticação ou rastreamento. Nenhum `Set-Cookie` no servidor (verificado em `server.ts` e `proxy.ts`). Banner de transparência informa o titular sobre uso de `localStorage` funcional. |
+| **Cookies HTTP** | Nenhum cookie é definido pela aplicação | Não há sessão, autenticação ou rastreamento. Nenhum `Set-Cookie` no servidor (`cloudflare/worker.ts`, `lib/api/handler.ts`). Banner de transparência informa o titular sobre uso de `localStorage` funcional. |
 | **localStorage / sessionStorage** | `megasena-theme` (preferência funcional) e `megasena-privacy-ack` (versão do aviso de privacidade já visualizado) | Sem dado pessoal. Política de Privacidade lista as duas chaves explicitamente. Titular pode apagar via configurações do navegador. |
 | **JWT / tokens de sessão** | Não aplicável | Não há autenticação. Sem JWT, sem refresh token, sem `Authorization`. Caso introduzido no futuro: usar algoritmo `EdDSA` ou `RS256`, expiração curta, `httpOnly` + `Secure` + `SameSite=Strict`, rotação de chave, blacklist em logout. |
 | **MFA / 2FA** | Não aplicável | Não há contas de usuário. Caso introduzido: usar TOTP (RFC 6238) ou WebAuthn como segundo fator, com recuperação por códigos de uso único armazenados em hash. |
-| **Hash de IP** | HMAC-SHA256 com salt rotativo (`IP_HASH_SECRET`); produção fail-closed quando o segredo está ausente | Substitui SHA-256 cru, que era reversível por força-bruta em 2³² endereços IPv4. HMAC com secret de 256 bits inviabiliza dicionário sem o segredo; salt rotativo a cada 30 dias quebra correlação histórica. Em produção, a aplicação recusa-se a iniciar sem o segredo, fechando o gap entre promessa pública e implementação. |
+| **Hash de IP** | HMAC-SHA256 com salt rotativo (`IP_HASH_SECRET`); fail-closed quando o segredo está ausente | Um hash sem segredo seria reversível por força bruta em 2³² endereços IPv4. HMAC com segredo de 256 bits inviabiliza dicionário sem o segredo; salt rotativo a cada 30 dias quebra correlação histórica. |
 | **Hash de senhas** | Não aplicável | Sem cadastro/senha. Caso introduzido: usar `argon2id` (preferencial) ou `bcrypt` (cost ≥12), nunca SHA puro. |
-| **Criptografia em trânsito** | TLS 1.2+ obrigatório em produção, HSTS preload no edge | Verificado no proxy reverso (Cloudflare/Traefik). |
-| **Criptografia em repouso** | Volume do servidor com criptografia em nível de sistema (responsabilidade do provedor) + permissões `0640` no arquivo SQLite | Documentado como dever operacional do administrador da VPS. |
-| **Segredos** | Variáveis de ambiente, nunca commitados; auditoria via `bun run security:secrets:history` | Política de rotação documentada em `docs/SECURITY.md`. |
-| **Validação de input** | Zod em todas as rotas mutáveis; SQL parametrizado | Verificado em `server.ts` e `lib/db.ts`. |
+| **Criptografia em trânsito** | TLS obrigatório em produção, com HSTS enviado pelo Worker | TLS terminado na Cloudflare; a versão mínima (1.2 ou superior) é configuração da zona, a conferir no provedor. |
+| **Criptografia em repouso** | Fornecida pela Cloudflare para Durable Objects | Documentação do provedor na seção 9. |
+| **Segredos** | Segredos do Worker e `.env.local`, nunca commitados; auditoria via `bun run security:secrets:history` | Rotação descrita na seção 7.3 e em [INCIDENT-RESPONSE.md](INCIDENT-RESPONSE.md). |
+| **Validação de input** | As rotas da API validam seus parâmetros; SQL parametrizado | `lib/api/handler.ts`, `lib/api/archive-contract.ts` e `lib/security/trends-input.ts`. |
 
 ### 7.6 Avaliação contínua
 
 - `bun run lint` impede regressão em segurança via ESLint config.
-- `bun run security:secrets` (CI) e `bun run security:secrets:history` (manual antes de release) auditam segredos.
+- `bun run security:secrets` e `bun run security:secrets:history` auditam segredos no CI.
 - Code review obrigatório antes de merge.
 - Reavaliação anual deste documento ou imediata a qualquer mudança nas finalidades.
 
@@ -181,12 +176,11 @@ Não usamos dark patterns, pop-ups bloqueantes injustificados ou linguagem evasi
 
 | Dado | Retenção padrão | Eliminação |
 |------|-----------------|------------|
-| Logs estruturados (`log_events`) | 30 dias | `runRetention('log_events')` agenda diária + script `bun run log:prune` |
-| Auditoria (`audit_logs`) | 400 dias (legítimo interesse para evidência forense; reavaliar para 180 dias se não houver necessidade documentada) | `runRetention('audit_logs')` agenda diária + script `bun run audit:prune` |
+| Logs estruturados (`log_events`) | 30 dias | Diária em produção, antes da consulta à CAIXA (`cloudflare/data-object.ts`) |
+| Auditoria (`audit_logs`) | 400 dias (legítimo interesse para evidência forense; reavaliar para 180 dias se não houver necessidade documentada) | Diária em produção, antes da consulta à CAIXA (`cloudflare/data-object.ts`) |
 | Recuperação PITR do Durable Object | 30 dias após a alteração ou eliminação | Automática pelo provedor; a restauração é ato manual da operação |
-| Backups do VPS (`db/backups/*`) | 7 dias rolantes | Script de rotação remove arquivos com mtime > 7 dias |
-| Rate limit no Bun/VPS | Janela de 60 s | GC interno a cada 5 minutos |
-| Rate limit no Durable Object | Janela de 60 s; expiração bloqueia reutilização do bucket | Eliminação física na próxima requisição ou no refresh diário |
+| Cópias no servidor VPS de recuperação, se ainda existirem | 7 dias rolantes, conforme a política pública | Nenhuma rotina deste repositório as elimina; ação do controlador |
+| Rate limit | Janela de 60 s; expiração bloqueia reutilização do bucket | Eliminação física na próxima requisição ou no refresh diário |
 | Preferência de tema (cliente) | Indefinida pelo titular | Titular limpa via navegador |
 
 A exceção de hard-delete para audit/logs está documentada porque (a) não há dado pessoal direto, (b) pseudonimização é robusta, (c) a retenção é limitada e justificada por interesse legítimo. Quando aplicável, pedidos do titular podem reduzir essa retenção.
@@ -212,7 +206,7 @@ A produção executa código e armazena registros operacionais na Cloudflare. N�
 
 As referências técnicas não comprovam adequação contratual nem restauração dos registros reais. Backup local de teste e persistência após reinício não substituem esse aceite.
 
-O Worker preserva os prazos efetivos de auditoria/logs por bindings configuráveis em cada ambiente, mantendo 400/30 dias por padrão. Configuração inválida ou não positiva desativa a eliminação, em paridade com o Bun. Qualquer alteração de prazo reconcilia a política pública antes de entrar em vigor. Detalhes operacionais em `docs/DEPLOY.md`.
+O Worker preserva os prazos efetivos de auditoria/logs por bindings configuráveis em cada ambiente, mantendo 400/30 dias por padrão. Configuração inválida ou não positiva desativa a eliminação. Qualquer alteração de prazo reconcilia a política pública antes de entrar em vigor. Detalhes operacionais em `docs/DEPLOY.md`.
 
 ## 10. Plano de resposta a incidente (Art. 48)
 
@@ -231,7 +225,7 @@ Incidente de segurança é qualquer evento que afete (a) confidencialidade, (b) 
 3. **Erradicação e recuperação** (24–72 h):
    - Patch da falha raiz.
    - Restaurar serviço sem reintroduzir vulnerabilidade.
-   - Validar com `bun run lint`, `bun run test -- --run`, `bun run build`, `bun run deploy:verify`.
+   - Validar com `bun run gate` e, depois do deploy, `bun run deploy:verify`.
 4. **Notificação à ANPD** (Art. 48, §1º):
    - Acionar o encarregado conforme o [plano de resposta](INCIDENT-RESPONSE.md). Quando houver obrigação de comunicação por risco ou dano relevante aos titulares, comunicar à ANPD e aos titulares afetados **em até 3 dias úteis**, contados do conhecimento pelo controlador de que o incidente afetou dados pessoais, ressalvadas as regras específicas aplicáveis. A obrigação não depende apenas da classificação interna de severidade. Fonte: [orientação da ANPD sobre comunicação de incidentes](https://www.gov.br/anpd/pt-br/canais_atendimento/agente-de-tratamento/comunicado-de-incidente-de-seguranca-cis). Incluir:
      - descrição da natureza dos dados afetados;
@@ -263,25 +257,25 @@ O titular sempre pode apresentar reclamação à ANPD em https://www.gov.br/anpd
 | # | Item | Status | Arquivos |
 |---|------|--------|----------|
 | 1 | RoPA registrado | Concluído | `docs/LGPD-COMPLIANCE.md` |
-| 2 | Identificação clara do controlador e do encarregado | Concluído | `docs/PRIVACY.md`, `app/privacy/page.tsx`, `lib/i18n.ts` |
-| 3 | Política de Privacidade expandida com bases legais, retenção, direitos, encarregado, transferências internacionais | Concluído | `docs/PRIVACY.md`, `lib/i18n.ts`, `app/privacy/page.tsx` |
-| 4 | Banner de divulgação de armazenamento local (não-bloqueante) | Concluído | `components/storage-disclosure.tsx`, integrado ao `layout.tsx` |
-| 5 | Página de direitos do titular `/privacy/direitos` com modelo de requisição | Concluído | `app/privacy/direitos/page.tsx`, `lib/i18n.ts` |
-| 6 | Endpoint `mailto:` para canal único `privacidade@megasena-analyzer.com.br` com modelo de requisição | Concluído | `app/privacy/direitos/page.tsx`, `components/privacy/rights-request-template.tsx` |
+| 2 | Identificação clara do controlador e do encarregado | Concluído | `docs/PRIVACY.md`, `src/routes/privacy/index.tsx`, `lib/i18n.ts` |
+| 3 | Política de Privacidade expandida com bases legais, retenção, direitos, encarregado, transferências internacionais | Concluído | `docs/PRIVACY.md`, `lib/i18n.ts`, `src/routes/privacy/index.tsx` |
+| 4 | Banner de divulgação de armazenamento local (não-bloqueante) | Concluído | `components/storage-disclosure.tsx`, integrado a `src/routes/__root.tsx` |
+| 5 | Página de direitos do titular `/privacy/direitos` com modelo de requisição | Concluído | `src/routes/privacy/direitos.tsx`, `lib/i18n.ts` |
+| 6 | Endpoint `mailto:` para canal único `privacidade@megasena-analyzer.com.br` com modelo de requisição | Concluído | `src/routes/privacy/direitos.tsx`, `components/privacy/rights-request-template.tsx` |
 | 7 | Pseudonimização robusta de IP via HMAC com salt rotativo | Concluído | `lib/api/handler.ts`, `lib/security/pseudonymize.ts` |
 | 8 | Sanitização recursiva de metadados antes da gravação | Já existente, validado | `lib/security/sanitize-metadata.ts` |
-| 9 | Retenção automática agendada (logs 30 d, auditoria 400 d) | Já existente, documentado | `lib/retention.ts`, `server.ts` |
+| 9 | Retenção automática agendada (logs 30 d, auditoria 400 d) | Já existente, documentado | `lib/retention.ts`, `cloudflare/data-object.ts` |
 | 10 | Plano de resposta a incidente | Concluído | `docs/INCIDENT-RESPONSE.md`, `docs/INCIDENT-RESPONSE-TEMPLATE.md` |
 | 11 | Link de direitos do titular no rodapé | Concluído | `components/footer.tsx`, `lib/i18n.ts` |
 | 12 | Indicação de transferência internacional (Cloudflare) | Concluído | `docs/PRIVACY.md`, `lib/i18n.ts` |
 | 13 | Reforço explícito de 18+ na Política de Privacidade | Concluído | `lib/i18n.ts` |
-| 14 | Cabeçalhos de segurança defensivos em todas as superfícies | Já existente | `lib/security/csp.ts`, `lib/security/http.ts` |
-| 15 | CSP nonce-based em produção, deny-by-default na API | Já existente | `proxy.ts`, `lib/security/csp.ts` |
-| 16 | TLS + HSTS apenas com peer de proxy confiável | Já existente | `lib/security/http.ts` |
-| 17 | Rate limit `100 req/min/IP` com chave pseudonimizada | Já existente | `server.ts` |
-| 18 | Métodos não suportados retornam 405 com header `Allow` | Já existente | `server.ts` |
-| 19 | `Content-Type: application/json` exigido em mutações | Já existente | `lib/security/http.ts`, `server.ts` |
-| 20 | Limite de corpo (10 KB) em POST | Já existente | `server.ts` |
+| 14 | Cabeçalhos de segurança defensivos em todas as superfícies | Já existente | `lib/security/csp.ts` |
+| 15 | CSP nonce-based em produção, deny-by-default na API | Já existente | `cloudflare/worker.ts`, `lib/security/csp.ts` |
+| 16 | HSTS decidido pela URL recebida, sem confiar em headers encaminhados | Já existente | `cloudflare/worker.ts` |
+| 17 | Rate limit de 100 req/min por rede, com chave pseudonimizada | Já existente | `lib/rate-limit.ts`, `lib/api/handler.ts` |
+| 18 | Métodos não suportados retornam 405 com header `Allow` | Já existente | `lib/api/handler.ts` |
+| 19 | `Content-Type: application/json` exigido em mutações | Já existente | `lib/api/handler.ts` |
+| 20 | Limite de corpo (10 KB) em POST | Já existente | `lib/security/http.ts`, `lib/api/handler.ts` |
 
 ---
 

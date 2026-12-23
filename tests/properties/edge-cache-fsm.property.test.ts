@@ -18,7 +18,7 @@ it('retains the first last-started pointer and always bypasses framework request
         records.find(record => record.fetchedAt === latest)
       );
       const request = {
-        method: 'GET', pathname: path, search: '', hasRscParam: false,
+        method: 'GET', pathname: path, search: '',
         hasAuthorization: false, hasCookie: false, hasUserAgent: true,
       };
       expect(classifyCacheRequest({ ...request, headerNames: [framework] }).action).toBe('bypass');

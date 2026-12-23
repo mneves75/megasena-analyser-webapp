@@ -1,6 +1,6 @@
 # Trilha de Onboarding - Mega-Sena Analyzer
 
-Esta trilha descreve principalmente o runtime Bun/VPS. Notas nos capítulos 01–09 indicam o caminho Worker/SQLite Durable Object de produção e staging. Para implantação e aceite, use [DEPLOY.md](../DEPLOY.md). A versão interativa permanece como material do caminho Bun/VPS.
+> **Material histórico.** Os capítulos descrevem o site até a versão 1.x: servidor de API em Bun, Docker e VPS. Tudo isso saiu na 2.1.0, e vários arquivos e comandos citados não existem mais. A arquitetura atual está em [AGENTS.md](../../AGENTS.md) e [docs/agents/reference.md](../agents/reference.md); a implantação, em [DEPLOY.md](../DEPLOY.md).
 
 Bem-vindo. Esta pasta tem **duas trilhas** complementares para quem está começando:
 

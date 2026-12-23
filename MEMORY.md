@@ -6,8 +6,8 @@ private telemetry and backup inventories belong in private, untracked storage.
 
 - [AGENTS.md](AGENTS.md) owns architecture, safety and acceptance requirements.
 - [README.md](README.md) owns setup and documented commands. Use pnpm for packages
-  and Bun for the local API and SQLite tooling.
-- The Worker adapter shares API contracts with Bun; the Durable Object owns
+  and Bun for the local SQLite tooling.
+- The whole site is one Worker, in development too; the Durable Object owns
   transactional SQLite storage and daily CAIXA ingestion.
 - Preserve existing data during migration. Use consistent SQLite snapshots,
   append-only imports, full readback and a verified recovery path.

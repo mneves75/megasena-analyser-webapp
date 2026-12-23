@@ -5,12 +5,33 @@ import path from 'path';
 export default defineConfig({
   plugins: [react()],
   test: {
-    environment: 'jsdom',
     globals: true,
-    setupFiles: ['./tests/setup.ts'],
+    // Catches a hang. The slowest test takes well under a second on an idle machine.
+    // Catches a hang, not a busy machine.
+    testTimeout: 60_000,
+    // jsdom costs more to start than most files take to run, so only files that
+    // render components load it.
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'node',
+          environment: 'node',
+          include: ['tests/**/*.test.ts'],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'dom',
+          environment: 'jsdom',
+          include: ['tests/**/*.test.tsx'],
+          setupFiles: ['./tests/setup-dom.ts'],
+        },
+      },
+    ],
     exclude: [
       ...configDefaults.exclude,
-      'tests/app/**',
       // Verifier and reviewer worktrees live under .scratch/wt-*; their copies
       // of the suite must not run against this checkout's modules.
       '.scratch/**',
@@ -41,15 +62,11 @@ export default defineConfig({
         '**/*.config.*',
         '**/*.d.ts',
         '.cloudflare/',
-        'playwright.config.ts',
         'docs/**',
         'scripts/**',
         'components/seo/**',
-        'components/loading-state.tsx',
-        'components/theme-toggle.tsx',
         'lib/seo/**',
         'lib/api/caixa-client.ts',
-        'server.ts',
         'lib/analytics/decade-analysis.ts',
         'lib/analytics/delay-analysis.ts',
         'lib/analytics/pair-analysis.ts',
@@ -59,16 +76,13 @@ export default defineConfig({
         'lib/analytics/streak-analysis.ts',
         'lib/analytics/sum-analysis.ts',
         'lib/analytics/time-series.ts',
-        // Results archive (SQL read model + API contract) is exercised end to end,
-        // through the Bun API and the pages, by tests/app/seo.spec.ts.
-        'lib/analytics/draw-archive.ts',
-        'lib/api/archive-contract.ts',
       ],
     },
   },
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './'),
+      'cloudflare:workers': path.resolve(import.meta.dirname, 'tests/fixtures/cloudflare-workers.ts'),
     },
   },
 });

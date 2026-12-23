@@ -4,12 +4,12 @@ import { checkProperty, integer, pick } from './check-property';
 
 const probes = [
   '/wp-login.php', '/wp-admin', '/wp-content', '/wp-includes', '/xmlrpc.php',
-  '/.env', '/.git', '/phpmyadmin', '/cgi-bin', '/config.php', '/vendor/phpunit',
+  '/.env', '/.git', '/phpmyadmin', '/cgi-bin', '/config.php', '/vendor/phpunit', '/_serverFn',
 ];
 
 const applicationRoots = [
   '/dashboard', '/resultados', '/concurso', '/numeros', '/mega-da-virada', '/about',
-  '/privacy', '/terms', '/api', '/_serverFn', '/assets', '/fonts', '/.well-known',
+  '/privacy', '/terms', '/api', '/assets', '/fonts', '/.well-known',
 ];
 
 it('separates root scanner probes from public routes and opaque framework paths', () =>
@@ -31,7 +31,7 @@ it('separates root scanner probes from public routes and opaque framework paths'
 it.each([
   '/', '/dashboard/statistics', '/resultados/2026', '/concurso/1/opengraph-image', '/numeros/60',
   '/mega-da-virada', '/about', '/privacy/direitos', '/terms', '/api/health',
-  '/_serverFn/abc', '/assets/main.js', '/fonts/type.woff2', '/robots.txt', '/sitemap.xml', '/llms.txt',
+  '/assets/main.js', '/fonts/type.woff2', '/robots.txt', '/sitemap.xml', '/llms.txt',
   '/indexnow-key.txt', '/manifest.json', '/.well-known/security.txt', '/opengraph-image',
   '/twitter-image', '/icon', '/icon.png', '/icon-192.png', '/apple-icon.png', '/wp-not-a-probe',
 ])('allows legitimate and unrelated paths %s', path => {

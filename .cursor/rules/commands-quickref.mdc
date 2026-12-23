@@ -4,36 +4,33 @@ description: Build, dev, lint, and test command quick reference
 ---
 ## Commands Quick Reference
 
-Bun is the local/VPS runtime (`>=1.4.2`), with `bun:sqlite`; pnpm is the dependency
-manager (`pnpm@11`). Production and staging Workers use TanStack Start (`@tanstack/react-start`
-over `@cloudflare/vite-plugin`) and SQLite Durable Object storage.
+pnpm (`pnpm@12`) installs dependencies, Bun (`>=1.4.2`) runs the scripts, and Node (`.nvmrc`)
+runs Vite and the `workerd` tests.
 
 - Install deps: `pnpm install` (run `corepack enable` first) — never `bun install` or `npm install`
-- Dev servers: `bun run dev` → TanStack Start dev server on `http://localhost:3000` + Bun API on `:3201`
-- Worker: `bun run dev:cloudflare`, `bun run build:cloudflare` (staging),
-  `bun run build:cloudflare:production`, `bun run test:cloudflare`,
-  `bun run build` (`vite build`). Use the cf-cli
-  skill for authorized Cloudflare operations; deploy is never implied by a build.
-  Domain attachment additionally requires `CLOUDFLARE_BIND_CUSTOM_DOMAINS=1` at
-  build time and accepted data/rollback gates; see `docs/DEPLOY.md` before applying triggers.
-- Lint: `bun run lint` (`--max-warnings=0`). Autofix: `bun run lint:fix`
-- Types: `bun run typecheck`
-- Format: `bun run format`
+- Dev server: `bun run dev` → the Worker with a local Durable Object on `http://localhost:3000`
+- Builds: `bun run build:cloudflare` (staging), `bun run build:cloudflare:production`. A build
+  never implies a deploy. Domain attachment also requires `CLOUDFLARE_BIND_CUSTOM_DOMAINS=1` at
+  build time; see `docs/DEPLOY.md`.
+- Everything required: `bun run gate`, or `bun run gate <name>...` for some checks
+- Lint: `bun run lint` (`--max-warnings=0`). Autofix: `bun run lint:fix`. Structure: `bun run lint:ast`
+- Types: `bun run typecheck`. Format: `bun run format`
 - Doctor: `bun run doctor -- -y --no-telemetry --blocking error`
 - Tests: `bun run test -- --run --coverage` (Vitest once, with the coverage gate). Single file:
   `bun x vitest tests/lib/bet-generator.test.ts --run`
-- UI: Argent Chromium; `bun run test:argent` (saved generator regression; see README)
-- DB: `bun run db:migrate`, then `bun run db:pull` to ingest draws from the CAIXA API;
-  `bun run db:export-draws` refreshes the public seed and `bun run db:import-draws <seed>`
-  appends missing draws to a live DB (see `docs/DEPLOY.md`)
+- Runtime tests: `bun run test:cloudflare` (`workerd`), `bun run test:sqlite` (`bun:sqlite`)
+- UI: `bun run perf:pages` after the staging build; `bun run test:argent` (saved generator
+  regression; see README)
+- Draw data: `bun run db:pull -- --incremental --limit 20`, then `bun run db:export-draws` to
+  update the public seed; a release takes it to production (`docs/DEPLOY.md`)
 - IndexNow: `bun run seo:indexnow -- --contests N` (needs `INDEXNOW_KEY`)
 
 Security & config:
 
-- Copy `.env.example` to `.env.local`. `IP_HASH_SECRET` (≥32 chars) is required in
-  production — the server exits without it.
+- Copy `.env.example` to `.env.local`. `IP_HASH_SECRET` (≥32 chars) is always required; without
+  it the API does not start.
 - Secret scans: `bun run security:secrets`, `bun run security:secrets:history`.
-- There is no Supabase here. SQLite is a local file on Bun and private Durable
-  Object storage on the production/staging Worker path.
+- There is no Supabase here. The site stores data in a private SQLite Durable Object; the scripts
+  use a local SQLite file.
 
 Full contract: `AGENTS.md` at the repo root.

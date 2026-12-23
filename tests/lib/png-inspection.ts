@@ -24,21 +24,22 @@ export function inspectPng(png: Uint8Array<ArrayBuffer>) {
   }
   const header = chunks.get('IHDR');
   const compressed = chunks.get('IDAT');
-  if ([...chunks.keys()].join() !== 'IHDR,IDAT,IEND' || header?.length !== 13 ||
-      header.slice(8).join() !== '8,6,0,0,0' || !compressed || chunks.get('IEND')?.length !== 0) {
-    throw new Error('PNG must be noninterlaced 8-bit RGBA with IHDR, IDAT and IEND');
+  const palette = chunks.get('PLTE');
+  if ([...chunks.keys()].join() !== 'IHDR,PLTE,IDAT,IEND' || !palette || palette.length % 3 !== 0 || header?.length !== 13 ||
+      header.slice(8).join() !== '8,3,0,0,0' || !compressed || chunks.get('IEND')?.length !== 0) {
+    throw new Error('PNG must be noninterlaced 8-bit palette with IHDR, PLTE, IDAT and IEND');
   }
   const zlib = new DataView(compressed.buffer, compressed.byteOffset, compressed.byteLength);
   if (compressed[0] !== 0x78 || zlib.getUint16(0) % 31 !== 0) throw new Error('PNG IDAT zlib header');
-  return { width: view.getUint32(16), height: view.getUint32(20), compressed };
+  return { width: view.getUint32(16), height: view.getUint32(20), palette, compressed };
 }
 
 export async function decodePng(png: Uint8Array<ArrayBuffer>) {
-  const { width, height, compressed } = inspectPng(png);
+  const { width, height, palette, compressed } = inspectPng(png);
   const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate'));
   const rows = new Uint8Array(await new Response(stream).arrayBuffer());
   const trailer = new DataView(compressed.buffer, compressed.byteOffset + compressed.length - 4, 4);
-  const stride = width * 4 + 1;
+  const stride = width + 1;
   if (rows.length !== stride * height) throw new Error('PNG raster length');
   let a = 1;
   let b = 0;
@@ -48,18 +49,12 @@ export async function decodePng(png: Uint8Array<ArrayBuffer>) {
   }
   if (((b << 16) | a) >>> 0 !== trailer.getUint32(0)) throw new Error('PNG IDAT Adler-32');
   for (let y = 0; y < height; y++) {
-    const start = y * stride;
-    if (rows[start] === 0) continue;
-    if (rows[start] === 1) {
-      for (let i = start + 5; i < start + stride; i++) rows[i] = rows[i]! + rows[i - 4]!;
-    } else if (y > 0 && rows[start] === 2) {
-      for (let i = start + 1; i < start + stride; i++) rows[i] = rows[i]! + rows[i - stride]!;
-    } else {
-      throw new Error('Unexpected scanline filter');
-    }
+    const row = rows.subarray(y * stride, (y + 1) * stride);
+    if (row[0] !== 0) throw new Error('Unexpected scanline filter');
+    if (row.some(index => index * 3 >= palette.length)) throw new Error('PNG palette index out of range');
   }
   return { width, height, pixel: (x: number, y: number) => {
-    const offset = y * stride + x * 4 + 1;
-    return [...rows.subarray(offset, offset + 4)];
+    const entry = rows[y * stride + 1 + x]! * 3;
+    return [...palette.subarray(entry, entry + 3)];
   } };
 }

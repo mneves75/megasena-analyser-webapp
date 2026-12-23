@@ -51,7 +51,10 @@ export function GeneratorPage(): React.JSX.Element {
         </p>
       </details>
 
-      <GeneratorForm />
+      {/* Hydrated on its own by src/client.ts. */}
+      <div id="generator">
+        <GeneratorForm />
+      </div>
     </div>
   );
 }

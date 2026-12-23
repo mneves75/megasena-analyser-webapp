@@ -56,6 +56,11 @@ export interface Column {
 const PLOT_HEIGHT = 100;
 const SLOT = 10;
 const GAP = 2;
+/** One track per column, known before its label arrives, so labels never move. */
+const TRACKS: Record<number, string> = {
+  4: 'grid-cols-4', 5: 'grid-cols-5', 6: 'grid-cols-6', 7: 'grid-cols-7', 8: 'grid-cols-8',
+  60: 'grid-cols-60',
+};
 
 /**
  * A distribution as columns from a zero baseline. `reference` draws a dashed
@@ -102,14 +107,17 @@ export function Columns({
         dangerouslySetInnerHTML={{ __html: bars + referenceLine }}
       />
       {hasLabels ? (
-        <ol aria-hidden="true" className="flex">
+        <ol
+          aria-hidden="true"
+          className={cn('grid', TRACKS[columns.length] ?? 'auto-cols-fr grid-flow-col')}
+        >
           {columns.map((column, index) => (
-            <li key={index} className="min-w-0 flex-1 basis-0 text-center">
-              <span className="block font-condensed text-sm font-semibold tabular-nums">
+            <li key={index} className="min-w-0 text-center">
+              <span className="flex justify-center font-condensed text-sm font-semibold tabular-nums">
                 {column.label}
               </span>
               {column.detail ? (
-                <span className="block text-xs tabular-nums text-muted-foreground">
+                <span className="block font-condensed text-xs tabular-nums text-muted-foreground">
                   {column.detail}
                 </span>
               ) : null}

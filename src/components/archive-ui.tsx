@@ -1,32 +1,15 @@
-import { Link } from '@tanstack/react-router';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { ArchiveState, DrawRecord } from '@/lib/api/archive-contract';
 import type { BreadcrumbItem } from '@/lib/seo/schemas';
 import { cn, formatDate } from '@/lib/utils';
 import { countLabel, dezena, formatDateInBrasilia, frequencyBand } from '@/src/lib/format';
 import { Bar } from '@/components/figures';
 
-/**
- * Link into an archive route (/resultados, /concurso, /numeros). Preload is off:
- * these pages have no loading boundary, so a viewport preload renders the whole
- * page and spends one API call of the visitor's quota per visible link.
- */
-export function ArchiveLink({
-  href,
-  ...props
-}: Omit<ComponentProps<'a'>, 'href'> & { href: string }): React.JSX.Element {
-  return (
-    <Link
-      to={href as never}
-      preload={false}
-      {...(props as Omit<ComponentProps<typeof Link>, 'to' | 'preload'>)}
-    />
-  );
-}
-
 /** Standalone links (table cells, link rows): colour plus underline on hover. */
-export const inlineLinkClass =
-  'focus-ring rounded-sm font-medium text-primary underline-offset-4 hover:underline';
+const linkBaseClass = 'touch-area focus-ring rounded-sm text-primary underline-offset-4 hover:underline';
+export const inlineLinkClass = `${linkBaseClass} font-medium`;
+/** A dezena or contest number that is a link. */
+export const numberLinkClass = `${linkBaseClass} font-condensed text-base font-semibold`;
 
 /** Links inside running text are always underlined (WCAG 1.4.1: not colour alone). */
 export const textLinkClass =
@@ -62,12 +45,12 @@ export function Breadcrumbs({ items }: { items: readonly BreadcrumbItem[] }): Re
                 </span>
               ) : (
                 <>
-                  <ArchiveLink
+                  <a
                     href={item.url}
-                    className={'focus-ring rounded-sm hover:text-foreground'}
+                    className="touch-area focus-ring rounded-sm hover:text-foreground"
                   >
                     {item.name}
-                  </ArchiveLink>
+                  </a>
                   <span aria-hidden className="text-border">
                     /
                   </span>
@@ -81,8 +64,16 @@ export function Breadcrumbs({ items }: { items: readonly BreadcrumbItem[] }): Re
   );
 }
 
+/** Headings keep the game's name on one line: browsers may break it at the hyphen. */
+function keepName(children: ReactNode): ReactNode {
+  if (typeof children !== 'string') return children;
+  return children.split(/(Mega-Sena)/).map((part, index) =>
+    index % 2 ? <span key={index} className="whitespace-nowrap">{part}</span> : part
+  );
+}
+
 export function PageTitle({ children }: { children: ReactNode }): React.JSX.Element {
-  return <h1 className="text-balance text-4xl font-semibold sm:text-5xl">{children}</h1>;
+  return <h1 className="text-balance text-4xl font-semibold sm:text-5xl">{keepName(children)}</h1>;
 }
 
 /** The first paragraph answers the page's query in plain words. */
@@ -127,13 +118,15 @@ export function FactList({ facts }: { facts: readonly Fact[] }): React.JSX.Eleme
       {facts.map((fact) => (
         <div
           key={fact.term}
-          className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-6 py-3"
+          // A figure too wide to sit beside its term takes the next line, still at the right.
+          className="flex flex-wrap items-start gap-x-4 py-3"
         >
-          <dt className="text-sm text-muted-foreground">
+          {/* The padding puts the term on the figure's baseline before the figure arrives. */}
+          <dt className="flex-1 basis-28 pt-1.75 text-sm text-muted-foreground">
             {fact.term}
             {fact.hint ? <span className="mt-0.5 block text-xs">{fact.hint}</span> : null}
           </dt>
-          <dd className="text-right font-condensed text-xl font-semibold tabular-nums">
+          <dd className="ml-auto text-right font-condensed text-xl font-semibold tabular-nums">
             {fact.value}
           </dd>
         </div>
@@ -144,7 +137,7 @@ export function FactList({ facts }: { facts: readonly Fact[] }): React.JSX.Eleme
 
 /** Long-form reading pages (about, privacy, terms): measure, rhythm and hairline-ruled section heads. */
 export const proseClass =
-  'max-w-[68ch] space-y-6 break-words leading-7 [&_a:hover]:decoration-primary [&_a]:text-foreground [&_a]:underline [&_a]:decoration-border [&_a]:underline-offset-4 [&_h2]:text-balance [&_h2]:border-t [&_h2]:border-border [&_h2]:pt-6 [&_h2]:text-2xl [&_h2]:font-semibold [&_li]:my-1 [&_li]:text-muted-foreground [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:text-muted-foreground [&_ul]:list-disc [&_ul]:pl-6';
+  'max-w-[68ch] space-y-6 break-words leading-7 [&_a]:hover:decoration-primary [&_a]:text-foreground [&_a]:underline [&_a]:decoration-border [&_a]:underline-offset-4 [&_h2]:text-balance [&_h2]:border-t [&_h2]:border-border [&_h2]:pt-6 [&_h2]:text-2xl [&_h2]:font-semibold [&_li]:my-1 [&_li]:text-muted-foreground [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:text-muted-foreground [&_ul]:list-disc [&_ul]:pl-6';
 
 export interface TermRow {
   term: string;
@@ -174,7 +167,7 @@ export function SectionHeading({
 }): React.JSX.Element {
   return (
     <h2 id={id} className="text-balance text-2xl font-semibold sm:text-3xl">
-      {children}
+      {keepName(children)}
     </h2>
   );
 }
@@ -198,14 +191,28 @@ export function TableFrame({
       aria-labelledby={name.labelledBy}
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrollable region must stay keyboard-focusable
       tabIndex={0}
-      className={'focus-ring overflow-x-auto border-y-2 border-y-primary bg-card'}
+      className={'focus-ring overflow-x-auto overflow-y-hidden border-y-2 border-y-primary bg-card'}
     >
       {children}
     </div>
   );
 }
 
-export const tableClass = 'w-full border-collapse text-left text-sm';
+/**
+ * The share of the width each column takes. Every table declares it: sized from
+ * their content, columns would move while the rows are still arriving.
+ */
+export function TableColumns({ widths }: { widths: readonly string[] }): React.JSX.Element {
+  return (
+    <colgroup>
+      {widths.map((width, index) => (
+        <col key={index} className={width} />
+      ))}
+    </colgroup>
+  );
+}
+
+export const tableClass = 'w-full table-fixed border-collapse text-left text-sm';
 /**
  * A column phones hide: shown from `sm`. Put it on the head cell and every body
  * cell, and repeat each value in the same row with phoneLineClass.
@@ -218,14 +225,21 @@ export const wideCellClass = 'hidden sm:table-cell';
 export const phoneLineClass =
   'block whitespace-normal text-xs font-normal tabular-nums text-muted-foreground sm:hidden';
 /** Head cells sit on the tinted band, set in the condensed width. */
-export const thClass = 'bg-tint px-4 py-2.5 font-condensed text-sm font-semibold text-foreground';
+export const thClass = 'bg-tint px-2 py-2.5 align-top sm:px-4 font-condensed text-sm font-semibold text-foreground';
 /** Body cells, including row headers (`<th scope="row">`). */
-export const cellClass = 'border-t border-border px-4 py-2.5 tabular-nums';
+export const cellClass = 'border-t border-border px-2 py-2.5 align-top sm:px-4 tabular-nums';
 
 /** Dezenas in dense tables: plain figures in fixed slots, the yearbook way. */
-export function DezenaChips({ numbers }: { numbers: readonly number[] }): React.JSX.Element {
+export function DezenaChips({
+  numbers,
+  wrap = false,
+}: {
+  numbers: readonly number[];
+  /** For generated bets, which hold up to 20 numbers. A draw's six always stay on one line. */
+  wrap?: boolean;
+}): React.JSX.Element {
   return (
-    <span className="flex gap-x-1.5 font-condensed text-base font-semibold sm:gap-x-2">
+    <span className={cn('flex gap-x-1.5 font-condensed text-base font-semibold sm:gap-x-2', wrap && 'flex-wrap')}>
       {numbers.map((number) => (
         <span key={number} className="w-6 text-center tabular-nums">
           {dezena(number)}
@@ -251,6 +265,7 @@ export function DrawsTable({
       <TableFrame label={caption}>
         <table className={tableClass}>
           <caption className="sr-only">{caption}</caption>
+          <TableColumns widths={['w-[29%] sm:w-[16%]', 'hidden sm:table-column w-[20%]', 'w-[71%] sm:w-[42%]', 'hidden sm:table-column w-[22%]']} />
           <thead>
             <tr>
               <th scope="col" className={thClass}>
@@ -271,9 +286,9 @@ export function DrawsTable({
             {draws.map((draw) => (
               <tr key={draw.contestNumber}>
                 <th scope="row" className={cellClass}>
-                  <ArchiveLink href={`/concurso/${draw.contestNumber}`} className={inlineLinkClass}>
+                  <a href={`/concurso/${draw.contestNumber}`} className={inlineLinkClass}>
                     {draw.contestNumber}
-                  </ArchiveLink>
+                  </a>
                   <span className={phoneLineClass}>{formatDate(draw.drawDate)}</span>
                 </th>
                 <td className={cn(cellClass, wideCellClass)}>{formatDate(draw.drawDate)}</td>
@@ -310,7 +325,7 @@ export function FrequencyGrid({
       >
         {entries.map((entry) => (
           <li key={entry.number} className="border-b border-r border-border">
-            <ArchiveLink
+            <a
               href={`/numeros/${entry.number}`}
               className={cn(
                 'flex flex-col items-center gap-0.5 py-3 transition-colors hover:bg-primary hover:text-primary-foreground focus-ring-inset',
@@ -323,7 +338,7 @@ export function FrequencyGrid({
               <span className="text-xs tabular-nums">
                 {countLabel(entry.frequency, 'vez', 'vezes')}
               </span>
-            </ArchiveLink>
+            </a>
           </li>
         ))}
       </ul>
@@ -431,12 +446,12 @@ function RankedHead({ entry }: { entry: RankedEntry }): React.JSX.Element {
   return (
     <>
       <span className="w-6 text-right tabular-nums text-muted-foreground">{entry.rank}º</span>
-      <ArchiveLink
+      <a
         href={`/numeros/${entry.number}`}
-        className={cn(inlineLinkClass, 'font-condensed text-base font-semibold')}
+        className={numberLinkClass}
       >
         {dezena(entry.number)}
-      </ArchiveLink>
+      </a>
     </>
   );
 }
@@ -448,9 +463,9 @@ export function RandomnessNote({ children }: { children?: ReactNode }): React.JS
         <span className="font-semibold text-foreground">Nota. </span>
         {children ??
           'A Mega-Sena é aleatória: cada concurso é independente e nenhum dado histórico prevê o próximo resultado.'}{' '}
-        <Link to="/about" className={textLinkClass}>
+        <a href="/about" className={textLinkClass}>
           Como os dados são calculados
-        </Link>
+        </a>
       </p>
     </aside>
   );
@@ -476,20 +491,20 @@ export function Pager({
   return (
     <nav aria-label={label} className="grid gap-3 border-t-2 border-primary sm:grid-cols-2">
       {previous ? (
-        <ArchiveLink href={previous.href} className={linkClass}>
+        <a href={previous.href} className={linkClass}>
           <span className="text-xs text-muted-foreground">{previous.label}</span>
           <span className="font-condensed text-xl font-semibold tabular-nums">
             {previous.detail}
           </span>
-        </ArchiveLink>
+        </a>
       ) : (
         <span aria-hidden />
       )}
       {next ? (
-        <ArchiveLink href={next.href} className={cn(linkClass, 'sm:items-end sm:text-right')}>
+        <a href={next.href} className={cn(linkClass, 'sm:items-end sm:text-right')}>
           <span className="text-xs text-muted-foreground">{next.label}</span>
           <span className="font-condensed text-xl font-semibold tabular-nums">{next.detail}</span>
-        </ArchiveLink>
+        </a>
       ) : null}
     </nav>
   );

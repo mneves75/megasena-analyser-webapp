@@ -1,18 +1,16 @@
 /**
- * Explicit pure state machine for CAIXA HTTP fetch, 304 ETag reuse,
- * status classification, and bounded exponential backoff retries.
+ * Explicit pure state machine for CAIXA HTTP fetch: status classification
+ * and bounded exponential backoff retries.
  */
 
 export type CaixaAttemptOutcome =
   | { readonly kind: 'http_ok' }
-  | { readonly kind: 'http_304'; readonly hasCachedBody: boolean }
   | { readonly kind: 'http_error'; readonly status: number; readonly retryAfterMs?: number }
   | { readonly kind: 'timeout' }
   | { readonly kind: 'network_error' };
 
 export type CaixaFetchStep =
   | { readonly next: 'done_ok' }
-  | { readonly next: 'done_304_cache' }
   | { readonly next: 'wait_retry'; readonly nextAttempt: number; readonly delayMs: number }
   | { readonly next: 'fail_non_retryable'; readonly status: number }
   | { readonly next: 'fail_exhausted' };
@@ -45,13 +43,9 @@ export function stepCaixaFetch(input: {
 }): CaixaFetchStep {
   const { attempt, maxRetries, outcome } = input;
   if (outcome.kind === 'http_ok') return { next: 'done_ok' };
-  if (outcome.kind === 'http_304' && outcome.hasCachedBody) return { next: 'done_304_cache' };
 
   if (outcome.kind === 'http_error' && !isRetryableHttpStatus(outcome.status)) {
     return { next: 'fail_non_retryable', status: outcome.status };
-  }
-  if (outcome.kind === 'http_304' && !outcome.hasCachedBody) {
-    return { next: 'fail_non_retryable', status: 304 };
   }
 
   if (attempt < maxRetries - 1) {

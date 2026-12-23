@@ -19,6 +19,11 @@ export function frequencyBand(value: number, min: number, max: number): 0 | 1 | 
   return Math.min(3, Math.floor(((value - min) / (max - min)) * 4)) as 0 | 1 | 2 | 3;
 }
 
+/** The sena prize of a draw, or "Acumulou" when nobody won it. */
+export function senaPrizeLabel(draw: { accumulated: boolean; prizeSena: number | null }): string {
+  return draw.accumulated || draw.prizeSena === null || draw.prizeSena <= 0 ? 'Acumulou' : formatBrl(draw.prizeSena);
+}
+
 /** "a", "a e b", "a, b e c" */
 export function joinPtBr(items: readonly string[]): string {
   if (items.length <= 1) {

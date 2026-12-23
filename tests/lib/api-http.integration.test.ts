@@ -13,10 +13,10 @@ vi.mock('../../lib/db', async () => {
     closeDatabase: () => { sqlite?.close(); sqlite = undefined; },
   };
 });
-import { createApiHandler } from '../../lib/api/handler';
 import { closeDatabase, getDatabase } from '../../lib/db';
 import { StatisticsEngine } from '../../lib/analytics/statistics';
 import { createAuditWriter } from '../../lib/audit';
+import { createTestApi } from '../fixtures/api';
 
 let server: Server;
 let baseUrl: string;
@@ -36,11 +36,10 @@ beforeAll(async () => {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`).run(contest, date, ...numbers);
   }
   new StatisticsEngine().updateNumberFrequencies();
-  const audit = createAuditWriter({ automaticFlush: false });
-  const handler = createApiHandler({ environment: 'production', appVersion: 'http-fixture',
-    ipHashSecret: 'public-http-integration-test-only-secret-0123456789',
+  const audit = createAuditWriter();
+  const handler = createTestApi({ appVersion: 'http-fixture',
     allowedOrigins: 'https://example.com',
-    audit: async event => { audit.enqueue(event); await audit.stop(); },
+    audit: event => { audit.enqueue(event); audit.flush(); },
   });
   server = createServer(async (incoming, outgoing) => {
     try {
@@ -137,12 +136,7 @@ describe('public API over a real HTTP listener', () => {
     expect(rows).toContainEqual(expect.objectContaining({ event: 'bets.generate_requested', status_code: 200 }));
   });
 
-  it('rejects invalid methods, input, oversized bodies and hostile origins at HTTP boundaries', async () => {
-    for (const route of ['/api/health', '/api/dashboard', '/api/statistics', '/api/trends', '/api/draws', '/api/numbers', '/api/sitemap']) {
-      const response = await fetch(`${baseUrl}${route}`, { method: 'POST' });
-      expect(response.status).toBe(405);
-      expect(response.headers.get('Allow')).toBe('GET');
-    }
+  it('rejects invalid input, oversized bodies and hostile origins at HTTP boundaries', async () => {
     for (const route of ['/api/trends', '/api/trends?numbers=61', '/api/trends?numbers=1&period=invalid', '/api/draws?contest=01', '/api/draws?year=2025&contest=1', '/api/numbers?n=61']) {
       expect((await fetch(`${baseUrl}${route}`)).status).toBe(400);
     }

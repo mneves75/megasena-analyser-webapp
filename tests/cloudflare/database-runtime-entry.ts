@@ -5,6 +5,7 @@ import { applyMigrations, MegaSenaData, type DataEnvironment } from '../../cloud
 import seed from '../../db/seed/draws.json';
 import { appendDraws, DrawSourceFailure, refreshDraws, type Draw } from '../../lib/draw-ingestion';
 import { CaixaAPIClient } from '../../lib/api/caixa-client';
+import { createRateLimiter } from '../../lib/rate-limit';
 import { deleteExpired, retentionCutoff } from '../../lib/retention';
 import { PairAnalysisEngine } from '../../lib/analytics/pair-analysis';
 import { DecadeAnalysisEngine } from '../../lib/analytics/decade-analysis';
@@ -160,6 +161,13 @@ export class TestSeededData extends MegaSenaData {
     const logs = this.ctx.storage.sql.exec("SELECT COUNT(*) AS count FROM log_events WHERE event = 'api.rate_limit_exceeded'").one()['count'] as number;
     return { audit, logs };
   }
+  /** One statement at a time, as Cloudflare's query endpoint runs the batch. */
+  runQueries(queries: { sql: string; params: string[] }[]): void {
+    for (const { sql, params } of queries) this.ctx.storage.sql.exec(sql, ...params);
+  }
+  visitors(): string {
+    return this.ctx.storage.sql.exec('SELECT DISTINCT client_id_hash AS id FROM audit_logs ORDER BY id').toArray().map(({ id }) => id).join();
+  }
   /** Ends every current window, as the clock passing resetAt would. */
   expireRateLimitWindows(): void {
     this.ctx.storage.sql.exec('UPDATE rate_limit_windows SET reset_at = 0');
@@ -171,7 +179,7 @@ export class TestSeededData extends MegaSenaData {
     Date.now = () => now;
     try {
       this.ctx.storage.sql.exec('INSERT OR REPLACE INTO rate_limit_windows (client_id, count, reset_at) VALUES (?, ?, ?)', 'boundary', 100, now);
-      const limit = (this as unknown as { checkRateLimit(clientId: string): { allowed: boolean; remaining: number; resetAt: number } }).checkRateLimit('boundary');
+      const limit = createRateLimiter(createDurableDatabase(this.ctx.storage))('boundary');
       return { opened: limit.resetAt === now + 60_000, ...limit };
     } finally { Date.now = realNow; }
   }
@@ -289,9 +297,32 @@ export class TestDisabledRetention extends TestRetryData {
   }
 }
 
+/** The batch of `privacy:subject` removes every row of its subject, and only those. */
+async function eraseSubject(
+  object: DurableObjectStub<TestSeededData>,
+  { subject, other, queries }: { subject: string; other: string; queries: { sql: string; params: string[] }[] },
+): Promise<Response> {
+  const visit = async (clientIp: string) => {
+    // Accepted, unknown and, past the hundredth, rejected requests leave different rows.
+    for (const path of ['/api/numbers?n=7', '/api/unknown', ...Array.from({ length: 100 }, () => '/api/health')]) {
+      await object.handle(new Request(`https://example.com${path}`), { clientIp, secure: true });
+    }
+    const { auditRows, logRows } = await object.status();
+    return { auditRows, logRows };
+  };
+  const others = await visit(other);
+  const otherVisitor = await object.visitors();
+  const everyone = await visit(subject);
+  await object.runQueries(queries);
+  assert(await object.visitors() === otherVisitor, 'the erasure must leave the other visitor and nobody else');
+  const { auditRows, logRows } = await object.status();
+  return Response.json({ others, everyone, left: { auditRows, logRows } });
+}
+
 const worker = {
   async fetch(request: Request, env: { DATA: DurableObjectNamespace<TestData>; SEEDED: DurableObjectNamespace<TestSeededData>; PRELOADED: DurableObjectNamespace<TestPreloadedData>; VERSIONED: DurableObjectNamespace<TestVersionedData>; RETRY: DurableObjectNamespace<TestRetryData>; RETENTION: DurableObjectNamespace<TestConfiguredRetention>; RETENTION_INDEX: DurableObjectNamespace<TestRetentionIndex>; DISABLED_RETENTION: DurableObjectNamespace<TestDisabledRetention> }) {
     if (new URL(request.url).pathname === '/benchmark-png') return benchmarkContestPng(request);
+    if (request.method === 'POST') return eraseSubject(env.SEEDED.getByName('erasure'), await request.json());
     try {
       await verifyContestPng();
       const first = env.DATA.getByName('first');
@@ -314,7 +345,7 @@ const worker = {
       const versionedKey = await versioned.drawsVersion();
       const revision = versionedKey?.split(':')[1];
       assert(versionedKey === `9.9.9-test:${revision}` && unversionedKey === `unknown:${revision}`, `drawsVersion carries the object build: ${versionedKey} / ${unversionedKey}`);
-      assert(await versioned.importDraws([{ ...seed[seed.length - 1]!, contest: seed.length + 1, date: '2026-10-04' }]) === 1, 'versioned append');
+      assert(await versioned.importDraws([{ ...seed[seed.length - 1]!, contest: seed.length + 1, date: new Date(Date.parse(seed.at(-1)!.date) + 86_400_000).toISOString().slice(0, 10) }]) === 1, 'versioned append');
       const nextKey = await versioned.drawsVersion();
       assert(nextKey !== versionedKey && nextKey?.startsWith('9.9.9-test:'), `drawsVersion changes with the revision: ${versionedKey} -> ${nextKey}`);
       // Only the first rejection per window per subject is written; every one still answers 429.

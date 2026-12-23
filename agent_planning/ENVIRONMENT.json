@@ -1,32 +1,32 @@
 {
-  "inspectedAt": "2026-10-02",
-  "source": "argent-environment-inspector",
+  "inspectedAt": "2026-12-23",
   "projectType": "web",
   "is_react_native": false,
-  "framework": "Next.js 16.3.6 / React 19.2.8; vinext 1.0.1 Cloudflare staging",
-  "runtime": "Bun 1.4.2 with bun:sqlite in production; Cloudflare Workers with SQLite Durable Objects in staging",
-  "packageManager": "pnpm 11.13.0",
-  "build": "bun run build",
+  "framework": "TanStack Start / React 19.3.1 on Vite 8 and @cloudflare/vite-plugin",
+  "runtime": "Cloudflare Workers with a SQLite Durable Object; Bun with bun:sqlite for the scripts",
+  "node": "26.15.0 (.nvmrc)",
+  "packageManager": "pnpm 12.30.1",
   "development": "bun run dev",
-  "production": "bun run start",
+  "build": "bun run build:cloudflare (staging), bun run build:cloudflare:production",
+  "gate": "bun run gate",
   "ports": {
-    "next": 3000,
-    "api": 3201,
-    "argentFixture": 3117
+    "dev": 3000,
+    "argent": 3117,
+    "pageLab": 4392
   },
-  "fixture": "bun run scripts/prepare-e2e-db.ts",
   "argent": "bun run test:argent",
-  "argentFlow": ".argent/flows/qa-generator-mobile-375-pagination.yaml",
+  "argentFlows": [
+    ".argent/flows/qa-generator-mobile-375-pagination.yaml",
+    ".argent/flows/qa-generator-ptbr-budget.yaml"
+  ],
   "argentPassesRequired": 2,
-  "playwrightAllowed": false,
-  "productionSecretNames": [
+  "requiredSecretNames": [
     "IP_HASH_SECRET"
   ],
   "optionalSecretNames": [
-    "INTERNAL_API_SECRET",
     "INDEXNOW_KEY"
   ],
-  "deployment": "Manual deployment with separate staging and production targets. Public-domain acceptance, recoverable backups and final data reconciliation are required before retiring the previous runtime. Account-specific state and evidence remain private.",
-  "ci": "Automatic Cloudflare Runtime gates; legacy Docker/Playwright pipeline requires manual dispatch",
+  "deployment": "Manual, with separate staging and production targets (docs/DEPLOY.md). Account-specific state and evidence remain private.",
+  "ci": ".github/workflows: cloudflare.yml (gates and builds), react-doctor.yml; none of them deploys",
   "ciIsDeploymentProof": false
 }

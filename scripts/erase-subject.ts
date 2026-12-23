@@ -11,10 +11,9 @@
  *
  * --export prints the rows as JSON. --erase deletes them in one transaction on
  * the Bun database (DATABASE_PATH) and prints only counts; --dry-run counts
- * without deleting. --sql-out writes the same statements as a
- * `cf durable-objects namespaces query --queries @<file>` batch for the Worker
- * database instead of touching the local one; its parameters are hashes and
- * dates only, never an address.
+ * without deleting. --sql-out writes the same statements as the `queries` of
+ * Cloudflare's Durable Object query API (docs/DEPLOY.md) instead of touching
+ * the local database; its parameters are hashes and dates only, never an address.
  *
  * IP_HASH_SECRET comes from the environment, never an argument, and is never printed.
  */
@@ -30,7 +29,7 @@ const USAGE =
   'Usage: bun run privacy:subject -- --ip <addr>[,<addr>...] [--from YYYY-MM-DD] [--to YYYY-MM-DD]\n' +
   '         (--export | --erase) [--sql-out <file>] [--dry-run]';
 const DAY_MS = 86_400_000;
-// The audit retention horizon (lib/retention.ts): no older row can exist.
+// The default audit retention: no older row can exist.
 const DEFAULT_HORIZON_DAYS = 400;
 
 type Mode = 'export' | 'erase';
@@ -110,7 +109,7 @@ function subjectHashes(subjects: string[], secret: string, fromMs: number, toExc
   for (let day = fromMs; day < toExclusiveMs; day += DAY_MS) instants.push(day);
   const hashes = new Set<string>();
   for (const instant of instants) {
-    for (const subject of subjects) hashes.add(pseudonymizeClient(subject, secret, new Uint8Array(0), instant));
+    for (const subject of subjects) hashes.add(pseudonymizeClient(subject, secret, instant));
   }
   return [...hashes];
 }

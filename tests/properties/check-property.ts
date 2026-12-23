@@ -25,12 +25,13 @@ export function lotteryNumbers(random: () => number): number[] {
 
 export async function checkProperty<T>(options: {
   seed: number;
+  cases?: number;
   generate: (random: () => number) => T;
   shrink: (value: T) => readonly T[];
   check: (value: T) => void | Promise<void>;
 }): Promise<void> {
   const random = seededRandom(options.seed);
-  for (let index = 0; index < 256; index++) {
+  for (let index = 0; index < (options.cases ?? 256); index++) {
     const sample = options.generate(random);
     try {
       await options.check(sample);
@@ -55,9 +56,12 @@ export async function checkProperty<T>(options: {
         }
         if (!shrunk) break;
       }
-      throw new Error(`Property failed at seed 0x${options.seed.toString(16)}, case ${index}
+      const message = `Property failed at seed 0x${options.seed.toString(16)}, case ${index}
 Input: ${JSON.stringify(sample)}
-Shrunk: ${JSON.stringify(smallest)}`, { cause });
+Shrunk: ${JSON.stringify(smallest)}`;
+      // The cause is the shrunk input's failure, not the first one.
+      // eslint-disable-next-line preserve-caught-error
+      throw new Error(message, { cause });
     }
   }
 }

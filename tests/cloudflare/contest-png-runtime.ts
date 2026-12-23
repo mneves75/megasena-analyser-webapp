@@ -7,7 +7,7 @@ const draw = { contestNumber: 3065, drawDate: '2026-10-03', numbers: [1, 4, 17, 
 export async function verifyContestPng(): Promise<void> {
   const png = await renderContestOgPng(draw);
   const { width, height, pixel } = await decodePng(png);
-  if (width !== 1200 || height !== 630 || pixel(0, 190).join() !== '0,168,107,255') {
+  if (width !== 1200 || height !== 630 || pixel(0, 190).join() !== '0,168,107') {
     throw new Error('workerd PNG dimensions or color');
   }
   const repeat = await renderContestOgPng(draw);
@@ -19,7 +19,7 @@ export async function verifyContestPng(): Promise<void> {
   const inflate = (format: 'deflate' | 'deflate-raw', input: Uint8Array<ArrayBuffer>) =>
     new Response(new Blob([input]).stream().pipeThrough(new DecompressionStream(format))).arrayBuffer();
   const inflated = await inflate('deflate-raw', raw);
-  if (inflated.byteLength !== (width * 4 + 1) * height) throw new Error('workerd raw deflate control');
+  if (inflated.byteLength !== (width + 1) * height) throw new Error('workerd raw deflate control');
   const rejected = await inflate('deflate', raw).then(() => false, () => true);
   if (!rejected) throw new Error('workerd zlib decoder accepted raw DEFLATE without framing');
 

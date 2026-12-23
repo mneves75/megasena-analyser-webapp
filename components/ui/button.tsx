@@ -1,11 +1,10 @@
-'use client';
-
-import * as React from 'react';
+import type * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 
-const buttonVariants = cva(
-  'inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-semibold transition-smooth focus-ring disabled:pointer-events-none disabled:opacity-50',
+/** Links and script-handled buttons use these classes directly; React handlers use `Button`. */
+export const buttonVariants = cva(
+  'inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-sm font-semibold transition-smooth active:scale-[0.97] focus-ring disabled:pointer-events-none disabled:opacity-50',
   {
     variants: {
       variant: {
@@ -14,8 +13,9 @@ const buttonVariants = cva(
         ghost: 'hover:bg-accent hover:text-accent-foreground',
       },
       size: {
-        default: 'px-4 py-2',
-        sm: 'px-3 py-2',
+        default: 'px-4 py-2 text-sm',
+        sm: 'px-3 py-2 text-sm',
+        tight: 'px-0 py-2 font-condensed text-sm tabular-nums',
         lg: 'px-6 py-3 text-base',
         icon: 'w-11 px-0',
       },
@@ -28,50 +28,16 @@ const buttonVariants = cva(
 );
 
 export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonVariants> {
-  asChild?: boolean;
+  extends React.ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {}
+
+export function Button({
+  className,
+  variant,
+  size,
+  type = 'button',
+  ...props
+}: ButtonProps): React.JSX.Element {
+  return (
+    <button type={type} className={cn(buttonVariants({ variant, size }), className)} {...props} />
+  );
 }
-
-function renderButtonAsChild(
-  child: React.ReactNode,
-  props: React.HTMLAttributes<HTMLElement>
-): React.ReactElement | null {
-  const element = React.Children.toArray(child).find(React.isValidElement) as
-    | React.ReactElement<{ className?: string }>
-    | undefined;
-
-  if (!element) {
-    return null;
-  }
-
-  return React.cloneElement(element, {
-    ...props,
-    className: cn(props.className, element.props.className),
-  });
-}
-
-const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, children, type, ...props }, ref) => {
-    if (asChild) {
-      return renderButtonAsChild(children, {
-        ...props,
-        className: cn(buttonVariants({ variant, size, className })),
-      });
-    }
-
-    return (
-      <button
-        className={cn(buttonVariants({ variant, size, className }))}
-        ref={ref}
-        type={type ?? 'button'}
-        {...props}
-      >
-        {children}
-      </button>
-    );
-  }
-);
-Button.displayName = 'Button';
-
-export { Button, buttonVariants };

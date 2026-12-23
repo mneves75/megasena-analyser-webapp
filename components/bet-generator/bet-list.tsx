@@ -1,12 +1,10 @@
-'use client';
-
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { FactList, type Fact } from '@/src/components/archive-ui';
 import { BetRow } from './bet-row';
 import { type BetGenerationResult } from '@/lib/analytics/bet-generator.types';
 import { cn, formatCurrency, formatPercentage } from '@/lib/utils';
-import { pt } from '@/lib/i18n';
+import { generatorText } from '@/lib/i18n-generator';
 
 interface BetListProps {
   result: BetGenerationResult;
@@ -61,16 +59,16 @@ export function BetList({ result, className }: BetListProps) {
   };
 
   const summaryFacts: Fact[] = [
-    { term: pt.betGenerator.summary.totalCost, value: formatCurrencyValue(result.totalCost) },
+    { term: generatorText.summary.totalCost, value: formatCurrencyValue(result.totalCost) },
     {
-      term: pt.betGenerator.summary.utilization,
+      term: generatorText.summary.utilization,
       value: formatPercentageValue(result.budgetUtilization),
       ...(result.budgetUtilization !== null && result.budgetUtilization >= 95
-        ? { hint: pt.betGenerator.summary.utilizationGreat }
+        ? { hint: generatorText.summary.utilizationGreat }
         : {}),
     },
-    { term: pt.betGenerator.summary.uniqueNumbers, value: result.totalNumbers },
-    { term: pt.betGenerator.summary.remaining, value: formatCurrencyValue(result.remainingBudget) },
+    { term: generatorText.summary.uniqueNumbers, value: result.totalNumbers },
+    { term: generatorText.summary.remaining, value: formatCurrencyValue(result.remainingBudget) },
   ];
 
   return (
@@ -78,29 +76,29 @@ export function BetList({ result, className }: BetListProps) {
       <section aria-labelledby="bets-summary" className="space-y-4">
         <div>
           <h2 id="bets-summary" className="text-2xl font-semibold sm:text-3xl">
-            {pt.betGenerator.summary.title}
+            {generatorText.summary.title}
           </h2>
           <p className="mt-1 text-muted-foreground tabular-nums">
             {result.bets.length}{' '}
             {result.bets.length === 1
-              ? pt.betGenerator.summary.generatedSingle
-              : pt.betGenerator.summary.generatedPlural}
+              ? generatorText.summary.generatedSingle
+              : generatorText.summary.generatedPlural}
           </p>
         </div>
         <FactList facts={summaryFacts} />
         <p className="text-sm text-muted-foreground tabular-nums">
-          {result.summary.simpleBets} {pt.betGenerator.summary.simpleLabel} ·{' '}
+          {result.summary.simpleBets} {generatorText.summary.simpleLabel} ·{' '}
           {result.summary.multipleBets}{' '}
           {result.summary.multipleBets === 1
-            ? pt.betGenerator.summary.multipleSingle
-            : pt.betGenerator.summary.multiplePlural}{' '}
-          · {pt.betGenerator.summary.average}: {formatCurrencyValue(result.summary.averageCost)}
+            ? generatorText.summary.multipleSingle
+            : generatorText.summary.multiplePlural}{' '}
+          · {generatorText.summary.average}: {formatCurrencyValue(result.summary.averageCost)}
         </p>
         {result.remainingBudget !== null && result.remainingBudget >= 6 ? (
           <p className="text-sm text-muted-foreground">
-            {pt.betGenerator.summary.remainingTipPrefix}{' '}
+            {generatorText.summary.remainingTipPrefix}{' '}
             {formatCurrencyValue(result.remainingBudget)}{' '}
-            {pt.betGenerator.summary.remainingTipSuffix}
+            {generatorText.summary.remainingTipSuffix}
           </p>
         ) : null}
       </section>
@@ -117,10 +115,10 @@ export function BetList({ result, className }: BetListProps) {
       {totalPages > 1 && (
         <nav aria-label="Páginas de apostas" className="space-y-3">
           <p className="text-center text-sm tabular-nums text-muted-foreground">
-            {pt.betGenerator.summary.pageInfoPrefix} {startIndex + 1}{' '}
-            {pt.betGenerator.summary.pageInfoMiddle} {Math.min(endIndex, result.bets.length)}{' '}
-            {pt.betGenerator.summary.pageInfoSuffix} {result.bets.length}{' '}
-            {pt.betGenerator.summary.betsLabel}
+            {generatorText.summary.pageInfoPrefix} {startIndex + 1}{' '}
+            {generatorText.summary.pageInfoMiddle} {Math.min(endIndex, result.bets.length)}{' '}
+            {generatorText.summary.pageInfoSuffix} {result.bets.length}{' '}
+            {generatorText.summary.betsLabel}
           </p>
 
           {/* Mobile: Anterior/Próxima share the first row and the page numbers take a
@@ -132,7 +130,7 @@ export function BetList({ result, className }: BetListProps) {
               onClick={handlePreviousPage}
               disabled={currentPage === 1}
             >
-              {pt.betGenerator.summary.previous}
+              {generatorText.summary.previous}
             </Button>
 
             <div className="order-last flex w-full items-center justify-center gap-1 sm:order-none sm:w-auto">
@@ -179,7 +177,7 @@ export function BetList({ result, className }: BetListProps) {
               onClick={handleNextPage}
               disabled={currentPage === totalPages}
             >
-              {pt.betGenerator.summary.next}
+              {generatorText.summary.next}
             </Button>
           </div>
         </nav>

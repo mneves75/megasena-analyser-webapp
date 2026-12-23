@@ -1,7 +1,6 @@
 packages:
   - '.'
-# Layout achatado (npm-like): necessário porque o runtime é Bun, o ESLint do Next
-# resolve peers implícitos e o Dockerfile copia node_modules entre stages.
+# Layout achatado (npm-like): Bun, Vite e os plugins do ESLint resolvem peers implícitos.
 nodeLinker: hoisted
 # Atrasar instalação de versões recém-publicadas e rejeitar downgrades de
 # confiança (provenance/assinatura) na árvore de dependências. 1440 min = 1 dia
@@ -9,17 +8,11 @@ nodeLinker: hoisted
 # estiver maduro o suficiente para o cutoff de 7 dias).
 minimumReleaseAge: 1440
 trustPolicy: no-downgrade
-# Exceções para downgrades de confiança: o lockfile atual contém entradas cuja
-# provenance/attestation mudou no registry; são pacotes amplamente auditados e
-# mantidos. Reavalie a cada atualização major de dependências.
-trustPolicyExclude:
-  - 'semver@6.3.1'
 allowBuilds:
   '@ast-grep/cli': true
   esbuild: true
   workerd: true
   sharp: true
-  unrs-resolver: true
 # Pins de segurança contra vulnerabilidades transitivas (ver docs/SECURITY.md,
 # "Overrides de dependências"). Migrados do package.json "overrides" (formato
 # npm/Bun), que o pnpm ignora silenciosamente.
@@ -30,7 +23,11 @@ overrides:
   # GHSA-mrhx-c7xc-m3w5 (<4.6.6). @cloudflare/config still pins 4.4.3 through the
   # build tooling; the app itself already depends on the patched line.
   'zod@4': '>=4.6.7 <5'
-  'fflate@0.7': '>=0.7.5 <0.8'
+  # GHSA-rfgr-cjwv-66j6: ReDoS em ranges (<6.3.2 e >=7.0.0 <7.8.6).
+  'semver@6': '>=6.3.2 <7'
+  'semver@7': '>=7.8.6 <8'
+  # GHSA-wp8c-jm64-5g84 (<8.1.1), via @types/jsdom.
+  parse5: '>=8.1.1 <9'
   # libvips CVEs herdadas (GHSA-f88m-g3jw-g9cj), GHSA-rgj7-g3m4-5g8c (<0.35.4) e GHSA-wq5f-xc86-pv6w (<0.35.5).
   sharp: '>=0.35.5'
   # <8: Babel 8 e um major breaking/ESM-only; consumidores transitivos pedem 7.x.
@@ -41,18 +38,16 @@ overrides:
   'conf>ajv': '>=8.17.1'
   # ajv-formats 3 também precisa da API ajv 8; não aplicar o pin ESLint 6.
   'ajv-formats>ajv': '>=8.17.1'
-  'schema-utils>ajv': '>=8.17.1'
-  'ajv-keywords@5>ajv': '>=8.17.1'
   # cssstyle/dom-selector aceitam 3.x; o patch de sintaxe exige >=3.2.1.
   css-tree: '>=3.2.1 <4'
   # GHSA-w5vr-8v7q-w6rv: <2.11.0.
-  baseline-browser-mapping: 2.11.35
+  baseline-browser-mapping: 2.11.46
   # GHSA-rgw5-rvv9-x895: DoS via unbounded brace expansion. O range antigo
   # '>=1.1.16 <2' ainda resolvia 1.1.16, que o advisory marca como
   # vulnerável. Forçamos a linha 5.x corrigida.
   # GHSA-q2hr-2g5m-vwhr, GHSA-qhr7-859c-m2p7 e GHSA-6j4f-fj2g-mc7p: <5.0.12.
   brace-expansion: '>=5.0.12'
-  caniuse-lite: 1.0.30001823
+  caniuse-lite: 1.0.30001835
   # GHSA-5jgf-p345-68v8, GHSA-f65p-4m7j-42xc, GHSA-fph4-wmhf-6fwf, GHSA-jqff-g426-hqxp: <3.1.6.
   # GHSA-hrr3-gc8f-f4qj: normalização de host corrigida em 3.1.8.
   # GHSA-w74x-v6f9-j3xg, GHSA-wjr9-j795-jxcr, GHSA-xhq7-xmqj-769h, GHSA-333x-w4r6-6crp (<3.1.9).
@@ -64,21 +59,19 @@ overrides:
   js-yaml: '>=4.3.2 <5'
   minimatch: 3.1.4
   picomatch: '>=2.3.2'
-  # GHSA-2v37-7h3g-55p8: nanoid <3.3.18 entra via next>postcss. 3.3.18 é
+  # GHSA-2v37-7h3g-55p8: nanoid <3.3.18 entra via postcss. 3.3.18 é
   # compatível com o range ^3.3 pedido pelo postcss.
   nanoid: '>=3.3.18 <4'
-  postcss: '>=8.5.23'
-  rollup: 4.68.2
+  postcss: '>=8.5.35'
   ws: '>=8.23.0'
   cross-spawn: '>=7.1.0'
-  terser: '>=5.51.3'
 patchedDependencies:
   minimatch@3.1.4: patches/minimatch@3.1.4.patch
 # Each exception is proved against the installed dependency by
 # security:audit-exceptions, which every CI audit runs first; all other
 # advisories remain blocking. See docs/SECURITY.md for removal conditions.
-auditConfig:
-  ignoreGhsas:
+audit:
+  ignore:
     # minimatch 3.1.4: the advisory range is <11.0.1, but the vulnerable
     # first-phase optimizer exists only from v7 (dev-only via ESLint).
     - GHSA-g3hv-75wg-m249

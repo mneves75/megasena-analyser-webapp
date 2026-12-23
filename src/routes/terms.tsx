@@ -90,7 +90,7 @@ function TermsPage(): React.JSX.Element {
           rows={responsibleGamingItems.map((item) => ({
             term: item.label,
             detail: item.href ? (
-              <a href={item.href} target="_blank" rel="noopener noreferrer">
+              <a href={item.href}>
                 {item.value}
               </a>
             ) : (

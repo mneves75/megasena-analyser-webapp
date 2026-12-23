@@ -1,3 +1,5 @@
+> Registro da medição de outubro de 2026. Os scripts citados podem ser lidos na tag `v2.0.0`.
+
 # Tarefas
 
 Estados: pending · in_progress · done · blocked · rejected.

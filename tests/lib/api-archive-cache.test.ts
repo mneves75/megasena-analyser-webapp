@@ -11,10 +11,10 @@ vi.mock('../../lib/db', async () => {
     closeDatabase: () => { sqlite?.close(); sqlite = undefined; },
   };
 });
-import { createApiHandler } from '../../lib/api/handler';
 import { getDatabase } from '../../lib/db';
 import { DrawArchiveEngine } from '../../lib/analytics/draw-archive';
 import { ContestResponseCache } from '../../lib/api/response-cache';
+import { createTestApi } from '../fixtures/api';
 
 function insertDraw(contest: number, date: string, numbers: readonly number[]) {
   getDatabase().prepare(`INSERT INTO draws (contest_number, draw_date, number_1, number_2,
@@ -33,9 +33,9 @@ beforeAll(() => {
 
 afterEach(() => { vi.restoreAllMocks(); });
 
-const handler = () => createApiHandler({ environment: 'development', appVersion: 'test', audit: () => {} });
+const handler = () => createTestApi();
 const get = async (api: ReturnType<typeof handler>, path: string) => {
-  const response = await api.fetch(new Request(`http://localhost${path}`), { internal: true });
+  const response = await api.fetch(new Request(`http://localhost${path}`), { clientIp: null });
   return { status: response.status, body: await response.json() as Record<string, unknown> };
 };
 
@@ -43,7 +43,7 @@ describe('draw archive responses are memoized per draws revision', () => {
   it('passes the handler APP_VERSION into response cache keys', async () => {
     const cache = vi.spyOn(ContestResponseCache.prototype, 'getOrCompute');
     for (const appVersion of ['release-1', 'release-2']) {
-      const api = createApiHandler({ environment: 'development', appVersion, audit: () => {} });
+      const api = createTestApi({ appVersion });
       expect((await get(api, '/api/sitemap')).status).toBe(200);
     }
     const builds = cache.mock.calls.map(([key]) => new URL(key, 'https://example.com').searchParams.get('build'));
@@ -68,7 +68,7 @@ describe('draw archive responses are memoized per draws revision', () => {
   it('reuses closed contest JSON and serves a correction immediately', async () => {
     const api = handler();
     const page = vi.spyOn(DrawArchiveEngine.prototype, 'getDrawPage');
-    const readContest = () => api.fetch(new Request('http://localhost/api/draws?contest=2'), { internal: true });
+    const readContest = () => api.fetch(new Request('http://localhost/api/draws?contest=2'), { clientIp: null });
 
     const first = await readContest();
     expect(first.status).toBe(200);

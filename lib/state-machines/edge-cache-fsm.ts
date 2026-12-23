@@ -28,7 +28,6 @@ export type BypassReason =
   | 'html_query'
   | 'auth_or_cookie'
   | 'framework_or_conditional'
-  | 'rsc_param'
   | 'missing_ua';
 
 export type CacheRequestDecision =
@@ -54,7 +53,6 @@ export function classifyCacheRequest(input: {
   readonly method: string;
   readonly pathname: string;
   readonly search: string;
-  readonly hasRscParam: boolean;
   readonly hasAuthorization: boolean;
   readonly hasCookie: boolean;
   readonly headerNames: readonly string[];
@@ -74,9 +72,7 @@ export function classifyCacheRequest(input: {
   ) {
     return { action: 'bypass', reason: 'framework_or_conditional' };
   }
-  if (input.hasRscParam) return { action: 'bypass', reason: 'rsc_param' };
-  // vinext streams metadata into the body when the User-Agent is empty, even
-  // with htmlLimitedBots matching everything, so that variant must not be shared.
+  // No browser or crawler omits the User-Agent; whatever does gets its own render.
   if (isHtml && !input.hasUserAgent) return { action: 'bypass', reason: 'missing_ua' };
 
   if (routeClass === 'static_html') {

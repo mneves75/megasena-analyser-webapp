@@ -1,12 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { MAX_CONTEST_NUMBER, parseCanonicalInteger } from '@/lib/api/archive-contract';
 import { CONTEST_OG_CACHE_CONTROL, renderContestOgPng } from '@/lib/og/contest-png';
-import { loadDrawPage } from '@/src/lib/archive';
+import { loadDrawPage, orWait } from '@/src/lib/archive';
 
 export const Route = createFileRoute('/concurso/$numero/opengraph-image')({
   server: {
     handlers: {
-      GET: async ({ params }) => {
+      GET: ({ params }) => orWait(async () => {
         const contest = parseCanonicalInteger(params.numero, 1, MAX_CONTEST_NUMBER);
         const page = contest === null ? null : await loadDrawPage(contest);
         if (!page) {
@@ -32,7 +32,7 @@ export const Route = createFileRoute('/concurso/$numero/opengraph-image')({
             'Cache-Control': CONTEST_OG_CACHE_CONTROL,
           },
         });
-      },
+      }),
     },
   },
 });

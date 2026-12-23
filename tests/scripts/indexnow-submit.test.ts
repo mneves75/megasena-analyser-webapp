@@ -4,23 +4,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import type { AddressInfo } from 'node:net';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 /**
  * End-to-end tests for `scripts/indexnow-submit.ts`, which tells IndexNow
  * engines (Bing and partners) which pages changed after a data refresh. The CLI
  * runs under Bun against a temporary SQLite file and a local fake endpoint.
- *
- * Failure modes (written before the implementation):
- * 1. INDEXNOW_KEY missing or malformed            → exit 1, nothing sent
- * 2. --contests missing or not a list of integers → exit 1, nothing sent
- * 3. a contest that is not in the database        → exit 1, nothing sent
- * 4. the endpoint answers with an error status    → exit 1 naming the status
- * 4b. the endpoint is unreachable                 → exit 1 with a clear message
- * 5. --dry-run                                     → prints the plan, nothing sent
- * 6. success                                       → one POST with host, key,
- *    keyLocation and exactly the pages the new contests changed
- * 7. a new Mega da Virada edition                  → also the /mega-da-virada page
  */
 
 const REPO = process.cwd();
@@ -91,10 +80,17 @@ function submit(
   });
 }
 
-beforeEach(async () => {
+beforeAll(() => {
   tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mega-sena-indexnow-'));
   dbPath = path.join(tempDir, 'indexnow.db');
   seedDatabase();
+});
+
+afterAll(() => {
+  fs.rmSync(tempDir, { recursive: true, force: true });
+});
+
+beforeEach(async () => {
   captured = [];
   replyStatus = 202;
   server = http.createServer((req, res) => {
@@ -116,7 +112,6 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
-  fs.rmSync(tempDir, { recursive: true, force: true });
 });
 
 describe('indexnow-submit CLI', () => {

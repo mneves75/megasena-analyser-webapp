@@ -25,7 +25,7 @@ const RANGE = ['--from', '2026-03-01', '--to', '2026-04-30'];
 const HASH = /^hmac-sha256:v1:\d+:[0-9a-f]{64}$/;
 
 const hashAt = (address: string, iso: string) =>
-  pseudonymizeClient(rateLimitSubject(address), SECRET, new Uint8Array(0), Date.parse(iso));
+  pseudonymizeClient(rateLimitSubject(address), SECRET, Date.parse(iso));
 
 describe('privacy:subject', () => {
   let directory: string;

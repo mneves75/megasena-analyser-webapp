@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { cpuMs } from '../fixtures/cpu';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@tanstack/react-router', () => ({
@@ -34,8 +35,8 @@ describe('resolveIntegerParam', () => {
 
   it('rejects a long zero run in linear time', () => {
     const raw = `${'0'.repeat(50_000)}x`;
-    const started = performance.now();
-    expect(() => resolveIntegerParam(raw, 1, 9999, toContest)).toThrow('NOT_FOUND');
-    expect(performance.now() - started).toBeLessThan(200);
+    expect(cpuMs(() => {
+      expect(() => resolveIntegerParam(raw, 1, 9999, toContest)).toThrow('NOT_FOUND');
+    })).toBeLessThan(200);
   });
 });

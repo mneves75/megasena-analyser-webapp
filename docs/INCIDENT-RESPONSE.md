@@ -1,6 +1,6 @@
 # Plano de Resposta a Incidente — Mega-Sena Analyzer
 
-**Última atualização:** 2026-10-23
+**Última atualização:** 2026-12-23
 **Aplicabilidade:** todo evento de segurança envolvendo dados pessoais (Art. 48 LGPD) ou continuidade do serviço.
 
 ---
@@ -26,7 +26,7 @@ Incidente é qualquer evento que afete confidencialidade, integridade ou disponi
 |-------|------------------|
 | Encarregado (DPO) | Coordena classificação, notificação à ANPD e aos titulares; canal `privacidade@megasena-analyzer.com.br` |
 | Responsável técnico do projeto | Lidera contenção, erradicação, recuperação |
-| Operadores externos (Cloudflare, provedor VPS) | Acionados conforme contrato |
+| Operadores externos (seção 3 de [LGPD-COMPLIANCE.md](LGPD-COMPLIANCE.md)) | Acionados conforme contrato |
 
 ---
 
@@ -42,10 +42,11 @@ Incidente é qualquer evento que afete confidencialidade, integridade ou disponi
 ### Fase 2 — Contenção (T0+0 a T0+24 h)
 
 1. Isolar a superfície: revogar credenciais, bloquear endpoint, desligar componente.
-2. Snapshot forense (caminho Docker/VPS de recuperação):
-   - `db/mega-sena.db` (cópia somente leitura)
-   - `db/mega-sena.db-wal` e `db/mega-sena.db-shm`
-   - Últimos 7 dias de `log_events` e `audit_logs`
+2. Snapshot forense do banco inteiro, incluindo `log_events` e `audit_logs`, para um arquivo privado fora do Git:
+   ```bash
+   bun x cf durable-objects export --worker megasena-analyser --class MegaSenaData --name megasena --output <arquivo privado>
+   ```
+   Exporte também os Workers Logs do período antes que expirem no provedor.
 3. Congelar deploys até erradicação.
 
 #### Dispositivo perdido ou credencial vazada
@@ -83,12 +84,7 @@ Referência: Cloudflare, [Custom lists](https://developers.cloudflare.com/waf/to
 
 1. Identificar causa raiz com análise estruturada (cinco-porquês).
 2. Aplicar correção mínima e reversível.
-3. Validar localmente:
-   ```bash
-   bun run lint
-   bun run test -- --run
-   bun run build
-   ```
+3. Validar localmente com `bun run gate`.
 4. Code review obrigatório, mesmo em hot-fix.
 
 ### Fase 4 — Recuperação (T0+72 h em diante)
@@ -136,8 +132,8 @@ Notificar quando houver pelo menos uma das condições:
 - Vazamento de dado pseudonimizado para terceiro não autorizado.
 - Indisponibilidade prolongada (> 24 h) que impeça o exercício de direitos do titular.
 - Comprometimento da chave `IP_HASH_SECRET` (rotação obrigatória + nova janela de salt).
-- Acesso não autorizado ao banco SQLite no servidor.
-- Comprometimento de credencial do provedor de hospedagem ou do Cloudflare.
+- Acesso não autorizado ao banco SQLite do Durable Object ou a uma cópia dele.
+- Comprometimento de credencial da Cloudflare ou de outro operador que guarde cópias dos registros.
 
 Não notificar quando:
 
@@ -153,8 +149,8 @@ Não notificar quando:
 |--------------|--------|-------|
 | ANPD | Quando houver risco ou dano relevante aos titulares, no prazo da fase 5 | Peticionamento eletrônico no `gov.br/anpd` |
 | Titulares afetados | Quando houver risco ou dano relevante, no mesmo prazo da fase 5 | Banner no site + nota em `/privacy` |
-| Provedor VPS | Quando houver indício de comprometimento da infraestrutura | Canal de suporte do provedor |
-| Cloudflare | Quando houver evidência de comprometimento de TLS, DNS ou WAF | Painel Cloudflare e ticket de suporte |
+| Cloudflare | Quando houver indício de comprometimento do Worker, do Durable Object, de TLS, DNS ou WAF | Painel Cloudflare e ticket de suporte |
+| Outro operador que guarde cópias dos registros | Quando houver indício de comprometimento da infraestrutura dele | Canal de suporte do operador |
 
 ---
 

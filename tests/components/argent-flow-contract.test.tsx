@@ -4,20 +4,8 @@ import { join } from 'node:path';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { GeneratorForm } from '@/src/components/generator-form';
 
-vi.mock('@/src/lib/generator-actions', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/src/lib/generator-actions')>();
-  const generateBets = vi.fn();
-  return {
-    ...actual,
-    generateBets,
-    generateBetsServerFn: ({
-      data,
-    }: {
-      data: { budget: number; strategy: string; mode: string };
-    }) => generateBets(data.budget, data.strategy, data.mode),
-  };
-});
-import { generateBets } from '@/src/lib/generator-actions';
+const requestBets = vi.hoisted(() => vi.fn());
+vi.mock('@/src/lib/request-bets', () => ({ requestBets }));
 
 /**
  * The saved Argent flows (.argent/flows/qa-generator-*.yaml) are the repo's UI
@@ -61,7 +49,7 @@ function result(count: number) {
   return {
     bets: bets(count),
     totalCost: count * 6,
-    remainingBudget: 0,
+    remainingBudget: 2.5,
     budgetUtilization: 100,
     totalNumbers: 60,
     strategy: 'balanced',
@@ -95,7 +83,7 @@ describe('saved Argent generator flows still match the rendered tags', () => {
   it.each(flows)('%s', async (flow) => {
     const selectors = recordedSelectors(join(flowsDir, flow));
     const needs200 = selectors.some((s) => s.text.includes('200 apostas'));
-    vi.mocked(generateBets).mockResolvedValue(result(needs200 ? 200 : 8) as never);
+    requestBets.mockResolvedValue(result(needs200 ? 200 : 8));
 
     render(<GeneratorForm />);
 

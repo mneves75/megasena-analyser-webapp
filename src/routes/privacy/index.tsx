@@ -1,4 +1,4 @@
-import { Link, createFileRoute } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import { PageJsonLd } from '@/components/seo/page-json-ld';
 import { PageTitle, TermRows, proseClass } from '@/src/components/archive-ui';
 import { EdgeCacheable } from '@/src/components/edge-cacheable';
@@ -65,7 +65,7 @@ function PrivacyPage(): React.JSX.Element {
           <h2>{pt.privacy.rightsCtaTitle}</h2>
           <p>
             {pt.privacy.rightsCtaBody}{' '}
-            <Link to={pt.privacy.rightsCtaLinkHref as never}>{pt.privacy.rightsCtaLinkLabel}</Link>
+            <a href={pt.privacy.rightsCtaLinkHref}>{pt.privacy.rightsCtaLinkLabel}</a>
           </p>
         </section>
 
@@ -86,7 +86,7 @@ function PrivacyPage(): React.JSX.Element {
             {section.link && (
               <p>
                 {section.link.prefix}{' '}
-                <a href={section.link.href} target="_blank" rel="noopener noreferrer">
+                <a href={section.link.href}>
                   {section.link.label}
                 </a>
                 .

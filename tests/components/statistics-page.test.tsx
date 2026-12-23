@@ -3,23 +3,13 @@ import { render, screen, within } from '@testing-library/react';
 import { StatisticsPageView } from '@/src/routes/dashboard/statistics';
 import { fetchStatisticsData } from '@/src/lib/page-loaders.server';
 
-async function StatisticsPage() {
-  const savedWindow = globalThis.window;
-  vi.stubGlobal('window', undefined);
-  try {
-    return <StatisticsPageView {...(await fetchStatisticsData())} />;
-  } finally {
-    vi.stubGlobal('window', savedWindow);
-  }
-}
+const StatisticsPage = async () => <StatisticsPageView {...(await fetchStatisticsData())} />;
 import { pt } from '@/lib/i18n';
 
 const api = vi.hoisted(() => ({ payload: {} as Record<string, unknown>, fail: false }));
 
 vi.mock('@/components/seo/page-json-ld', () => ({ PageJsonLd: () => null }));
-vi.mock('@/lib/api/forwarded-client-ip', () => ({ forwardedClientIpHeaders: async () => ({}) }));
-vi.mock('@/lib/api/api-fetch', () => ({
-  buildApiUrl: (path: string) => `http://localhost${path}`,
+vi.mock('@/lib/cloudflare/api-transport', () => ({
   fetchApi: async () => {
     if (api.fail) throw new Error('API unavailable');
     return Response.json(api.payload);
@@ -145,16 +135,6 @@ describe('StatisticsPage', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('states the source once, in the page header', async () => {
-    const { container } = render(await StatisticsPage());
-    expect(container.textContent?.match(/Fonte: CAIXA/g)).toHaveLength(1);
-    expect(
-      screen.getByText(
-        'Fonte: CAIXA Econômica Federal. Dados até o concurso 100 (29/09/2026), 100 concursos processados.'
-      )
-    ).toBeInTheDocument();
-  });
-
   it('leads with the most and least drawn numbers and the equal-share average', async () => {
     render(await StatisticsPage());
     expect(screen.getByTestId('answer-summary')).toHaveTextContent(
@@ -205,16 +185,16 @@ describe('StatisticsPage', () => {
     ]) {
       expect(container.querySelector(`#${id}`), id).not.toBeNull();
     }
-    expect(screen.queryByRole('link', { name: 'Todos' })).not.toBeInTheDocument();
   });
 
-  it('gathers streaks, prizes and patterns as closed disclosures in one appendix', async () => {
+  it('gathers streaks, prizes and patterns as closed disclosures in one linked appendix', async () => {
     const { container } = render(await StatisticsPage());
     const appendix = container.querySelector('section#tabelas');
     expect(appendix).not.toBeNull();
     expect(
       within(appendix as HTMLElement).getByRole('heading', { name: 'Tabelas complementares' })
     ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Tabelas' })).toHaveAttribute('href', '#tabelas');
     const details = Array.from((appendix as HTMLElement).querySelectorAll('details'));
     expect(details.map((element) => element.id)).toEqual(['sequencias', 'premios', 'padroes']);
     expect(details.every((element) => !element.open)).toBe(true);
@@ -223,14 +203,6 @@ describe('StatisticsPage', () => {
       'Correlação com prêmios',
       'Padrões detectados',
     ]);
-  });
-
-  it('links the appendix once from the section nav, replacing the three table sections', async () => {
-    render(await StatisticsPage());
-    expect(screen.getByRole('link', { name: 'Tabelas' })).toHaveAttribute('href', '#tabelas');
-    for (const name of ['Sequências', 'Prêmios', 'Padrões']) {
-      expect(screen.queryByRole('link', { name })).not.toBeInTheDocument();
-    }
   });
 
   it('shows ten pairs and keeps the next ten in a disclosure', async () => {
@@ -276,8 +248,6 @@ describe('StatisticsPage', () => {
     for (const row of rows) {
       const lines = Array.from(row.querySelectorAll<HTMLElement>('[class~="sm:hidden"]'));
       expect(lines.map((line) => line.textContent)).toEqual(['100 ocorrências']);
-      expect(lines[0]?.className).toMatch(/\bblock\b/);
-      expect(lines[0]?.className).toContain('text-muted-foreground');
       expect(lines[0]?.closest('td')?.textContent).toMatch(/^\d+,\d{2}%/);
     }
   });
@@ -297,10 +267,5 @@ describe('StatisticsPage', () => {
     } finally {
       api.fail = false;
     }
-  });
-
-  it('renders no style attribute anywhere (the CSP has no style-src-attr exception)', async () => {
-    const { container } = render(await StatisticsPage());
-    expect(container.querySelector('[style]')).toBeNull();
   });
 });

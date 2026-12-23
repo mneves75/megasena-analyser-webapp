@@ -13,7 +13,6 @@ import {
   type BetStrategy,
 } from '@/lib/analytics/bet-generator.types';
 import { formatCurrency } from '@/lib/utils';
-import { initialDedupState, stepDedupState } from '@/lib/state-machines/generator-fsm';
 
 /**
  * The caller supplied a budget the requested mode cannot satisfy. This is a
@@ -51,7 +50,7 @@ export function wholeCents(amount: number): number {
 
 export class BetGenerator {
   private db: ReturnType<typeof getDatabase>;
-  private static readonly MAX_DEDUP_ATTEMPTS = 50;
+  private static readonly MAX_DEDUP_ATTEMPTS = 60;
   private static readonly STRATEGY_POOL_SIZE = 30; // Top 30 hot/cold numbers
   private static readonly FALLBACK_THRESHOLD = 10; // Fallback to random after N failed attempts
   private static readonly MAX_BETS_PER_GENERATION = BET_GENERATION_LIMITS.MAX_BETS_PER_GENERATION;
@@ -126,53 +125,17 @@ export class BetGenerator {
     return cost;
   }
 
-  private toCents(value: number): number {
-    return Math.round(value * 100);
-  }
-
-  private gcd(a: number, b: number): number {
-    let x = Math.abs(a);
-    let y = Math.abs(b);
-    while (y !== 0) {
-      const temp = y;
-      y = x % y;
-      x = temp;
-    }
-    return x;
-  }
-
-  private resolveCostUnitCents(): number {
-    const costs = Object.values(BET_PRICES)
-      .map((price) => this.toCents(price))
-      .filter((price) => Number.isFinite(price) && price > 0);
-
-    const first = costs[0];
-    if (!first) {
-      return this.toCents(this.getBetCost(6));
-    }
-
-    return costs.slice(1).reduce((acc, cost) => this.gcd(acc, cost), first);
-  }
-
   private buildOptimizedBetSizes(budget: number): number[] {
-    const costUnitCents = this.resolveCostUnitCents();
+    // A bet of n numbers costs C(n, 6) simple bets, so every price is a whole number of units.
+    const unit = this.getBetCost(6);
     // Truncate, never round: 47.999999999 must not buy a R$ 48 combination.
-    const budgetUnits = Math.floor(wholeCents(budget) / costUnitCents);
+    const budgetUnits = Math.floor(wholeCents(budget) / (unit * 100));
 
-    const options = Object.entries(BET_PRICES)
-      .map(([numbers, price]) => {
-        const numberCount = parseInt(numbers, 10);
-        return {
-          numberCount,
-          costUnits: Math.round(this.toCents(price) / costUnitCents),
-        };
-      })
-      .filter((option) =>
-        option.numberCount >= MEGASENA_CONSTANTS.MIN_NUMBERS_MULTIPLE &&
-        option.numberCount <= MEGASENA_CONSTANTS.MAX_NUMBERS_MULTIPLE &&
-        option.costUnits > 0
-      )
-      .sort((a, b) => a.costUnits - b.costUnits);
+    // Integer keys iterate in ascending order, so the options are sorted by cost.
+    const options = Object.entries(BET_PRICES).map(([numbers, price]) => ({
+      numberCount: Number(numbers),
+      costUnits: price / unit,
+    }));
 
     // DP over (coverage, cost) with the bet count as the MINIMIZED value rather
     // than a third dimension. Coverage must stay in the state because capping it
@@ -272,7 +235,7 @@ export class BetGenerator {
         break;
       }
       sizes.push(size);
-      cost -= Math.round(this.toCents(this.getBetCost(size)) / costUnitCents);
+      cost -= this.getBetCost(size) / unit;
       totalNumbers -= size;
       coverage = Math.min(MAX_COVERAGE, totalNumbers);
     }
@@ -315,23 +278,7 @@ export class BetGenerator {
     // Pre-fetch candidate pools once for this generation session
     const pools = this.fetchCandidatePools();
 
-    let bets: Bet[] = [];
-
-    switch (mode) {
-      case BET_GENERATION_MODE.SIMPLE_ONLY:
-        bets = this.generateSimpleBets(budget, strategy, pools);
-        break;
-      case BET_GENERATION_MODE.MULTIPLE_ONLY:
-        bets = this.generateLargestMultipleBet(budget, strategy, pools);
-        break;
-      case BET_GENERATION_MODE.MIXED:
-        bets = this.generateMixedBets(budget, strategy, pools);
-        break;
-      case BET_GENERATION_MODE.OPTIMIZED:
-      default:
-        bets = this.generateOptimizedMix(budget, strategy, pools);
-        break;
-    }
+    const bets = this.generateBets(this.planBetSizes(budget, mode), strategy, pools);
 
     const totalCost = bets.reduce((sum, bet) => sum + bet.cost, 0);
     const remainingBudget = Math.max(0, (wholeCents(budget) - Math.round(totalCost * 100)) / 100);
@@ -357,186 +304,56 @@ export class BetGenerator {
     };
   }
 
-  /**
-   * Generates only simple bets (6 numbers each)
-   * Ensures no duplicate bets are generated
-   */
-  private generateSimpleBets(budget: number, strategy: BetStrategy, pools: CandidatePool): Bet[] {
-    const simpleBetCost = this.getBetCost(6);
-    const maxBets = Math.min(
-      Math.floor(budget / simpleBetCost),
-      BetGenerator.MAX_BETS_PER_GENERATION
-    );
-    const bets: Bet[] = [];
-    const seenSignatures = new Set<string>();
-    const usedNumbers = new Set<number>();
-
-    for (let i = 0; i < maxBets; i++) {
-      const bet = this.generateUniqueBet(6, strategy, pools, seenSignatures, usedNumbers);
-      if (bet) {
-        bets.push({
-          id: this.generateBetId(),
-          numbers: bet.numbers,
-          cost: simpleBetCost,
-          type: 'simple',
-          numberCount: 6,
-          strategy: this.labelFor(strategy, 6, bet.usedFallback),
-        });
+  /** The size of each bet that `mode` buys with `budget`, in the order they are generated. */
+  private planBetSizes(budget: number, mode: BetGenerationMode): number[] {
+    switch (mode) {
+      case BET_GENERATION_MODE.SIMPLE_ONLY:
+        return this.simpleBetSizes(budget, BetGenerator.MAX_BETS_PER_GENERATION);
+      case BET_GENERATION_MODE.MULTIPLE_ONLY:
+        return this.largestMultipleWithin(budget);
+      case BET_GENERATION_MODE.MIXED: {
+        const multiple = this.largestMultipleWithin(budget * BET_ALLOCATION.MIXED_MULTIPLE_PERCENTAGE);
+        const spent = multiple.reduce((sum, size) => sum + this.getBetCost(size), 0);
+        return [
+          ...multiple,
+          ...this.simpleBetSizes(budget - spent, BetGenerator.MAX_BETS_PER_GENERATION - multiple.length),
+        ];
       }
+      case BET_GENERATION_MODE.OPTIMIZED:
+      default:
+        return this.buildOptimizedBetSizes(budget);
     }
-
-    return bets;
   }
 
-  /**
-   * Generates the largest possible multiple bet within budget
-   */
-  private generateLargestMultipleBet(budget: number, strategy: BetStrategy, pools: CandidatePool): Bet[] {
-    let selectedNumberCount = BetGenerator.MIN_MULTIPLE_BET_NUMBERS;
-
-    // Find the largest multiple bet within budget (up to 20 numbers)
-    for (
-      let count = MEGASENA_CONSTANTS.MAX_NUMBERS_MULTIPLE;
-      count >= BetGenerator.MIN_MULTIPLE_BET_NUMBERS;
-      count--
-    ) {
-      const cost = BET_PRICES[count];
-      if (cost !== undefined && cost <= budget) {
-        selectedNumberCount = count;
-        break;
-      }
-    }
-
-    const seenSignatures = new Set<string>();
-    const usedNumbers = new Set<number>();
-    const bet = this.generateUniqueBet(
-      selectedNumberCount,
-      strategy,
-      pools,
-      seenSignatures,
-      usedNumbers
-    );
-
-    const selectedCost = this.getBetCost(selectedNumberCount);
-
-    if (!bet) {
-      // Fallback to pure random if strategy failed
-      return [{
-        id: this.generateBetId(),
-        numbers: this.selectRandomFromPool(pools.all, selectedNumberCount).sort((a, b) => a - b),
-        cost: selectedCost,
-        type: 'multiple',
-        numberCount: selectedNumberCount,
-        strategy: `multiple_${strategy}_fallback`,
-      }];
-    }
-
-    return [{
-      id: this.generateBetId(),
-      numbers: bet.numbers,
-      cost: selectedCost,
-      type: 'multiple',
-      numberCount: selectedNumberCount,
-      strategy: this.labelFor(strategy, selectedNumberCount, bet.usedFallback),
-    }];
+  private simpleBetSizes(amount: number, maxBets: number): number[] {
+    return Array.from({ length: Math.min(Math.floor(amount / this.getBetCost(6)), maxBets) }, () => 6);
   }
 
-  /**
-   * Generates a balanced mix of simple and multiple bets
-   * Ensures no duplicate bets are generated
-   */
-  private generateMixedBets(budget: number, strategy: BetStrategy, pools: CandidatePool): Bet[] {
-    const bets: Bet[] = [];
-    const seenSignatures = new Set<string>();
-    const usedNumbers = new Set<number>();
-    let remainingBudget = budget;
-    const simpleBetCost = this.getBetCost(6);
-    const minimumMultipleCost = this.getBetCost(7);
-
-    // Allocate percentage to multiple bets
-    const multipleAllocation = budget * BET_ALLOCATION.MIXED_MULTIPLE_PERCENTAGE;
-
-    // Generate one multiple bet
-    if (multipleAllocation >= minimumMultipleCost) {
-      let bestMultipleSize = 7;
-      let bestMultipleCost = minimumMultipleCost;
-      for (let count = MEGASENA_CONSTANTS.MAX_NUMBERS_MULTIPLE; count >= 7; count--) {
-        const cost = BET_PRICES[count];
-        if (cost !== undefined && cost <= multipleAllocation) {
-          bestMultipleSize = count;
-          bestMultipleCost = cost;
-          break;
-        }
-      }
-
-      if (bestMultipleSize > 6) {
-        const bet = this.generateUniqueBet(
-          bestMultipleSize,
-          strategy,
-          pools,
-          seenSignatures,
-          usedNumbers
-        );
-        if (bet) {
-          bets.push({
-            id: this.generateBetId(),
-            numbers: bet.numbers,
-            cost: bestMultipleCost,
-            type: 'multiple',
-            numberCount: bestMultipleSize,
-            strategy: this.labelFor(strategy, bestMultipleSize, bet.usedFallback),
-          });
-          remainingBudget -= bestMultipleCost;
-        }
-      }
-    }
-
-    // Fill remaining budget with simple bets (deduplicated)
-    const remainingSlots = Math.max(0, BetGenerator.MAX_BETS_PER_GENERATION - bets.length);
-    const maxSimpleBets = Math.min(
-      Math.floor(remainingBudget / simpleBetCost),
-      remainingSlots
-    );
-    for (let i = 0; i < maxSimpleBets; i++) {
-      const bet = this.generateUniqueBet(6, strategy, pools, seenSignatures, usedNumbers);
-      if (bet) {
-        bets.push({
-          id: this.generateBetId(),
-          numbers: bet.numbers,
-          cost: simpleBetCost,
-          type: 'simple',
-          numberCount: 6,
-          strategy: this.labelFor(strategy, 6, bet.usedFallback),
-        });
-      }
-    }
-
-    return bets;
+  /** The largest multiple bet that `amount` pays for, or none. */
+  private largestMultipleWithin(amount: number): number[] {
+    return Object.keys(BET_PRICES)
+      .map(Number)
+      .filter((size) => size >= BetGenerator.MIN_MULTIPLE_BET_NUMBERS && this.getBetCost(size) <= amount)
+      .slice(-1);
   }
 
-  /**
-   * Optimized algorithm that minimizes budget waste and prioritizes coverage
-   * Uses dynamic programming to choose bet sizes within budget and max bet limit
-   * Ensures no duplicate bets are generated
-   */
-  private generateOptimizedMix(budget: number, strategy: BetStrategy, pools: CandidatePool): Bet[] {
+  /** Generates one bet per size, leaving out a size for which no unseen set was found. */
+  private generateBets(sizes: number[], strategy: BetStrategy, pools: CandidatePool): Bet[] {
     const bets: Bet[] = [];
     const seenSignatures = new Set<string>();
     // Shared across the plan so each bet prefers numbers the earlier ones did not
     // take, which is what turns the DP's planned coverage into real coverage.
     const usedNumbers = new Set<number>();
-    const optimizedSizes = this.buildOptimizedBetSizes(budget);
 
-    for (const numberCount of optimizedSizes) {
+    for (const numberCount of sizes) {
       const bet = this.generateUniqueBet(numberCount, strategy, pools, seenSignatures, usedNumbers);
       if (!bet) {
         continue;
       }
-      const cost = this.getBetCost(numberCount);
       bets.push({
         id: this.generateBetId(),
         numbers: bet.numbers,
-        cost,
+        cost: this.getBetCost(numberCount),
         type: numberCount > 6 ? 'multiple' : 'simple',
         numberCount,
         strategy: this.labelFor(strategy, numberCount, bet.usedFallback),
@@ -583,27 +400,19 @@ export class BetGenerator {
     seenSignatures: Set<string>,
     usedNumbers: Set<number>
   ): { numbers: number[]; usedFallback: boolean } | null {
-    const bounds = {
-      fallbackThreshold: BetGenerator.FALLBACK_THRESHOLD,
-      maxAttempts: BetGenerator.MAX_DEDUP_ATTEMPTS,
-      lastResortAttempts: 10,
-    };
-    let state = initialDedupState();
-
-    while (state.phase !== 'accepted' && state.phase !== 'exhausted') {
-      const numbers = state.usedFallback
+    for (let attempt = 0; attempt < BetGenerator.MAX_DEDUP_ATTEMPTS; attempt++) {
+      const usedFallback = attempt >= BetGenerator.FALLBACK_THRESHOLD;
+      const numbers = usedFallback
         ? this.pickPreferringUnused(pools.all, count, usedNumbers)
         : this.generateNumberSetFromPools(count, strategy, pools, usedNumbers);
 
       const signature = this.getBetSignature(numbers);
-      const isUnique = !seenSignatures.has(signature);
-      state = stepDedupState(state, isUnique, bounds);
-
-      if (state.phase === 'accepted') {
-        seenSignatures.add(signature);
-        numbers.forEach((number) => usedNumbers.add(number));
-        return { numbers: numbers.sort((a, b) => a - b), usedFallback: state.usedFallback };
+      if (seenSignatures.has(signature)) {
+        continue;
       }
+      seenSignatures.add(signature);
+      numbers.forEach((number) => usedNumbers.add(number));
+      return { numbers: numbers.sort((a, b) => a - b), usedFallback };
     }
 
     return null;
@@ -704,14 +513,6 @@ export class BetGenerator {
     }
 
     return Array.from(selected);
-  }
-
-  /**
-   * Selects random numbers from any pool
-   */
-  private selectRandomFromPool(pool: number[], count: number): number[] {
-    const shuffled = this.shuffle(pool);
-    return shuffled.slice(0, count);
   }
 
   private generateBetId(): string {

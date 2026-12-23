@@ -1,165 +1,61 @@
-import { describe, it, expect, vi } from 'vitest';
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAuditWriter } from '@/lib/audit';
+import { closeDatabase, getDatabase } from '@/lib/db';
+import { createLogWriter } from '@/lib/log-store';
 
-describe('audit', () => {
-  it('rejects a failed shutdown flush and retains its batch for retry', async () => {
-    process.env.VITEST = '1';
-    vi.resetModules();
-    const { runMigrations, getDatabase } = await import('@/lib/db');
-    const { enqueueAuditEvent, stopAuditWriter } = await import('@/lib/audit');
-    runMigrations();
-    const db = getDatabase();
-    enqueueAuditEvent({ event: 'api.dashboard_read' });
-    const exec = vi.spyOn(db, 'exec').mockImplementationOnce(() => { throw new Error('DB unavailable'); });
-    await expect(stopAuditWriter()).rejects.toThrow('DB unavailable');
-    exec.mockRestore();
-    await stopAuditWriter();
-    const row = db.prepare('SELECT count(*) as count FROM audit_logs').get() as { count: number };
-    expect(row.count).toBe(1);
-  });
+beforeEach(() => closeDatabase());
 
-  it('drains every queued batch before shutdown resolves', async () => {
-    process.env.VITEST = '1';
-    vi.resetModules();
-    const { runMigrations, getDatabase } = await import('@/lib/db');
-    const { enqueueAuditEvent, stopAuditWriter } = await import('@/lib/audit');
-    runMigrations();
-    for (let index = 0; index < 1000; index++) {
-      enqueueAuditEvent({ event: 'api.dashboard_read', requestId: `shutdown_${index}` });
-    }
-    await stopAuditWriter();
-    const row = getDatabase().prepare('SELECT count(*) as count FROM audit_logs').get() as { count: number };
-    expect(row.count).toBe(1000);
-  });
+const auditRows = () => getDatabase().prepare('SELECT * FROM audit_logs').all() as Array<Record<string, unknown>>;
 
-  it('flushes queued events into SQLite audit_logs (in-memory)', async () => {
-    process.env.VITEST = '1';
-    vi.resetModules();
-
-    const { runMigrations, getDatabase } = await import('@/lib/db');
-    const { enqueueAuditEvent, flushAuditQueue } = await import('@/lib/audit');
-
-    runMigrations();
-
-    enqueueAuditEvent({
-      event: 'api.dashboard_read',
-      requestId: 'req_test_1',
-      route: '/api/dashboard',
-      method: 'GET',
-      statusCode: 200,
-      success: true,
-      durationMs: 42,
-      clientIdHash: 'sha256:abc123',
-      userAgent: 'UA\r\nInjected',
-      metadata: {
-        token: 'secret',
-        ok: 'value',
-        nested: {
-          authorization: 'Bearer secret',
-          safe: 'nested-value',
-        },
-      },
+describe('audit rows', () => {
+  it('hold the request without its secrets, on one line', () => {
+    const audit = createAuditWriter();
+    audit.enqueue({
+      event: 'api.dashboard_read', requestId: 'req_1', route: '/api/dashboard', method: 'GET',
+      statusCode: 200, success: true, durationMs: 42, clientIdHash: 'sha256:abc123', userAgent: 'UA\r\nInjected',
+      metadata: { token: 'secret', ok: 'value', nested: { authorization: 'Bearer secret', safe: 'nested-value' } },
     });
+    audit.flush();
 
-    await flushAuditQueue('manual');
-
-    const db = getDatabase();
-    const rows = db
-      .prepare('SELECT * FROM audit_logs ORDER BY timestamp DESC LIMIT ?')
-      .all(1) as Array<Record<string, unknown>>;
-
-    expect(rows).toHaveLength(1);
-    const row = rows[0];
-
-    expect(row.event).toBe('api.dashboard_read');
-    expect(row.request_id).toBe('req_test_1');
-    expect(row.route).toBe('/api/dashboard');
-    expect(row.method).toBe('GET');
-    expect(row.status_code).toBe(200);
-    expect(row.success).toBe(1);
-    expect(row.client_id_hash).toBe('sha256:abc123');
-    expect(String(row.user_agent)).not.toContain('\n');
-
-    const metadata = JSON.parse(String(row.metadata_json)) as Record<string, unknown>;
-    expect(metadata.token).toBe('[REDACTED]');
-    expect(metadata.ok).toBe('value');
-    expect((metadata.nested as Record<string, unknown>).authorization).toBe('[REDACTED]');
-    expect((metadata.nested as Record<string, unknown>).safe).toBe('nested-value');
-  });
-
-  it('bounds the client-supplied method and route before they reach the table', async () => {
-    process.env.VITEST = '1';
-    vi.resetModules();
-
-    const { runMigrations, getDatabase } = await import('@/lib/db');
-    const { enqueueAuditEvent, flushAuditQueue } = await import('@/lib/audit');
-
-    runMigrations();
-
-    enqueueAuditEvent({
-      event: 'api.health_read',
-      requestId: 'req_oversized_1',
-      route: `/api/health?x=${'a'.repeat(400)}`,
-      method: 'M'.repeat(64),
-      statusCode: 405,
-      success: false,
+    const [row, ...others] = auditRows();
+    expect(others).toEqual([]);
+    expect(row).toMatchObject({
+      event: 'api.dashboard_read', request_id: 'req_1', route: '/api/dashboard', method: 'GET',
+      status_code: 200, success: 1, client_id_hash: 'sha256:abc123', user_agent: 'UA  Injected',
     });
-
-    await flushAuditQueue('manual');
-
-    const rows = getDatabase()
-      .prepare('SELECT request_id, method, route FROM audit_logs')
-      .all() as Array<{ request_id: string; method: string; route: string }>;
-    const row = rows.find((candidate) => candidate.request_id === 'req_oversized_1');
-
-    expect(row).toBeDefined();
-    expect(row?.method).toHaveLength(16);
-    expect(row?.route).toHaveLength(200);
+    expect(JSON.parse(String(row!['metadata_json']))).toEqual({
+      token: '[REDACTED]', ok: 'value', nested: { authorization: '[REDACTED]', safe: 'nested-value' },
+    });
   });
 
-  it('retention hard-delete is idempotent (no rows left to delete)', async () => {
-    process.env.VITEST = '1';
-    vi.resetModules();
-
-    const { runMigrations, getDatabase } = await import('@/lib/db');
-    runMigrations();
-
-    const db = getDatabase();
-
-    db.prepare(
-      `INSERT INTO audit_logs (
-        id, timestamp, event, request_id, route, method, status_code, success,
-        duration_ms, client_id_hash, user_agent, metadata_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(
-      'audit_1',
-      '2000-01-01T00:00:00.000Z',
-      'api.dashboard_read',
-      'req_1',
-      '/api/dashboard',
-      'GET',
-      200,
-      1,
-      10,
-      'sha256:abc',
-      'UA',
-      JSON.stringify({ ok: true })
-    );
-
-    const cutoffIso = '2020-01-01T00:00:00.000Z';
-    const first = db
-      .prepare('DELETE FROM audit_logs WHERE timestamp < ?')
-      .run(cutoffIso) as unknown as { changes?: number };
-    expect(first.changes).toBe(1);
-
-    const second = db
-      .prepare('DELETE FROM audit_logs WHERE timestamp < ?')
-      .run(cutoffIso) as unknown as { changes?: number };
-    expect(second.changes).toBe(0);
-
-    const rows = db
-      .prepare('SELECT * FROM audit_logs ORDER BY timestamp DESC LIMIT ?')
-      .all(1) as Array<Record<string, unknown>>;
-
-    expect(rows).toHaveLength(0);
+  it('bound the method and the route a client may send', () => {
+    const audit = createAuditWriter();
+    audit.enqueue({ event: 'api.health_read', route: `/api/health?x=${'a'.repeat(400)}`, method: 'M'.repeat(64) });
+    audit.flush();
+    const [row] = auditRows();
+    expect([String(row!['method']).length, String(row!['route']).length]).toEqual([16, 200]);
   });
+
+  it('survive a failed write and are stored by the next one', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const audit = createAuditWriter();
+    audit.enqueue({ event: 'api.health_read' });
+    getDatabase().exec('ALTER TABLE audit_logs RENAME TO unavailable');
+    expect(() => audit.flush()).toThrow(/audit_logs/);
+    getDatabase().exec('ALTER TABLE unavailable RENAME TO audit_logs');
+    audit.flush();
+    expect(auditRows()).toHaveLength(1);
+    vi.restoreAllMocks();
+  });
+});
+
+it('the log queue writes every batch, and past its limit drops events and says so once', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const logs = createLogWriter();
+  for (let index = 0; index < 2005; index++) logs.enqueue({ timestamp: '2026-01-01T00:00:00.000Z', level: 'info', event: 'log.test' });
+  logs.flush();
+  expect(getDatabase().prepare('SELECT count(*) AS count FROM log_events').get()).toEqual({ count: 2000 });
+  expect(warn).toHaveBeenCalledTimes(1);
+  warn.mockRestore();
 });

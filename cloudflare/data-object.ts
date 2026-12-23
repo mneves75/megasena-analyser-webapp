@@ -2,16 +2,12 @@ import { DurableObject } from 'cloudflare:workers';
 import '../lib/log-context.runtime';
 import { createDurableDatabase, runWithDatabase } from '@/lib/cloudflare/database';
 import { withDatabaseTransaction, type DatabaseLike } from '@/lib/db-transaction';
-import {
-  createApiHandler,
-  RATE_LIMIT_MAX_REQUESTS,
-  RATE_LIMIT_WINDOW_MS,
-  type ApiPeer,
-} from '@/lib/api/handler';
+import { createApiHandler, type ApiPeer, type LastRefresh } from '@/lib/api/handler';
 import { getDrawsVersion } from '@/lib/api/response-cache';
 import { createAuditWriter } from '@/lib/audit';
 import { createLogWriter } from '@/lib/log-store';
 import { logger, runWithLogSink } from '@/lib/logger';
+import { createRateLimiter } from '@/lib/rate-limit';
 import { CaixaAPIClient } from '@/lib/api/caixa-client';
 import { appendDraws, DrawSourceFailure, parseSeedDraws, refreshDraws, type RefreshResult } from '@/lib/draw-ingestion';
 import { deleteExpired } from '@/lib/retention';
@@ -61,7 +57,7 @@ export function applyMigrations(database: DatabaseLike, entries: readonly (reado
 export interface DataEnvironment {
   IP_HASH_SECRET?: string;
   APP_VERSION?: string;
-  ENVIRONMENT?: string;
+  BUILD_ID?: string;
   ALLOWED_ORIGINS?: string;
   BOOTSTRAP_PUBLIC_SEED?: string;
   AUDIT_RETENTION_DAYS?: string;
@@ -78,7 +74,7 @@ class RefreshFailure extends Error {
 export class MegaSenaData extends DurableObject<DataEnvironment> {
   private readonly database: DatabaseLike;
   private readonly handler: ReturnType<typeof createApiHandler>;
-  private readonly audit = createAuditWriter({ automaticFlush: false });
+  private readonly audit = createAuditWriter();
   private readonly auditRetentionDays: number;
   private readonly logRetentionDays: number;
   private readonly dailyRefreshEnabled: boolean;
@@ -91,15 +87,9 @@ export class MegaSenaData extends DurableObject<DataEnvironment> {
     this.logRetentionDays = Number(env.LOG_RETENTION_DAYS ?? '30');
     this.dailyRefreshEnabled = env.DAILY_REFRESH_ENABLED === '1';
     this.appVersion = env.APP_VERSION ?? 'unknown';
-    if ((env.ENVIRONMENT ?? 'production') === 'production' && (env.IP_HASH_SECRET?.trim().length ?? 0) < 32) {
-      throw new Error('IP_HASH_SECRET required in production (at least 32 characters)');
-    }
     this.database = createDurableDatabase(ctx.storage);
     applyMigrations(this.database);
-    this.database.exec(`CREATE TABLE IF NOT EXISTS rate_limit_windows (
-      client_id TEXT PRIMARY KEY, count INTEGER NOT NULL, reset_at INTEGER NOT NULL
-    ); CREATE INDEX IF NOT EXISTS idx_rate_limit_windows_reset_at ON rate_limit_windows(reset_at);
-    CREATE TABLE IF NOT EXISTS ingestion_status (
+    this.database.exec(`CREATE TABLE IF NOT EXISTS ingestion_status (
       id INTEGER PRIMARY KEY CHECK(id = 1), status TEXT NOT NULL, attempted_at TEXT NOT NULL,
       completed_at TEXT, last_contest INTEGER, latest_contest INTEGER, error_message TEXT,
       retry_count INTEGER NOT NULL DEFAULT 0
@@ -109,23 +99,43 @@ export class MegaSenaData extends DurableObject<DataEnvironment> {
       revision INTEGER NOT NULL
     )`);
     this.handler = createApiHandler({
-      environment: env.ENVIRONMENT ?? 'production', appVersion: this.appVersion,
+      appVersion: this.appVersion,
       ipHashSecret: env.IP_HASH_SECRET, allowedOrigins: env.ALLOWED_ORIGINS,
-      audit: async event => { this.audit.enqueue(event); await this.audit.stop(); },
-      checkRateLimit: clientId => this.checkRateLimit(clientId),
+      audit: event => { this.audit.enqueue(event); this.audit.flush(); },
+      checkRateLimit: createRateLimiter(this.database),
       schedulerStatus: async () => ({
         enabled: this.dailyRefreshEnabled,
         nextAlarmAt: await ctx.storage.getAlarm(),
+        lastRefresh: (this.database.prepare(`SELECT status, attempted_at AS attemptedAt, completed_at AS completedAt
+          FROM ingestion_status WHERE id = 1`).get() ?? null) as LastRefresh | null,
       }),
     });
     void ctx.blockConcurrencyWhile(async () => {
-      if (env.BOOTSTRAP_PUBLIC_SEED === '1' && !this.database.prepare('SELECT 1 FROM draws LIMIT 1').get()) {
-        const { default: publicSeed } = await import('../db/seed/draws.json');
-        runWithDatabase(this.database, () => appendDraws(parseSeedDraws(publicSeed)));
-      }
+      if (env.BOOTSTRAP_PUBLIC_SEED === '1') await this.addMissingSeedDraws(env.BUILD_ID ?? 'unknown');
       if (this.dailyRefreshEnabled) await this.initializeSchedule();
       else await ctx.storage.deleteAlarm();
     });
+  }
+
+  /**
+   * Fills an empty database from the published seed. Once per build it also adds
+   * the seed's newer draws to an existing one, because CAIXA can refuse the daily
+   * refresh for weeks. With that refresh off (staging, a restore), existing data
+   * is left alone.
+   */
+  private async addMissingSeedDraws(build: string): Promise<void> {
+    const { last } = this.database.prepare('SELECT COALESCE(MAX(contest_number), 0) AS last FROM draws').get() as { last: number };
+    if (last > 0 && (!this.dailyRefreshEnabled || await this.ctx.storage.get('seed-build') === build)) return;
+    const { default: publicSeed } = await import('../db/seed/draws.json');
+    try {
+      runWithDatabase(this.database, () => appendDraws(parseSeedDraws(publicSeed.slice(last))));
+    } catch (error) {
+      // Without draws there is no site; with older ones there still is.
+      if (last === 0) throw error;
+      logger.error('ingestion.seed_failed', error);
+      return;
+    }
+    await this.ctx.storage.put('seed-build', build);
   }
 
   private schedule(): PersistedSchedule | undefined {
@@ -157,28 +167,12 @@ export class MegaSenaData extends DurableObject<DataEnvironment> {
     return this.schedule()!.revision;
   }
 
-  private checkRateLimit(clientId: string) {
-    const now = Date.now();
-    return withDatabaseTransaction(this.database, () => {
-      this.database.prepare('DELETE FROM rate_limit_windows WHERE reset_at <= ?').run(now);
-      this.database.prepare(`INSERT INTO rate_limit_windows (client_id, count, reset_at) VALUES (?, 1, ?)
-        ON CONFLICT(client_id) DO UPDATE SET count = count + 1`).run(clientId, now + RATE_LIMIT_WINDOW_MS);
-      const row = this.database.prepare('SELECT count, reset_at FROM rate_limit_windows WHERE client_id = ?').get(clientId) as { count: number; reset_at: number };
-      return {
-        allowed: row.count <= RATE_LIMIT_MAX_REQUESTS,
-        remaining: Math.max(0, RATE_LIMIT_MAX_REQUESTS - row.count),
-        resetAt: row.reset_at,
-        count: row.count,
-      };
-    });
-  }
-
   /** Reachable only by a bound Worker stub; public fetch does not route to this class. */
   async handle(request: Request, peer: ApiPeer): Promise<Response> {
-    const logs = createLogWriter({ automaticFlush: false });
+    const logs = createLogWriter();
     return runWithDatabase(this.database, () => runWithLogSink(logs.enqueue, async () => {
       try { return await this.handler.fetch(request, peer); }
-      finally { await logs.stop(); }
+      finally { logs.flush(); }
     }));
   }
 
@@ -274,11 +268,12 @@ export class MegaSenaData extends DurableObject<DataEnvironment> {
   override async alarm(): Promise<void> {
     const decision = planAlarmDelivery({
       enabled: this.dailyRefreshEnabled,
+      refreshing: this.refreshInFlight !== undefined,
       now: Date.now(),
       schedule: this.schedule(),
     });
     if (decision.action === 'ignore_disabled') return;
-    if (decision.action === 'reschedule_early') {
+    if (decision.action === 'reschedule') {
       await this.ctx.storage.setAlarm(decision.dueAt);
       return;
     }
@@ -294,7 +289,7 @@ export class MegaSenaData extends DurableObject<DataEnvironment> {
 
   private pruneRetention(): void {
     withDatabaseTransaction(this.database, () => {
-      // Match Bun: invalid or nonpositive settings disable deletion, never shorten retention.
+      // Invalid or nonpositive settings disable deletion, never shorten retention.
       if (Number.isFinite(this.auditRetentionDays) && this.auditRetentionDays > 0) {
         deleteExpired('audit_logs', this.auditRetentionDays);
       }

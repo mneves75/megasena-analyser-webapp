@@ -9,7 +9,8 @@ import { GITLEAKS_IMAGE } from './security-tool-images';
 function run(command: string[], cwd: string): { exitCode: number; stdout: string; stderr: string } {
   const result = Bun.spawnSync(command, { cwd, stdout: 'pipe', stderr: 'pipe' });
   return {
-    exitCode: result.exitCode,
+    // Null means a signal killed the process: never a success.
+    exitCode: result.exitCode ?? 1,
     stdout: result.stdout.toString(),
     stderr: result.stderr.toString(),
   };
@@ -66,7 +67,7 @@ try {
   );
 
   if (scan.exitCode !== 0) {
-    process.exitCode = scan.exitCode;
+    process.exitCode = scan.exitCode ?? 1;
   }
 } finally {
   await rm(tempRoot, { recursive: true, force: true });

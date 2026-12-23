@@ -6,6 +6,7 @@
 
 export const MAX_ALARM_RETRIES = 3;
 export const RETRY_BASE_DELAY_MS = 5 * 60 * 1000;
+const RECHECK_DELAY_MS = 60 * 1000;
 
 export type ScheduleKind = 'daily' | 'retry';
 
@@ -52,18 +53,25 @@ export function planActivation(input: {
 
 export type AlarmDecision =
   | { readonly action: 'ignore_disabled' }
-  | { readonly action: 'reschedule_early'; readonly dueAt: number }
+  | { readonly action: 'reschedule'; readonly dueAt: number }
   | { readonly action: 'run_refresh' };
 
+/**
+ * Delivering an alarm uses it up, so every answer while enabled must arm the next
+ * one: a refresh does it when it starts, and an alarm that finds a refresh already
+ * running looks again shortly, because that refresh may fail without arming any.
+ */
 export function planAlarmDelivery(input: {
   readonly enabled: boolean;
+  readonly refreshing: boolean;
   readonly now: number;
   readonly schedule: PersistedSchedule | undefined;
 }): AlarmDecision {
   if (!input.enabled) return { action: 'ignore_disabled' };
   if (input.schedule && input.schedule.next_due_at > input.now) {
-    return { action: 'reschedule_early', dueAt: input.schedule.next_due_at };
+    return { action: 'reschedule', dueAt: input.schedule.next_due_at };
   }
+  if (input.refreshing) return { action: 'reschedule', dueAt: input.now + RECHECK_DELAY_MS };
   return { action: 'run_refresh' };
 }
 

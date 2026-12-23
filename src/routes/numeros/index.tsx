@@ -1,5 +1,4 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { createServerFn } from '@tanstack/react-start';
 import type { NumberSummary, NumbersIndex } from '@/lib/api/archive-contract';
 import { PageJsonLd } from '@/components/seo/page-json-ld';
 import { buildPageMetadata } from '@/lib/seo/metadata';
@@ -11,7 +10,6 @@ import { countLabel, dezena, formatPercentPtBr, joinPtBr } from '@/src/lib/forma
 import {
   AnswerSummary,
   ArchiveFreshness,
-  ArchiveLink,
   FrequencyGrid,
   Breadcrumbs,
   PageTitle,
@@ -19,6 +17,7 @@ import {
   RankedList,
   rankBy,
   SectionHeading,
+  TableColumns,
   TableFrame,
   cellClass,
   inlineLinkClass,
@@ -40,10 +39,8 @@ const BREADCRUMBS: BreadcrumbItem[] = [
 const TIES_LISTED = 5;
 const RANKED_SHOWN = 10;
 
-const getNumbersIndexFn = createServerFn({ method: 'GET' }).handler(() => loadNumbersIndex());
-
 export const Route = createFileRoute('/numeros/')({
-  loader: () => getNumbersIndexFn(),
+  loader: () => loadNumbersIndex(),
   head: () =>
     buildPageMetadata({
       path: PATH,
@@ -154,12 +151,13 @@ export function NumbersHubPageView({ archive, numbers }: NumbersIndex): React.JS
         <TableFrame label="Frequência e atraso dos números de 1 a 60">
           <table className={tableClass}>
             <caption className="sr-only">Frequência e atraso dos números de 1 a 60</caption>
+            <TableColumns widths={['w-[22%] sm:w-[12%]', 'w-[40%]', 'hidden sm:table-column w-[15%]', 'hidden sm:table-column w-[12%]', 'w-[38%] sm:w-[10%]', 'hidden sm:table-column w-[11%]']} />
             <thead>
               <tr>
                 <th scope="col" className={thClass}>
                   Número
                 </th>
-                <th scope="col" className={cn(thClass, 'w-2/5 text-right')}>
+                <th scope="col" className={cn(thClass, 'text-right')}>
                   Vezes
                 </th>
                 <th scope="col" className={cn(thClass, wideCellClass, 'text-right')}>
@@ -180,12 +178,12 @@ export function NumbersHubPageView({ archive, numbers }: NumbersIndex): React.JS
               {numbers.map((summary) => (
                 <tr key={summary.number}>
                   <th scope="row" className={cellClass}>
-                    <ArchiveLink href={`/numeros/${summary.number}`} className={inlineLinkClass}>
+                    <a href={`/numeros/${summary.number}`} className={inlineLinkClass}>
                       {dezena(summary.number)}
-                    </ArchiveLink>
+                    </a>
                   </th>
                   <td className={cellClass}>
-                    <span className="grid grid-cols-[minmax(2rem,1fr)_4ch] items-center gap-3">
+                    <span className="grid min-h-5 grid-cols-[minmax(2rem,1fr)_4ch] items-center gap-3">
                       <Bar value={summary.frequency} max={maxFrequency} />
                       <span className="text-right">{formatNumber(summary.frequency)}</span>
                     </span>
@@ -203,23 +201,23 @@ export function NumbersHubPageView({ archive, numbers }: NumbersIndex): React.JS
                     {summary.lastAppearance ? (
                       <span className={phoneLineClass}>
                         último no{' '}
-                        <ArchiveLink
+                        <a
                           href={`/concurso/${summary.lastAppearance.contestNumber}`}
                           className={inlineLinkClass}
                         >
                           {summary.lastAppearance.contestNumber}
-                        </ArchiveLink>
+                        </a>
                       </span>
                     ) : null}
                   </td>
                   <td className={cn(cellClass, wideCellClass, 'text-right')}>
                     {summary.lastAppearance ? (
-                      <ArchiveLink
+                      <a
                         href={`/concurso/${summary.lastAppearance.contestNumber}`}
                         className={inlineLinkClass}
                       >
                         {summary.lastAppearance.contestNumber}
-                      </ArchiveLink>
+                      </a>
                     ) : (
                       '—'
                     )}

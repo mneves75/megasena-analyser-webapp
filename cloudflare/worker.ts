@@ -1,8 +1,8 @@
 import { env } from 'cloudflare:workers';
-import handler from '@tanstack/react-start/server-entry';
+import pages from '../src/server';
 import type { MegaSenaData } from './data-object';
 import { buildCsp, buildSecurityHeaders, HSTS_HEADER_VALUE } from '../lib/security/csp';
-import { withDrawsEdgeCache, type EdgeCache } from '../lib/cloudflare/edge-cache';
+import { freshNonce, withDrawsEdgeCache, type EdgeCache } from '../lib/cloudflare/edge-cache';
 import {
   CONTEST_OG_CACHE_CONTROL,
   renderBrandIconPng,
@@ -18,8 +18,8 @@ interface WorkerEnv {
   DATA: DurableObjectNamespace<MegaSenaData>;
   ASSETS?: Fetcher;
   APP_VERSION?: string;
+  BUILD_ID?: string;
   DEPLOYMENT_STAGE?: string;
-  ENVIRONMENT?: string;
 }
 
 const STATIC_BRAND_IMAGE_ASSETS = new Map<
@@ -61,15 +61,6 @@ function canonicalRedirect(url: URL): Response {
   target.pathname = url.pathname;
   target.search = url.search;
   return Response.redirect(target.href, 301);
-}
-
-function generateNonce(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  let binary = '';
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
-  }
-  return btoa(binary);
 }
 
 function applyNonHtmlSecurityHeaders(headers: Headers): void {
@@ -130,10 +121,7 @@ async function renderPageWithSecurity(
   nonce: string,
   secure: boolean,
 ): Promise<Response> {
-  const cleanedHeaders = new Headers(request.headers);
-  cleanedHeaders.delete('x-nonce');
-  const forwarded = new Request(request, { headers: cleanedHeaders });
-  const response = await handler.fetch(forwarded, {
+  const response = await pages.fetch(request, {
     context: { nonce },
   });
   const contentType = response.headers.get('Content-Type') ?? '';
@@ -147,8 +135,8 @@ async function renderPageWithSecurity(
     });
   }
   const headers = new Headers(response.headers);
-  const csp = buildCsp({ isDev: false, nonce, isSecure: secure });
-  const secHeaders = buildSecurityHeaders(csp, false, secure);
+  const csp = buildCsp({ nonce, isSecure: secure });
+  const secHeaders = buildSecurityHeaders(csp, secure);
   for (const [key, value] of Object.entries(secHeaders)) {
     headers.set(key, value);
   }
@@ -168,7 +156,7 @@ const worker = {
     // Missing or unrecognized stage must not make a candidate indexable.
     const preventIndexing = workerEnv.DEPLOYMENT_STAGE !== 'production';
     // The Worker receives the edge's actual URL; forwarded headers cannot assert TLS.
-    const secure = workerEnv.ENVIRONMENT === 'production' && url.protocol === 'https:';
+    const secure = url.protocol === 'https:';
 
     let response: Response;
     if (!preventIndexing && siteDomains.redirectDomains.includes(url.hostname)) {
@@ -202,9 +190,9 @@ const worker = {
       const staticImage = await serveBrandImage(request, url, workerEnv);
       response = staticImage ?? await withDrawsEdgeCache(
         request,
-        () => renderPageWithSecurity(request, generateNonce(), secure),
+        () => renderPageWithSecurity(request, freshNonce(), secure),
         {
-          buildVersion: workerEnv.APP_VERSION ?? 'unknown',
+          buildVersion: `${workerEnv.APP_VERSION ?? 'unknown'}-${workerEnv.BUILD_ID ?? 'local'}`,
           // The repo-wide bun-types CacheStorage hides the Workers-only default cache.
           cache: (caches as unknown as { default: EdgeCache }).default,
           drawsVersion: () => database().drawsVersion(),

@@ -82,7 +82,7 @@ export class PairAnalysisEngine {
       });
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      throw new Error(`Failed to update pair frequencies: ${errorMessage}`);
+      throw new Error(`Failed to update pair frequencies: ${errorMessage}`, { cause: error });
     }
   }
 

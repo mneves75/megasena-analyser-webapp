@@ -2,7 +2,7 @@ import { build } from 'esbuild';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import config from '../../cloudflare.config';
+import config from '../../cloudflare.config.ts';
 
 const originVariables = ['CLOUDFLARE_STAGING_ALLOWED_ORIGINS', 'CLOUDFLARE_PRODUCTION_ALLOWED_ORIGINS'] as const;
 const originalOrigins = originVariables.map(name => process.env[name]);
@@ -23,7 +23,7 @@ try {
     'www.megasena-analyzer.com', 'megasena-analyzer.online', 'www.megasena-analyzer.online',
   ]), 'explicit production cutover includes canonical and all existing aliases');
   delete process.env.CLOUDFLARE_BIND_CUSTOM_DOMAINS;
-  assert(staging.env.DEPLOYMENT_STAGE.value === 'staging' && staging.env.ENVIRONMENT.value === 'production', 'staging policy is separate from security environment');
+  assert(staging.env.DEPLOYMENT_STAGE.value === 'staging', 'staging names its own stage');
   assert(staging.env.ALLOWED_ORIGINS?.value === '', 'staging starts with no cross-origin grants');
   assert(production.env.DEPLOYMENT_STAGE.value === 'production' && production.env.ALLOWED_ORIGINS === undefined, 'production delegates the canonical-origin default to the API');
   assert(staging.env.IP_HASH_SECRET.type === 'secret' && production.env.IP_HASH_SECRET.type === 'secret', 'required secret remains declared');
@@ -64,8 +64,8 @@ try {
 const bundle = await build({
   entryPoints: ['cloudflare/worker.ts'], bundle: true, write: false, format: 'esm', platform: 'neutral',
   external: ['cloudflare:workers', 'node:*'],
-  alias: { '@tanstack/react-start/server-entry': path.resolve('tests/cloudflare/worker-runtime-app.ts') },
   plugins: [{ name: 'worker-boundary-data-fixture', setup(builder) {
+    builder.onResolve({ filter: /\/src\/server$/ }, () => ({ path: path.resolve('tests/cloudflare/worker-runtime-app.ts') }));
     builder.onResolve({ filter: /(?:^|\/)data-object(?:\.ts)?$/ }, args => {
       if (path.resolve(args.resolveDir, args.path).replace(/\.ts$/, '') === path.resolve('cloudflare/data-object')) {
         return { path: path.resolve('tests/cloudflare/worker-runtime-data.ts') };
@@ -88,7 +88,7 @@ try {
       name: 'worker-boundary-test', modules: true, script: bundle.outputFiles[0]!.text,
       compatibilityDate: '2026-10-02', compatibilityFlags: ['nodejs_compat'],
       durableObjects: { DATA: { className: 'MegaSenaData', useSQLite: true } },
-      bindings: { ENVIRONMENT: 'production', ...(stage ? { DEPLOYMENT_STAGE: stage } : {}) },
+      bindings: stage ? { DEPLOYMENT_STAGE: stage } : {},
     }];
     const runtime = new Miniflare(convertV4MiniflareOptions({ https: true, workers: fixtureWorkers }));
     const aliasRuntime = new Miniflare(convertV4MiniflareOptions({ workers: fixtureWorkers }));
@@ -96,8 +96,7 @@ try {
       const fixtureUrl = await runtime.ready;
       assert(fixtureUrl.hostname === '127.0.0.1', 'TLS fixture must remain on loopback');
       for (const route of ['/', '/api/health', '/missing', '/sitemap.xml', '/robots.txt']) {
-        // Trust only this process-owned loopback fixture's self-signed TLS certificate.
-        const response = await fetch(new URL(route, fixtureUrl), { tls: { rejectUnauthorized: false } });
+        const response = await runtime.dispatchFetch(new URL(route, fixtureUrl).href);
         const body = await response.text();
         const tag = response.headers.get('X-Robots-Tag');
         const expectedStatus = route === '/missing' ? 404 : 200;
@@ -116,17 +115,16 @@ try {
           assert(response.headers.get('Content-Security-Policy') !== null, 'preserve upstream CSP');
         }
       }
-      const probe = await fetch(new URL('/wp-login.php', fixtureUrl), { tls: { rejectUnauthorized: false } });
+      const probe = await runtime.dispatchFetch(new URL('/wp-login.php', fixtureUrl).href);
       assert(probe.status === 404 && probe.headers.get('Cache-Control') === 'no-store', `${stage ?? 'missing'} scanner probe returns fast 404`);
-      const ogImage = await fetch(new URL('/opengraph-image', fixtureUrl), { tls: { rejectUnauthorized: false } });
+      const ogImage = await runtime.dispatchFetch(new URL('/opengraph-image', fixtureUrl).href);
       assert(ogImage.status === 200 && ogImage.headers.get('Content-Type') === 'image/png', `${stage ?? 'missing'} default opengraph image serves PNG`);
       assert(ogImage.headers.get('X-Content-Type-Options') === 'nosniff', `${stage ?? 'missing'} default opengraph image emits nosniff`);
       assert(ogImage.headers.get('Content-Security-Policy')?.includes("frame-ancestors 'none'") === true, `${stage ?? 'missing'} default opengraph image emits frame-ancestors none`);
       const ogEtag = ogImage.headers.get('ETag');
       await ogImage.body?.cancel();
-      const ogConditional = await fetch(new URL('/opengraph-image', fixtureUrl), {
+      const ogConditional = await runtime.dispatchFetch(new URL('/opengraph-image', fixtureUrl).href, {
         headers: { 'If-None-Match': ogEtag ?? '"stale-etag"', Range: 'bytes=0-15' },
-        tls: { rejectUnauthorized: false },
       });
       assert(
         ogConditional.status === 200 &&
@@ -157,7 +155,7 @@ try {
     modules: true, script: bundle.outputFiles[0]!.text, compatibilityDate: '2026-10-02',
     compatibilityFlags: ['nodejs_compat'],
     durableObjects: { DATA: { className: 'MegaSenaData', useSQLite: true } },
-    bindings: { ENVIRONMENT: 'production', DEPLOYMENT_STAGE: 'production' },
+    bindings: { DEPLOYMENT_STAGE: 'production' },
   }));
   try {
     const insecure = await insecureRuntime.dispatchFetch('http://example.com/', { headers: { 'X-Forwarded-Proto': 'https' } });

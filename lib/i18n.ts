@@ -60,8 +60,6 @@ export const pt = {
   },
   theme: {
     toggle: 'Alternar tema',
-    switchToLight: 'Mudar para tema claro',
-    switchToDark: 'Mudar para tema escuro',
   },
   common: {
     lastUpdated: 'Última atualização',
@@ -78,19 +76,9 @@ export const pt = {
       description: 'Ocorreu um erro inesperado. Tente novamente em alguns instantes.',
       action: 'Tentar novamente',
     },
-  },
-  loading: {
-    app: {
-      title: 'Carregando aplicação',
-    },
-    dashboard: {
-      title: 'Carregando dashboard',
-    },
-    generator: {
-      title: 'Carregando gerador',
-    },
-    statistics: {
-      title: 'Carregando estatísticas',
+    rateLimited: {
+      title: 'Muitos acessos em pouco tempo',
+      description: 'Aguarde um minuto e tente novamente.',
     },
   },
   home: {
@@ -120,112 +108,6 @@ export const pt = {
       'Distribui o seu orçamento entre apostas simples e múltiplas com o menor desperdício.',
     disclaimer: {
       text: 'Sorteios de loteria são eventos aleatórios e independentes. Nenhuma estratégia pode prever resultados futuros. Este sistema oferece ferramentas de seleção baseadas em heurísticas estatísticas, não garantias de ganho. O valor esperado de qualquer aposta é negativo devido à margem da casa.',
-    },
-  },
-  generatorForm: {
-    errorPrefix: 'Erro',
-    errorFallback: 'Erro ao gerar apostas. Tente novamente.',
-  },
-  betGenerator: {
-    budget: {
-      title: 'Orçamento',
-      customValue: 'Valor Personalizado',
-      quickValues: 'Valores Rápidos',
-      selectedBudget: 'Orçamento selecionado:',
-      minValueLabel: 'Valor mínimo:',
-      maxValueLabel: 'Valor máximo:',
-      optimizedLimitHint:
-        'No modo Otimizado o limite é de R$ 20.000. Para valores maiores, escolha outro modo de geração.',
-      placeholder: '0,00',
-      currencyPrefix: 'R$',
-    },
-    controls: {
-      title: 'Configurações de Geração',
-      strategyLabel: 'Estratégia de Números',
-      modeLabel: 'Modo de Geração',
-      generate: 'Gerar Apostas',
-      generating: 'Gerando apostas...',
-    },
-    strategies: [
-      {
-        value: 'balanced',
-        label: 'Balanceada',
-        description: 'Mix de números quentes e frios',
-      },
-      {
-        value: 'hot_numbers',
-        label: 'Quentes',
-        description: 'Mais sorteados',
-      },
-      {
-        value: 'cold_numbers',
-        label: 'Frios',
-        description: 'Menos sorteados',
-      },
-      {
-        value: 'random',
-        label: 'Aleatória',
-        description: 'Totalmente aleatório',
-      },
-      {
-        value: 'fibonacci',
-        label: 'Fibonacci',
-        description: 'Sequência matemática',
-      },
-    ],
-    modes: [
-      {
-        value: 'optimized',
-        label: 'Otimizada',
-        description: 'Minimiza desperdício do orçamento',
-      },
-      {
-        value: 'simple_only',
-        label: 'Apenas Simples',
-        description: 'Somente apostas de 6 números',
-      },
-      {
-        value: 'mixed',
-        label: 'Mista',
-        description: '60% múltiplas, 40% simples',
-      },
-      {
-        value: 'multiple_only',
-        label: 'Apenas Múltipla',
-        description: 'Uma aposta múltipla (7-20 números)',
-      },
-    ],
-    summary: {
-      title: 'Resumo das Apostas',
-      generatedSingle: 'aposta gerada',
-      generatedPlural: 'apostas geradas',
-      totalCost: 'Custo Total',
-      utilization: 'Utilização',
-      utilizationGreat: 'Ótimo',
-      uniqueNumbers: 'Números Únicos',
-      remaining: 'Restante',
-      average: 'Média',
-      simpleLabel: 'simples',
-      multipleSingle: 'múltipla',
-      multiplePlural: 'múltiplas',
-      previous: 'Anterior',
-      next: 'Próxima',
-      pageInfoPrefix: 'Exibindo',
-      pageInfoMiddle: 'a',
-      pageInfoSuffix: 'de',
-      betsLabel: 'apostas',
-      remainingTipPrefix: 'Você ainda tem',
-      remainingTipSuffix: 'disponível. Considere aumentar o orçamento para maximizar a utilização.',
-    },
-    betCard: {
-      betLabel: 'Aposta',
-      copy: 'Copiar',
-      copied: 'Copiado',
-      strategyLabel: 'Estratégia',
-      strategyFallbackSuffix: '(complementada)',
-      numbersLabel: 'números',
-      typeSimple: 'Simples',
-      typeMultiplePrefix: 'Múltipla',
     },
   },
   statistics: {
@@ -313,7 +195,7 @@ export const pt = {
       title: 'Correlação com prêmios',
       disclaimerBody:
         'Os valores dos prêmios dependem do acúmulo do jackpot e do número de ganhadores, não dos números sorteados. Esta correlação é coincidência estatística, não indica causalidade.',
-      luckyTitle: 'Números "Sortudos" (Prêmios Acima da Média)',
+      luckyTitle: 'Números “Sortudos” (Prêmios Acima da Média)',
       unluckyTitle: 'Números com Prêmios Abaixo da Média',
       averagePrizeLabel: 'Prêmio Médio Sena',
       correlationLabel: 'Correlação',
@@ -363,7 +245,7 @@ export const pt = {
     ],
     liability: {
       title: '4. Isenção de responsabilidade',
-      subtitle: 'O serviço é fornecido "como está" (as is), sem garantias de qualquer tipo.',
+      subtitle: 'O serviço é fornecido “como está” (as is), sem garantias de qualquer tipo.',
       intro: 'NÃO nos responsabilizamos por:',
       items: [
         'Perdas financeiras de qualquer natureza',
@@ -439,7 +321,7 @@ export const pt = {
           'Apenas dois valores funcionais ficam no localStorage do seu navegador. A aplicação não usa cookies HTTP, não usa JWT, não usa MFA e não usa autenticação, porque não há cadastro de usuário.',
         ],
         items: [
-          'Chave: megasena-theme — valor light, dark ou system (preferência de aparência)',
+          'Chave: megasena-theme — valor light ou dark (preferência de aparência)',
           'Chave: megasena-privacy-ack — versão do aviso de privacidade já visualizado (ex.: 2026-05-20)',
         ],
         note: 'Esses dados nunca saem do seu dispositivo. Para apagar, limpe os dados do site nas configurações do navegador.',
@@ -500,9 +382,9 @@ export const pt = {
           'CSP nonce-based em produção; CSP deny-by-default em respostas JSON da API',
           'Sanitização recursiva de metadados antes da gravação',
           'Rate limit por identificador pseudonimizado (100 req/min)',
-          'Validação Zod em rotas mutáveis; SQL parametrizado',
+          'Validação dos parâmetros recebidos pela API antes do uso; SQL parametrizado',
           'Cabeçalhos defensivos: X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy, COOP/CORP',
-          'Permissões 0640 no arquivo SQLite no servidor; secret scanning periódico no histórico Git',
+          'Banco SQLite em Durable Object privado, sem rota pública de administração; varredura de segredos no código a cada mudança',
         ],
       },
       {
@@ -583,7 +465,7 @@ export const pt = {
       'Identifique o direito que deseja exercer (acesso, eliminação, portabilidade, etc.).',
       'Inclua a janela temporal aproximada e, se possível, um X-Request-Id recebido nos cabeçalhos da resposta.',
       'Aguarde a confirmação de recebimento em até 72 horas.',
-      'Receberemos a resposta final em até 15 dias corridos.',
+      'Você receberá a resposta final em até 15 dias corridos.',
     ],
     templateTitle: 'Modelo de solicitação',
     templateBody:
@@ -632,37 +514,3 @@ export const pt = {
     rightsReservedPrefix: 'Todos os direitos reservados.',
   },
 } as const;
-
-const STRATEGY_LABELS: Record<string, string> = {
-  balanced: 'Balanceada',
-  hot_numbers: 'Quentes',
-  cold_numbers: 'Frios',
-  random: 'Aleatória',
-  fibonacci: 'Fibonacci',
-};
-
-export function formatStrategyLabel(strategy: string): string {
-  const isMultiple = strategy.startsWith('multiple_');
-  // A bet marked `_fallback` could not be filled from the chosen strategic pool
-  // and was completed from all 60 numbers. Hiding that marker presented a random
-  // set as if it honoured the selected strategy, so it is now shown.
-  const isFallback = strategy.endsWith('_fallback');
-  const sanitized = strategy
-    .replace(/^multiple_/, '')
-    .replace(/_fallback$/, '')
-    .trim();
-
-  const base = STRATEGY_LABELS[sanitized] ?? sanitized.replace(/_/g, ' ');
-  const label = isFallback ? `${base} ${pt.betGenerator.betCard.strategyFallbackSuffix}` : base;
-  if (isMultiple) {
-    return `${pt.betGenerator.betCard.typeMultiplePrefix} ${label}`;
-  }
-  return label;
-}
-
-export function formatBetTypeLabel(type: 'simple' | 'multiple', numberCount: number): string {
-  if (type === 'simple') {
-    return pt.betGenerator.betCard.typeSimple;
-  }
-  return `${pt.betGenerator.betCard.typeMultiplePrefix} (${numberCount} ${pt.betGenerator.betCard.numbersLabel})`;
-}

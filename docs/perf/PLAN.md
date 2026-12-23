@@ -1,3 +1,5 @@
+> Registro da medição de outubro de 2026. Os scripts citados podem ser lidos na tag `v2.0.0`.
+
 # Plano de performance e custo — Cloudflare
 
 Data: 2026-10-31. Branch: `perf/cost-load-pass`, base `36ad8cc` (1.19.2, que

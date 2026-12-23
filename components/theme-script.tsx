@@ -1,47 +1,34 @@
-import type { ReactElement } from 'react';
-import { PRIVACY_ACK_KEY, PRIVACY_ACK_VERSION } from '@/lib/privacy-ack';
+import {
+  PRIVACY_ACK_KEY,
+  PRIVACY_ACK_VERSION,
+  THEME_COLOR,
+  THEME_STORAGE_KEY,
+} from '@/lib/client-storage';
 
 /**
- * Storage key for the persisted theme. MUST match ThemeProvider's `storageKey`
- * (`components/theme-provider.tsx`). No new localStorage key is introduced here
- * (the script only reads the key the provider already writes), so the storage
- * disclosure banner does not need changes.
+ * Blocking script, first in `<body>`, that applies saved preferences before the
+ * first paint: the `dark`/`light` class (saved choice, else the system's), and
+ * `data-privacy-ack="1"` for a visitor who already read the storage notice, so
+ * CSS hides that band before it is ever drawn. It also starts decoding the font
+ * embedded in the stylesheet, which otherwise begins at the first layout and
+ * finishes one frame too late. It only reads storage; the
+ * controls in `src/lib/site-controls.ts` write it. The text is fixed, so
+ * inlining it is safe; the `theme-init` marker is asserted by
+ * `tests/routes/site.test.ts`.
  */
-const THEME_STORAGE_KEY = 'megasena-theme';
-
-/**
- * Blocking, pre-paint script that sets the `dark`/`light` class on `<html>`
- * before the first paint, eliminating the theme flash (FOUC). The ThemeProvider
- * only applies the class in a post-hydration `useEffect`, so without this the
- * first paint always uses the light `:root` tokens (white) and then flips to the
- * resolved theme. It also sets `data-privacy-ack="1"` for a visitor who already
- * read the storage disclosure, so CSS hides the server-rendered band before
- * paint instead of removing it after hydration (no layout shift either way).
- * It only reads keys other components write, so the disclosure needs no change.
- *
- * Mirrors ThemeProvider's storageKey and `system` default: read the stored theme,
- * else fall back to `prefers-color-scheme`. Rendered as the first child of `<body>` with the CSP nonce. The content is
- * fully static (no request data is interpolated), so inlining it is safe. The
- * `/*theme-init*\/` marker is asserted by `tests/app/theme-flash.spec.ts`.
- */
-export function ThemeScript({ nonce }: { nonce?: string | null | undefined }): ReactElement {
+export function ThemeScript({ nonce }: { nonce?: string | null | undefined }): React.JSX.Element {
   const js =
-    `/*theme-init*/(function(){try{` +
-    `var k=${JSON.stringify(THEME_STORAGE_KEY)};` +
-    `var s=localStorage.getItem(k);` +
+    `/*theme-init*/(function(){` +
+    // Blocked storage throws; the page then follows the system.
+    `function g(k){try{return localStorage.getItem(k)}catch(e){return null}}` +
+    `var s=g(${JSON.stringify(THEME_STORAGE_KEY)});` +
     `var t=(s==='light'||s==='dark')?s:(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');` +
     `var e=document.documentElement;e.classList.remove('light','dark');e.classList.add(t);` +
-    `if(localStorage.getItem(${JSON.stringify(PRIVACY_ACK_KEY)})===${JSON.stringify(PRIVACY_ACK_VERSION)}){e.dataset.privacyAck='1';}` +
-    `}catch(e){}})();`;
+    // A saved theme that differs from the system's also colours the browser's bars.
+    `if(t===s){document.querySelectorAll('meta[name=theme-color]').forEach(function(m){m.content=${JSON.stringify(THEME_COLOR)}[t]});}` +
+    `if(g(${JSON.stringify(PRIVACY_ACK_KEY)})===${JSON.stringify(PRIVACY_ACK_VERSION)}){e.dataset.privacyAck='1';}` +
+    `document.fonts?.load('1em Archivo');` +
+    `})();`;
 
-  // The browser strips the `nonce` attribute from the DOM after using it, so the
-  // client-rendered script has `nonce=""` while the server sent `nonce="..."`.
-  // That mismatch is expected and harmless; suppress the hydration warning.
-  return (
-    <script
-      nonce={nonce ?? undefined}
-      suppressHydrationWarning
-      dangerouslySetInnerHTML={{ __html: js }}
-    />
-  );
+  return <script nonce={nonce ?? undefined} dangerouslySetInnerHTML={{ __html: js }} />;
 }
