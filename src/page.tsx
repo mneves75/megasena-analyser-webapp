@@ -19,8 +19,6 @@ export interface Page {
   image?: { path: string; alt: string };
   /** What it describes to search engines besides its trail, as schema.org data. */
   data?: object;
-  /** It holds the bet generator, which needs a script of its own. */
-  generator?: boolean;
   content: Child;
 }
 
@@ -167,7 +165,6 @@ export function Document({ page, inline }: { page: Page; inline: Inline }) {
         <main id="main" tabindex={-1}>
           {links.length > 2 && <Trail links={links} />}
           {page.content}
-          {page.generator && <script dangerouslySetInnerHTML={{ __html: inline.generator }} />}
         </main>
         <Footer />
         <script dangerouslySetInnerHTML={{ __html: inline.script }} />

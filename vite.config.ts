@@ -21,6 +21,7 @@ const script: Plugin = {
 
 export default defineConfig({
   plugins: [script, cloudflare()],
-  // The styles use what browsers have today, so nothing is rewritten for older ones.
-  build: { target: 'esnext', cssMinify: true },
+  // The styles use what browsers have today. Rewritten for older ones, `light-dark()` would ignore
+  // the theme button; the CSS target needs saying because the Cloudflare plugin sets one for the Worker.
+  build: { target: 'esnext', cssTarget: 'esnext', cssMinify: true },
 });

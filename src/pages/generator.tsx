@@ -27,7 +27,7 @@ const Options = ({ options }: { options: readonly (readonly [string, string])[] 
   <>{options.map(([value, text]) => <option value={value}>{text}</option>)}</>
 );
 
-export function generatorPage(archive: Archive): Page {
+export function generatorPage(archive: Archive, script: string): Page {
   const { min, max } = limits('optimized');
 
   return {
@@ -36,7 +36,6 @@ export function generatorPage(archive: Archive): Page {
     description: 'Informe um orçamento e receba apostas da Mega-Sena, simples e múltiplas, que cobrem o máximo de dezenas com o mínimo de troco. Grátis, direto no navegador.',
     name: 'Gerador de apostas',
     parents: [['Painel', '/dashboard']],
-    generator: true,
     content: (
       <>
         <header class="stack">
@@ -46,7 +45,7 @@ export function generatorPage(archive: Archive): Page {
           </p>
         </header>
         <noscript><p class="note">O gerador precisa de JavaScript, que está desligado neste navegador.</p></noscript>
-        {/* Shown by the script once the first bets are in place, so nothing moves afterwards. */}
+        {/* Its script stands right after it: the tool shows up full, before anything below it is drawn. */}
         <div id="tool" class="stack" hidden>
           <div class="pair">
             <form autocomplete="off" data-ranking={frequencies(archive).map(({ number }) => number).join()}>
@@ -75,6 +74,7 @@ export function generatorPage(archive: Archive): Page {
             </template>
           </Section>
         </div>
+        <script dangerouslySetInnerHTML={{ __html: script }} />
         <Note>
           Sorteios são aleatórios e independentes: nenhuma forma de escolher dezenas aumenta a chance de ganhar, e na média
           uma aposta devolve menos do que custa.

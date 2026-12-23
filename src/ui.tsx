@@ -121,7 +121,7 @@ const Plot = ({ values, bar, line, label }: { values: readonly number[]; bar: nu
 export const Columns = ({ bars }: { bars: readonly { name: string; value: number; text: string }[] }) => (
   <figure class="chart">
     <Plot values={bars.map(({ value }) => value)} bar={0.5} />
-    <ol>{bars.map(({ name, text }) => <li>{name}<small>{text}</small></li>)}</ol>
+    <ol class={`c${bars.length}`}>{bars.map(({ name, text }) => <li>{name}<small>{text}</small></li>)}</ol>
   </figure>
 );
 

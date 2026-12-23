@@ -10,5 +10,11 @@
     "oxc/no-map-spread": "off",
     "typescript/no-unsafe-type-assertion": "off"
   },
+  "overrides": [
+    {
+      "files": ["tests/site/**"],
+      "rules": { "no-await-in-loop": "off", "unicorn/consistent-function-scoping": "off" }
+    }
+  ],
   "ignorePatterns": [".cloudflare", ".scratch", "coverage"]
 }

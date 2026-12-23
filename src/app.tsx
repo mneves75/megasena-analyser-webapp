@@ -146,7 +146,7 @@ export function createApp(inline: Inline) {
   app.get('/mega-da-virada', (c) => show(c, viradaPage(draws)));
   app.get('/dashboard', (c) => show(c, dashboardPage(draws)));
   app.get('/dashboard/statistics', (c) => show(c, statisticsPage(draws)));
-  app.get('/dashboard/generator', (c) => show(c, generatorPage(draws)));
+  app.get('/dashboard/generator', (c) => show(c, generatorPage(draws, inline.generator)));
   app.get('/about', (c) => show(c, aboutPage()));
   app.get('/terms', (c) => show(c, termsPage()));
   app.get('/privacy', (c) => show(c, privacyPage()));

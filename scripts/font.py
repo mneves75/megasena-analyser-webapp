@@ -20,7 +20,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 # The no-break space comes from amounts such as "R$ 1.234,56".
 CHARACTERS = (
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 !$%&()+,-./:;?"
-    "\u00a0ªº×ÀÁÂÃÇÉÊÍÓÔÕÚàáâãçéêíóôõúü–—…−"
+    "\u00a0ªº·×ÀÁÂÃÇÉÊÍÓÔÕÚàáâãçéêíóôõúü–—…−"
 )
 STYLE = {"wght": 600, "wdth": 88}
 

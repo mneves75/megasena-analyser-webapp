@@ -4,6 +4,7 @@ import * as fc from 'fast-check';
 import { createApp } from '../src/app';
 import { draws } from '../src/archive';
 import { primaryDomain, redirectDomains } from '../src/domains.json';
+import { PAGES } from './pages';
 
 const app = createApp({ early: 'early', script: 'script', generator: 'generator', styles: 'styles' });
 const broken = () => Promise.reject(new Error('a secret detail'));
@@ -14,13 +15,6 @@ const NEWEST = draws.length;
 
 const get = async (address: string, init: RequestInit = {}, env = production) => app.request(new Request(new URL(address, HOME), init), {}, env);
 const ask = async (question: string) => (await get(`/api/${question}`)).json<Record<string, unknown>>();
-
-/** One page of every kind, and the ones at the ends of each range. */
-const PAGES = [
-  '/', '/resultados', '/resultados/1996', '/resultados/2026', '/concurso/1', '/concurso/2', '/concurso/2955', `/concurso/${NEWEST}`,
-  '/numeros', '/numeros/1', '/numeros/60', '/mega-da-virada', '/dashboard', '/dashboard/statistics', '/dashboard/generator',
-  '/about', '/terms', '/privacy', '/privacy/direitos',
-];
 
 test.each(PAGES)('%s is whole, and its links lead straight to other pages', async (path) => {
   const answer = await get(path);

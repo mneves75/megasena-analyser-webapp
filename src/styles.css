@@ -62,8 +62,9 @@ a, button, summary { touch-action: manipulation; -webkit-tap-highlight-color: tr
 .skip { position: absolute; left: 1rem; top: -4rem; z-index: 2; padding: 0.75rem 1rem; background: var(--sheet); }
 .skip:focus { top: 0.5rem; }
 
-.top { display: flex; align-items: center; height: 3.5rem; padding-inline: var(--side); border-bottom: 1px solid var(--line); }
-.brand { display: flex; align-items: center; gap: 0.625rem; margin-right: auto; font-size: 1.125rem; color: var(--ink); text-decoration: none; white-space: nowrap; }
+/* Every column has its place before the next thing arrives. The same goes for the grids below: `auto-fill` and not `auto-fit`. */
+.top { display: grid; grid-template-columns: 1fr auto 2.75rem; align-items: center; height: 3.5rem; padding-inline: var(--side); border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 0.625rem; justify-self: start; font-size: 1.125rem; color: var(--ink); text-decoration: none; white-space: nowrap; }
 /* Six numbers on the slip. */
 .brand::before { content: ""; width: 1.125rem; height: 0.75rem; background: radial-gradient(circle, var(--brand) 2.4px, transparent 2.9px) 0 0 / 0.375rem 0.375rem; }
 .top button { min-width: 2.75rem; height: 2.75rem; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
@@ -81,6 +82,7 @@ a, button, summary { touch-action: manipulation; -webkit-tap-highlight-color: tr
   #menu::backdrop { background: rgb(0 0 0 / 0.3); }
 }
 @media (width >= 60rem) {
+  .top { grid-template-columns: auto 1fr 2.75rem; column-gap: 2rem; }
   .top .menu { display: none; }
   #menu { display: flex; position: static; width: auto; height: auto; margin: 0; padding: 0; background: none; overflow: visible; }
   #menu a { padding: 0.625rem 0.75rem; }
@@ -103,7 +105,7 @@ footer p { max-width: 80ch; }
 section, .stack, .hero, .pair > div { display: grid; gap: 1rem; align-content: start; }
 section > .pair { gap: 2rem 4rem; }
 .lead { font-size: 1.125rem; line-height: 1.55; }
-.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 3rem 4rem; }
+.pair { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr)); gap: 3rem 4rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 @media (width >= 60rem) {
   .hero { grid-template: auto 1fr / 5fr 6fr; gap: 1.5rem 4rem; }
@@ -147,17 +149,19 @@ summary { margin-left: 1.125rem; padding-block: 0.875rem; font-weight: 600; list
 
 /* Figures */
 
-.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); column-gap: 4rem; }
-.facts div { display: grid; grid-template-columns: 1fr minmax(auto, max-content); align-items: baseline; column-gap: 1rem; padding-block: 0.75rem; border-top: 1px solid var(--line); }
-.facts dt + dd { font: 600 1.25rem/1.3 var(--display); font-variant-numeric: tabular-nums; text-align: right; }
-.facts dd + dd { grid-column: 1 / -1; font-size: 0.875rem; line-height: 1.4; color: var(--soft); }
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); column-gap: 4rem; }
+.facts div { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 1rem; padding-block: 0.75rem; border-top: 1px solid var(--line); }
+/* A value too long to stand beside its name goes below it. */
+.facts dt { flex: 1; }
+.facts dt + dd { margin-left: auto; font: 600 1.25rem/1.3 var(--display); font-variant-numeric: tabular-nums; text-align: right; }
+.facts dd + dd { width: 100%; font-size: 0.875rem; line-height: 1.4; color: var(--soft); }
 
 table { width: 100%; max-width: 48rem; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; line-height: 1.4; }
 caption { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
-th, td { padding: 0.625rem 0.5rem 0.625rem 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: baseline; font-weight: 400; }
+th, td { padding: 0.625rem 0 0.625rem 0.5rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: baseline; font-weight: 400; }
 thead th, thead small { font-size: 0.8125rem; }
 thead th { color: var(--soft); vertical-align: bottom; }
-tr > :last-child { padding-right: 0; }
+tr > :first-child { padding-left: 0; }
 .r { text-align: right; }
 .r + :not(.r) { padding-left: 0.75rem; }
 tbody tr:last-child > * { border-bottom: 0; }
@@ -174,8 +178,8 @@ td .bar + small { margin-left: 2.25rem; }
 }
 
 /* Two columns where there is room, so a number never sits far from its value. */
-.ranking { columns: 2 24rem; column-gap: 4rem; }
-.ranking li { break-inside: avoid; display: grid; grid-template-columns: 2.25rem auto 1fr; align-items: baseline; padding-block: 0.375rem; }
+.ranking { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); column-gap: 4rem; }
+.ranking li { display: grid; grid-template-columns: 2.25rem auto 1fr; align-items: baseline; padding-block: 0.375rem; }
 .ranking a + a { margin-left: 0.75rem; }
 .ranking span:last-child { grid-area: 1 / 3; text-align: right; font-variant-numeric: tabular-nums; }
 .ranking meter { grid-area: 2 / 2 / auto / -1; margin-top: 0.25rem; }
@@ -193,7 +197,9 @@ meter::-moz-meter-bar { background: var(--brand); }
 .chart svg { display: block; width: 100%; height: 12rem; border-bottom: 1px solid var(--edge); fill: var(--brand); }
 .chart:has(ol) { max-width: 44rem; }
 .chart .line { fill: none; stroke: var(--ink); stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
-.chart ol { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding-top: 0.5rem; text-align: center; font-size: 0.8125rem; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.chart ol { display: grid; padding-top: 0.5rem; text-align: center; font-size: 0.8125rem; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.c4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.c7 { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .chart small { display: block; font-size: inherit; }
 .chart > p { display: flex; justify-content: space-between; max-width: none; padding-top: 0.25rem; }
 
@@ -229,6 +235,8 @@ label:has(:invalid) + #limits { color: var(--bad); }
 .bets li { display: grid; grid-template-columns: 1fr 8rem; align-items: center; column-gap: 1rem; padding-block: 0.75rem; border-top: 1px solid var(--line); }
 .bets .six { font: 600 1.25rem/1.3 var(--display); font-variant-numeric: tabular-nums; white-space: normal; word-spacing: 0.3em; }
 .bets .button { grid-area: 1 / 2 / span 2; }
+/* As wide with any of its texts. */
+p > [data-copy] { min-width: 9rem; }
 @media (width >= 40rem) { .presets { grid-template-columns: repeat(6, 1fr); } }
 
 /* Motion says that a press was felt, and nothing else. */
