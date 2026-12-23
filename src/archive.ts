@@ -1,10 +1,10 @@
 /**
  * Every Mega-Sena contest, and what the archive pages say about it.
  *
- * The archive is `data/draws.csv`, bundled with the site. It only grows at the end,
- * so every page is a pure function of it and nothing is ever read from a database.
+ * The archive is `data/draws.jsonl`, bundled with the site: one `Draw` to a line, and new ones only
+ * at the end. Every page is a pure function of it, and nothing is ever read from a database.
  */
-import csv from '../data/draws.csv?raw';
+import lines from '../data/draws.jsonl?raw';
 
 export const FIRST_YEAR = 1996;
 const NUMBERS = Array.from({ length: 60 }, (_, index) => index + 1);
@@ -35,29 +35,8 @@ export interface Draw {
 /** Oldest first and without gaps, so contest N is at position N - 1. Every number has come up. */
 export type Archive = readonly Draw[];
 
-/** One line per contest under a header line; an empty field is an amount CAIXA did not give. */
-export function parseArchive(text: string): Archive {
-  return text.trimEnd().split('\n').slice(1).map((line) => {
-    const [contest, drawDate, numbers, ...fields] = line.split(',') as [string, string, string, ...string[]];
-    const amount = (index: number) => (fields[index] ? Number(fields[index]) : null);
-    const tier = (index: number): Tier => ({ winners: Number(fields[index]), prize: amount(index + 1) ?? 0 });
-    const sena = tier(0);
-    return {
-      contestNumber: Number(contest),
-      drawDate,
-      numbers: numbers.split(' ').map(Number),
-      sena,
-      quina: tier(2),
-      quadra: tier(4),
-      accumulated: sena.winners === 0,
-      accumulatedValue: amount(7),
-      nextEstimatedPrize: amount(8),
-      totalCollection: amount(6),
-    };
-  });
-}
-
-export const draws: Archive = parseArchive(csv);
+/** The engine's own parser reads it in one go, because a Worker does this every time it starts. */
+export const draws = JSON.parse(`[${lines.trimEnd().replaceAll('\n', ',')}]`) as Archive;
 
 /** Remembers the answer for the archive it saw last. The site only ever has one. */
 export function perArchive<T>(compute: (archive: Archive) => T): (archive: Archive) => T {
@@ -68,10 +47,12 @@ export function perArchive<T>(compute: (archive: Archive) => T): (archive: Archi
   };
 }
 
-/** For each number, the positions of the draws it came up in, oldest first. */
+/** At each number, the positions of the draws it came up in, oldest first. */
 export const appearances = perArchive((archive) => {
-  const positions = new Map(NUMBERS.map((number): [number, number[]] => [number, []]));
-  archive.forEach((draw, position) => draw.numbers.forEach((number) => positions.get(number)!.push(position)));
+  const positions: number[][] = Array.from({ length: NUMBERS.length + 1 }, () => []);
+  archive.forEach(({ numbers }, position) => {
+    for (const number of numbers) positions[number]!.push(position);
+  });
   return positions;
 });
 
@@ -127,7 +108,7 @@ export function drawPage(archive: Archive, contest: number) {
     next: next ? reference(next) : null,
     megaDaViradaEdition: megaDaViradaEdition(draw),
     numberHistory: draw.numbers.map((number) => {
-      const positions = appearances(archive).get(number)!;
+      const positions = appearances(archive)[number]!;
       const turn = positions.indexOf(position);
       const before = positions[turn - 1];
       return {
@@ -171,10 +152,10 @@ export function archiveIndex(archive: Archive) {
 
 /** Every number with its frequency, shared rank and last appearance, in number order. */
 export const numberSummaries = perArchive((archive) => {
-  const counts = NUMBERS.map((number) => appearances(archive).get(number)!.length);
+  const counts = NUMBERS.map((number) => appearances(archive)[number]!.length);
   return NUMBERS.map((number, index) => {
     const frequency = counts[index]!;
-    const last = appearances(archive).get(number)!.at(-1)!;
+    const last = appearances(archive)[number]!.at(-1)!;
     return {
       number,
       frequency,
@@ -191,7 +172,7 @@ export function numbersIndex(archive: Archive) {
 export function numberPage(archive: Archive, number: number) {
   const summary = numberSummaries(archive)[number - 1];
   if (!summary) return null;
-  const positions = appearances(archive).get(number)!;
+  const positions = appearances(archive)[number]!;
   const intervals = positions.slice(1).map((position, index) => position - positions[index]!);
   const companions = new Map<number, number>();
   for (const position of positions) {

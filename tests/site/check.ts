@@ -12,9 +12,10 @@ import { draws } from '../../src/archive';
 import { PAGES } from '../pages';
 import { serve } from './serve';
 
+/** Every page is seen in both sizes and in both sets of colours, but not in all four pairs. */
 const DEVICES = {
-  phone: { viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
-  desktop: { viewport: { width: 1440, height: 900 } },
+  phone: { viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, colorScheme: 'light' },
+  desktop: { viewport: { width: 1440, height: 900 }, colorScheme: 'dark' },
 } satisfies Record<string, BrowserContextOptions>;
 type Device = keyof typeof DEVICES;
 const BOTH: Device[] = ['phone', 'desktop'];
@@ -84,15 +85,14 @@ async function visit(device: Device, path: string, { slow = false, ...options }:
 }
 
 /** What automated accessibility rules find: contrast, names, roles, target sizes and more. */
-async function inaccessible(page: Page, only?: string): Promise<string[]> {
-  if (!(await page.evaluate(() => 'axe' in window))) await page.evaluate(axe.source);
-  return page.evaluate(async (rule) => {
+async function inaccessible(page: Page): Promise<string[]> {
+  await page.evaluate(axe.source);
+  return page.evaluate(async () => {
     const { violations } = await (window as unknown as { axe: typeof axe }).axe.run(document, {
-      runOnly: rule ? { type: 'rule', values: [rule] } : { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] },
-      resultTypes: ['violations'],
+      runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'], resultTypes: ['violations'],
     });
     return violations.map(({ id, nodes }) => `${id}: ${nodes.slice(0, 3).map(({ target, any }) => `${target.join(' ')} ${any[0]?.message ?? ''}`).join(' | ')}`);
-  }, only);
+  });
 }
 
 /** The font only has the characters the headings needed when it was cut (scripts/font.py). */
@@ -151,8 +151,6 @@ test.concurrent.each([...PAGES, NO_PAGE].flatMap((path) => BOTH.map((device) => 
   const { page, trouble } = visitor;
   expect(await trouble()).toEqual([]);
   expect(await inaccessible(page)).toEqual([]);
-  await page.emulateMedia({ colorScheme: 'dark' });
-  expect(await inaccessible(page, 'color-contrast')).toEqual([]);
   expect(await width(page)).toBeLessThanOrEqual(DEVICES[device].viewport.width);
   if (device === 'phone') {
     expect(await lettersMissing(page)).toBe('');

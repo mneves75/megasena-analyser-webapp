@@ -10,7 +10,7 @@ export { MegaSenaData } from './retention';
 
 type Env = AppEnv['Bindings'] & { DATA: DurableObjectNamespace<MegaSenaData> };
 
-const app = createApp({ early, generator, script, styles });
+const app = await createApp({ early, generator, script, styles });
 
 export default {
   fetch: (request: Request, env: Env) => app.fetch(request, {

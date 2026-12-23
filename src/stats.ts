@@ -12,10 +12,16 @@ const round = (value: number) => Math.round(value * 100) / 100;
 const percent = (part: number, whole: number) => (part / whole) * 100;
 const total = (values: readonly number[]) => values.reduce((sum, value) => sum + value, 0);
 
-/** The average of the prizes that were paid. Whole cents add up exactly; reais would not. */
-function averagePrize(prizes: readonly number[]): number {
-  const paid = prizes.filter((prize) => prize > 0);
-  return paid.length === 0 ? 0 : total(paid.map((prize) => Math.round(prize * 100))) / paid.length / 100;
+/** In how many of these draws a prize was paid, and the average. Whole cents add up exactly; reais would not. */
+function prizesPaid(draws: readonly Draw[], tier: 'sena' | 'quina') {
+  let count = 0;
+  let cents = 0;
+  for (const draw of draws) {
+    if (draw[tier].winners === 0) continue;
+    count++;
+    cents += Math.round(draw[tier].prize * 100);
+  }
+  return { count, average: count === 0 ? 0 : cents / count / 100 };
 }
 
 /** Every number, the most drawn first; between equals, the lower number first. */
@@ -31,8 +37,8 @@ export const summary = perArchive((archive) => {
     ...archiveState(archive),
     mostFrequentNumbers: frequencies(archive).slice(0, 10),
     leastFrequentNumbers: frequencies(archive).slice(-10).toReversed(),
-    averagePrizeSena: averagePrize(archive.map((draw) => draw.sena.prize)),
-    averagePrizeQuina: averagePrize(archive.map((draw) => draw.quina.prize)),
+    averagePrizeSena: prizesPaid(archive, 'sena').average,
+    averagePrizeQuina: prizesPaid(archive, 'quina').average,
     accumulatedCount,
     accumulationRate: percent(accumulatedCount, archive.length),
   };
@@ -89,20 +95,26 @@ export const decades = perArchive((archive) => DECADES.map((first) => {
 
 /** The 50 pairs that came up together most often, against what chance alone would give. */
 export const pairs = perArchive((archive) => {
-  const seen = new Map<number, { pair: [number, number]; frequency: number; last: Draw }>();
-  for (const last of archive) {
-    last.numbers.forEach((low, index) => {
-      for (const high of last.numbers.slice(index + 1)) {
-        const key = low * 100 + high;
-        seen.set(key, { pair: [low, high], frequency: (seen.get(key)?.frequency ?? 0) + 1, last });
+  // By the lower number times 100 plus the higher: how often a pair came up, and in which draw last.
+  const counts = new Uint32Array(6061);
+  const latest = new Uint32Array(6061);
+  archive.forEach(({ numbers }, position) => {
+    for (const low of numbers) {
+      for (const high of numbers) {
+        if (low >= high) continue;
+        counts[low * 100 + high]!++;
+        latest[low * 100 + high] = position;
       }
-    });
-  }
-  const drawn = (number: number) => appearances(archive).get(number)!.length;
-  return [...seen.values()]
-    .toSorted((a, b) => b.frequency - a.frequency || a.pair[0] - b.pair[0] || a.pair[1] - b.pair[1])
+    }
+  });
+  const drawn = (number: number) => appearances(archive)[number]!.length;
+  return Array.from(counts.keys())
+    .toSorted((a, b) => counts[b]! - counts[a]! || a - b)
     .slice(0, 50)
-    .map(({ pair, frequency, last }) => {
+    .map((key) => {
+      const pair = [Math.floor(key / 100), key % 100] as const;
+      const frequency = counts[key]!;
+      const last = archive[latest[key]!]!;
       // After the first number, 5 of the 6 places and 59 of the 60 balls are left.
       const expected = (drawn(pair[0]) * drawn(pair[1]) / archive.length) * (5 / 6) * (60 / 59);
       return {
@@ -178,7 +190,7 @@ export const sumStats = perArchive((archive) => {
 export const streaks = perArchive((archive) => {
   const windowStart = archive.length - Math.min(RECENT_DRAWS, archive.length);
   const all = numberSummaries(archive).map(({ number, frequency, lastAppearance }) => {
-    const recentOccurrences = appearances(archive).get(number)!.filter((position) => position >= windowStart).length;
+    const recentOccurrences = appearances(archive)[number]!.filter((position) => position >= windowStart).length;
     const intensity = recentOccurrences / ((frequency / archive.length) * (archive.length - windowStart));
     return {
       number, recentOccurrences, overallFrequency: frequency,
@@ -194,18 +206,19 @@ export const streaks = perArchive((archive) => {
 
 /** The average prize of the draws each number was in, against the average of all draws. */
 export const prizes = perArchive((archive) => {
-  const overall = averagePrize(archive.map((draw) => draw.sena.prize));
+  const overall = prizesPaid(archive, 'sena').average;
   const all = numberSummaries(archive).map(({ number, frequency }) => {
-    const withNumber = appearances(archive).get(number)!.map((position) => archive[position]!);
-    const average = averagePrize(withNumber.map((draw) => draw.sena.prize));
+    const withNumber = appearances(archive)[number]!.map((position) => archive[position]!);
+    const sena = prizesPaid(withNumber, 'sena');
+    const quina = prizesPaid(withNumber, 'quina');
     return {
       number, frequency,
-      averagePrizeSena: round(average),
-      averagePrizeQuina: round(averagePrize(withNumber.map((draw) => draw.quina.prize))),
-      totalWinsSena: withNumber.filter((draw) => draw.sena.winners > 0).length,
-      totalWinsQuina: withNumber.filter((draw) => draw.quina.winners > 0).length,
-      correlationScore: round(average / overall),
-      prizeDrawCount: withNumber.filter((draw) => draw.sena.prize > 0).length,
+      averagePrizeSena: round(sena.average),
+      averagePrizeQuina: round(quina.average),
+      totalWinsSena: sena.count,
+      totalWinsQuina: quina.count,
+      correlationScore: round(sena.average / overall),
+      prizeDrawCount: sena.count,
     };
   }).toSorted((a, b) => b.correlationScore - a.correlationScore);
   return {

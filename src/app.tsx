@@ -1,10 +1,8 @@
 /** Every address of the site. Each answer is built from the archive when it is asked for; nothing is stored. */
-import { createHash } from 'node:crypto';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { api, fail, integer, type ApiEnv } from './api';
 import { drawPage, draws, FIRST_YEAR } from './archive';
 import { primaryDomain, redirectDomains } from './domains.json';
-import { contestCard } from './og';
 import { Document, ORIGIN, SPECULATION, type Inline, type Page } from './page';
 import { aboutPage } from './pages/about';
 import { contestPage } from './pages/contest';
@@ -56,13 +54,15 @@ function redirect(c: Context, path: string, origin = c.req.url) {
   return c.redirect(target.href, 301);
 }
 
-const hash = (code: string) => `'sha256-${createHash('sha256').update(code).digest('base64')}'`;
+/** Not with `node:crypto`, whose loading would add to every start of the Worker. */
+const hash = async (code: string) =>
+  `'sha256-${new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code))).toBase64()}'`;
 
 /** Only this build's own scripts and styles run, each known by its hash. */
-const pagePolicy = ({ early, script, generator, styles }: Inline) => [
+const pagePolicy = async ({ early, script, generator, styles }: Inline) => [
   "default-src 'none'",
-  `script-src ${[early, script, generator, SPECULATION].map(hash).join(' ')}`,
-  `style-src ${hash(styles)}`,
+  `script-src ${(await Promise.all([early, script, generator, SPECULATION].map(hash))).join(' ')}`,
+  `style-src ${await hash(styles)}`,
   "font-src 'self'",
   "img-src 'self'",
   "manifest-src 'self'",
@@ -124,9 +124,9 @@ const compress: MiddlewareHandler<AppEnv> = async (c, next) => {
 /** The number in the address, or 0, which no page has. */
 const from = (c: Context, name: string, min: number, max: number) => integer(c.req.param(name) ?? '', min, max) ?? 0;
 
-export function createApp(inline: Inline) {
+export async function createApp(inline: Inline) {
   const app = new Hono<AppEnv>();
-  const policy = pagePolicy(inline);
+  const policy = await pagePolicy(inline);
 
   const show = (c: Context<AppEnv>, page: Page | null, status: 200 | 404 | 500 = 200) => {
     if (!page) return c.notFound();
@@ -159,6 +159,8 @@ export function createApp(inline: Inline) {
     const atlas = await c.env.ASSETS.fetch(new Request(new URL('/og-atlas.png', c.req.url)));
     c.header('Cache-Control', 'public, max-age=604800, no-transform');
     c.header('Content-Type', 'image/png');
+    // Loaded with the first card, because it would make every start of the Worker slower.
+    const { contestCard } = await import('./og');
     return c.body(contestCard(new Uint8Array(await atlas.arrayBuffer()), page.draw));
   });
 

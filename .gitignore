@@ -82,6 +82,7 @@ deploy-with-password.sh
 
 # Build Artifacts
 tsconfig.tsbuildinfo
+worker-startup.cpuprofile
 
 # Tool Configs (local settings)
 .claude/settings.local.json
@@ -107,5 +108,5 @@ traefik*.yaml
 docs/handoffs/
 /memory/
 
-# Python bytecode from scripts/fonts and scripts/perf
+# Python bytecode
 __pycache__/

@@ -4,10 +4,11 @@
  *
  *   bun run tests/site/serve.ts 4398
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare';
 
 const OUTPUT = '.cloudflare/output/v1/workers/default';
+const BUNDLE = `${OUTPUT}/bundle`;
 
 interface Built {
   compatibilityDate: string;
@@ -20,8 +21,9 @@ export function serve(port = 0): Miniflare {
   return new Miniflare(convertV4MiniflareOptions({
     ...compatibility,
     port,
-    modules: true,
-    scriptPath: `${OUTPUT}/bundle/index.js`,
+    modulesRoot: BUNDLE,
+    modules: ['index.js', ...readdirSync(`${BUNDLE}/assets`).filter((file) => file.endsWith('.js')).map((file) => `assets/${file}`)]
+      .map((file) => ({ type: 'ESModule' as const, path: `${BUNDLE}/${file}` })),
     bindings: Object.fromEntries(Object.entries(env).flatMap(([name, { value }]) => (value === undefined ? [] : [[name, value]]))),
     assets: { directory: `${OUTPUT}/assets`, binding: 'ASSETS', routerConfig: { has_user_worker: true } },
     durableObjects: { DATA: { className: 'MegaSenaData', useSQLite: true } },

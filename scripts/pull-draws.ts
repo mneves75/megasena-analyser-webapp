@@ -1,5 +1,5 @@
 /**
- * Adds to `data/draws.csv` the contests CAIXA has published since its last line.
+ * Adds to `data/draws.jsonl` the contests CAIXA has published since its last line.
  *
  *   bun run draws:pull
  *
@@ -7,8 +7,8 @@
  * a complete draw stops the run. The lines before it are right, and the next run goes on from there.
  */
 import { appendFileSync } from 'node:fs';
-import { draws } from '../src/archive';
-import { dezena, isDay } from '../src/format';
+import { draws, type Draw, type Tier } from '../src/archive';
+import { isDay } from '../src/format';
 
 const API = 'https://servicebus3.caixa.gov.br/portaldeloterias/api/megasena';
 
@@ -35,7 +35,7 @@ export function toLine(answer: unknown, contest: number): string {
   /** Nothing and zero are both how CAIXA says that it has no figure. */
   const amount = (value: unknown, name: string) => {
     must(Number.isFinite(value ?? 0) && Number(value ?? 0) >= 0, `${name} inválido`);
-    return Number(value ?? 0) || '';
+    return Number(value ?? 0) || null;
   };
 
   must(draw['numero'] === contest, 'outro concurso');
@@ -48,26 +48,21 @@ export function toLine(answer: unknown, contest: number): string {
   const tiers = [1, 2, 3].map((level) => {
     const tier = ([draw['listaRateioPremio']].flat() as (Json | null | undefined)[]).find((candidate) => candidate?.['faixa'] === level);
     const winners = tier?.['numeroDeGanhadores'] as number;
-    const prize = amount(tier?.['valorPremio'], `prêmio da faixa ${level}`);
-    must(Number.isInteger(winners) && winners >= 0 && (winners > 0) === Boolean(prize), `rateio incoerente na faixa ${level}`);
+    const prize = amount(tier?.['valorPremio'], `prêmio da faixa ${level}`) ?? 0;
+    must(Number.isInteger(winners) && winners >= 0 && (winners > 0) === (prize > 0), `rateio incoerente na faixa ${level}`);
     return { winners, prize };
   }) as [Tier, Tier, Tier];
+  const [sena, quina, quadra] = tiers;
   // Thousands of bets get four numbers right in every contest, so none means that the prizes are not out yet.
-  must(tiers[2].winners > 0, 'o rateio ainda incompleto');
-  must(draw['acumulado'] === (tiers[0].winners === 0), 'acúmulo que contradiz o número de ganhadores');
+  must(quadra.winners > 0, 'o rateio ainda incompleto');
+  must(draw['acumulado'] === (sena.winners === 0), 'acúmulo que contradiz o número de ganhadores');
 
-  return [
-    contest, day, numbers.map(dezena).join(' '),
-    ...tiers.flatMap(({ winners, prize }) => [winners, prize]),
-    amount(draw['valorArrecadado'], 'valor arrecadado'),
-    amount(draw['valorAcumuladoProximoConcurso'], 'valor acumulado'),
-    amount(draw['valorEstimadoProximoConcurso'], 'valor estimado'),
-  ].join(',');
-}
-
-interface Tier {
-  winners: number;
-  prize: number | '';
+  return JSON.stringify({
+    contestNumber: contest, drawDate: day, numbers, sena, quina, quadra, accumulated: sena.winners === 0,
+    accumulatedValue: amount(draw['valorAcumuladoProximoConcurso'], 'valor acumulado'),
+    nextEstimatedPrize: amount(draw['valorEstimadoProximoConcurso'], 'valor estimado'),
+    totalCollection: amount(draw['valorArrecadado'], 'valor arrecadado'),
+  } satisfies Draw);
 }
 
 async function read(path: string): Promise<unknown> {
@@ -83,7 +78,7 @@ if (import.meta.main) {
   for (let contest = draws.length + 1; contest <= Number(latest); contest++) {
     // oxlint-disable-next-line no-await-in-loop -- one request at a time, a second apart
     const line = toLine(await read(`/${contest}`), contest);
-    appendFileSync(`${import.meta.dirname}/../data/draws.csv`, `${line}\n`);
+    appendFileSync(`${import.meta.dirname}/../data/draws.jsonl`, `${line}\n`);
     console.log(line);
   }
   console.log(`O arquivo vai até o concurso ${Math.max(draws.length, Number(latest))}.`);

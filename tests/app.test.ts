@@ -6,7 +6,7 @@ import { draws } from '../src/archive';
 import { primaryDomain, redirectDomains } from '../src/domains.json';
 import { PAGES } from './pages';
 
-const app = createApp({ early: 'early', script: 'script', generator: 'generator', styles: 'styles' });
+const app = await createApp({ early: 'early', script: 'script', generator: 'generator', styles: 'styles' });
 const broken = () => Promise.reject(new Error('a secret detail'));
 const production = { ASSETS: { fetch: broken }, BUILD_ID: 'b1', DEPLOYMENT_STAGE: 'production' };
 const staging = { ...production, DEPLOYMENT_STAGE: 'staging' };

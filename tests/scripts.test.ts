@@ -5,7 +5,7 @@ import * as fc from 'fast-check';
 import { batch, pseudonym, windowOf } from '../scripts/erase-subject';
 import { run } from '../scripts/gate';
 import { toLine } from '../scripts/pull-draws';
-import { parseArchive, type Draw } from '../src/archive';
+import type { Draw } from '../src/archive';
 import { date, dezena } from '../src/format';
 import { archives } from './arbitrary';
 
@@ -24,8 +24,7 @@ type Published = ReturnType<typeof published>;
 
 test('a result enters the archive exactly as CAIXA published it', async () => {
   await fc.assert(fc.property(archives, (archive) => {
-    const lines = archive.map((draw) => toLine(published(draw), draw.contestNumber));
-    expect(parseArchive(['header', ...lines, ''].join('\n'))).toEqual(archive);
+    for (const draw of archive) expect(JSON.parse(toLine(published(draw), draw.contestNumber))).toEqual(draw);
   }), { numRuns: 20 });
 });
 

@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test';
 import * as fc from 'fast-check';
 import { renderToString } from 'hono/jsx/dom/server';
-import csv from '../data/draws.csv?raw';
+import lines from '../data/draws.jsonl?raw';
 import { drawPage, draws, megaDaViradaEdition, numberPage, years, type Archive, type Draw } from '../src/archive';
 import { isDay } from '../src/format';
 import type { Page } from '../src/page';
@@ -19,14 +19,15 @@ const has = (number: number) => (draw: Draw) => draw.numbers.includes(number);
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
 
 test('the shipped archive has every contest once, in order and complete', () => {
-  expect(csv).toEndWith('\n');
+  expect(lines).toEndWith('}\n');
   draws.forEach((draw, position) => {
     const { sena, quina, quadra, numbers } = draw;
-    const sound = draw.contestNumber === position + 1
+    const sound = Object.keys(draw).join() === Object.keys(draws[0]!).join()
+      && draw.contestNumber === position + 1
       && isDay(draw.drawDate) && draw.drawDate > (draws[position - 1]?.drawDate ?? '')
       && numbers.length === 6 && numbers.every((number, index) => number > (numbers[index - 1] ?? 0) && number <= 60)
       && [sena, quina, quadra].every(({ winners, prize }) => Number.isInteger(winners) && winners >= 0 && prize >= 0 && (winners > 0) === (prize > 0))
-      && quadra.winners > 0
+      && quadra.winners > 0 && draw.accumulated === (sena.winners === 0)
       && (megaDaViradaEdition(draw) === null || !draw.accumulated)
       && [draw.accumulatedValue, draw.nextEstimatedPrize, draw.totalCollection].every((amount) => amount === null || amount > 0);
     if (!sound) throw new Error(`Contest ${position + 1} is wrong: ${JSON.stringify(draw)}`);

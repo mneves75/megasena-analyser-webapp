@@ -1,26 +1,24 @@
-/** How the site writes dates, amounts and counts, in Brazilian Portuguese. */
+/**
+ * How the site writes dates, amounts and counts, in Brazilian Portuguese. Not with `Intl`: its first
+ * use takes some 20 ms, more than a whole page, in every Worker that starts and every browser.
+ */
 import type { Draw } from './archive';
 
-const decimals = (minimum: number, maximum = minimum) =>
-  new Intl.NumberFormat('pt-BR', { minimumFractionDigits: minimum, maximumFractionDigits: maximum });
-const fixedDecimals = [decimals(0), decimals(1), decimals(2)] as const;
-const upToTwoDecimals = decimals(0, 2);
-const reais = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
-const weekdays = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', timeZone: 'UTC' });
+const WEEKDAYS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
 
-/** "R$ 1.234,50" */
-export const money = (value: number) => reais.format(value);
+/** "1.234,0": always the same number of decimals, so a column lines up. */
+export const fixed = (value: number, digits: 0 | 1 | 2) => value.toFixed(digits).replace('.', ',').replaceAll(/\B(?=(?:\d{3})+(?:,|$))/g, '.');
 /** "3.099" and "183,07": no more decimals than the value has, up to two. */
-export const number = (value: number) => upToTwoDecimals.format(value);
-/** "10,0": always the same number of decimals, so a column lines up. */
-export const fixed = (value: number, digits: 0 | 1 | 2) => fixedDecimals[digits].format(value);
+export const number = (value: number) => fixed(value, 2).replace(/,?0{1,2}$/, '');
+/** "R$ 1.234,50", which never breaks after the sign. */
+export const money = (value: number) => `R$\u00a0${fixed(value, 2)}`;
 /** "11,8%" */
 export const percent = (part: number, whole: number, digits: 0 | 1 | 2 = 1) => `${fixed((part / whole) * 100, digits)}%`;
 
 /** "2026-12-15" as "15/12/2026" */
 export const date = (iso: string) => iso.split('-').toReversed().join('/');
 /** "terça-feira" */
-export const weekday = (iso: string) => weekdays.format(new Date(iso));
+export const weekday = (iso: string) => WEEKDAYS[new Date(iso).getUTCDay()]!;
 /** Whether a text is a day that exists, written like "2026-12-15". */
 export const isDay = (text: string) => new Date(text).toJSON()?.slice(0, 10) === text;
 
