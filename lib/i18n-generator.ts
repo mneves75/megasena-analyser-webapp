@@ -17,7 +17,7 @@ export const generatorText = {
     strategyLabel: 'Estratégia de Números',
     modeLabel: 'Modo de Geração',
     generate: 'Gerar Apostas',
-    generating: 'Gerando apostas...',
+    generating: 'Gerando apostas…',
   },
   strategies: [
     {

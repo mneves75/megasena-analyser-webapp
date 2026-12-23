@@ -6,7 +6,7 @@ import { countLabel, dezena, formatDateInBrasilia, frequencyBand } from '@/src/l
 import { Bar } from '@/components/figures';
 
 /** Standalone links (table cells, link rows): colour plus underline on hover. */
-const linkBaseClass = 'focus-ring rounded-sm text-primary underline-offset-4 hover:underline';
+const linkBaseClass = 'touch-area focus-ring rounded-sm text-primary underline-offset-4 hover:underline';
 export const inlineLinkClass = `${linkBaseClass} font-medium`;
 /** A dezena or contest number that is a link. */
 export const numberLinkClass = `${linkBaseClass} font-condensed text-base font-semibold`;
@@ -47,7 +47,7 @@ export function Breadcrumbs({ items }: { items: readonly BreadcrumbItem[] }): Re
                 <>
                   <a
                     href={item.url}
-                    className={'focus-ring rounded-sm hover:text-foreground'}
+                    className="touch-area focus-ring rounded-sm hover:text-foreground"
                   >
                     {item.name}
                   </a>
@@ -190,7 +190,7 @@ export function TableFrame({
       aria-labelledby={name.labelledBy}
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrollable region must stay keyboard-focusable
       tabIndex={0}
-      className={'focus-ring overflow-x-auto border-y-2 border-y-primary bg-card'}
+      className={'focus-ring overflow-x-auto overflow-y-hidden border-y-2 border-y-primary bg-card'}
     >
       {children}
     </div>

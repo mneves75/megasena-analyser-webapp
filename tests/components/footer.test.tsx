@@ -125,7 +125,5 @@ describe('Footer - External Links', () => {
 
     const jaLink = screen.getByRole('link', { name: /jogadores an.nimos/i });
     expect(jaLink).toHaveAttribute('href', 'https://www.jogadoresanonimos.com.br');
-    expect(jaLink).toHaveAttribute('target', '_blank');
-    expect(jaLink).toHaveAttribute('rel', 'noopener noreferrer');
   });
 });

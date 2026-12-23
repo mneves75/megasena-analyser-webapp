@@ -40,7 +40,7 @@ export function SiteHeader(): React.JSX.Element {
       <div className="page flex h-14 items-center justify-between gap-4">
         <a
           href="/"
-          className="flex items-center gap-2.5 rounded-sm text-lg font-semibold leading-tight text-foreground transition-colors hover:text-primary focus-ring [font-stretch:88%]"
+          className="touch-area flex items-center gap-2.5 rounded-sm text-lg font-semibold leading-tight text-foreground transition-colors hover:text-primary focus-ring [font-stretch:88%]"
         >
           <span aria-hidden className="grid grid-cols-3 gap-0.5">
             {[0, 1, 2, 3, 4, 5].map((dot) => (

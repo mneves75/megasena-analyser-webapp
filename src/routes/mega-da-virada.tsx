@@ -297,13 +297,14 @@ export function MegaDaViradaPageView({
               <li
                 key={number}
                 className={cn(
-                  'flex flex-col items-center gap-0.5 border-b border-r border-border py-3',
+                  'relative flex flex-col items-center gap-0.5 border-b border-r border-border py-3',
                   frequencyShadeClass(count, minCount, maxCount)
                 )}
               >
                 <a
                   href={`/numeros/${number}`}
-                  className="rounded-sm font-condensed text-xl font-semibold tabular-nums text-foreground underline-offset-4 hover:underline focus-ring"
+                  // The whole square is the link, as it looks.
+                  className="rounded-sm font-condensed text-xl font-semibold tabular-nums text-foreground underline-offset-4 after:absolute after:inset-0 hover:underline focus-ring"
                   aria-label={`Dezena ${dezena(number)}: saiu ${timesLabel(count)} na Mega da Virada`}
                 >
                   {dezena(number)}
@@ -334,8 +335,6 @@ export function MegaDaViradaPageView({
           do ano com 10% do prêmio bruto de cada concurso regular (
           <a
             href={CAIXA_RULES_URL}
-            target="_blank"
-            rel="noopener noreferrer"
             className={textLinkClass}
           >
             regras da Mega-Sena na CAIXA

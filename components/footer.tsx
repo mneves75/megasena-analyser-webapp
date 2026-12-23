@@ -2,12 +2,12 @@ import { APP_INFO } from '@/lib/constants';
 import { pt } from '@/lib/i18n';
 
 const linkClass =
-  'rounded-sm text-foreground underline decoration-border underline-offset-4 transition-colors hover:decoration-primary focus-ring';
+  'touch-area rounded-sm text-foreground underline decoration-border underline-offset-4 transition-colors hover:decoration-primary focus-ring';
 
 // Row labels name their landmark (aria-labelledby) without being headings, so
 // the footer adds nothing to a page's outline.
 const LABEL = 'text-sm font-semibold text-foreground';
-const LINKS = 'flex flex-wrap gap-x-5 gap-y-2 text-sm';
+const LINKS = 'flex flex-wrap gap-x-5 gap-y-4 text-sm';
 
 const ARCHIVE_LINKS = [
   { href: '/resultados', label: pt.nav.results, archive: true },
@@ -77,8 +77,6 @@ export function Footer(): React.JSX.Element {
             <li>
               <a
                 href="https://www.jogadoresanonimos.com.br"
-                target="_blank"
-                rel="noopener noreferrer"
                 className={linkClass}
               >
                 {pt.footer.helpLinkLabel}
@@ -87,8 +85,6 @@ export function Footer(): React.JSX.Element {
             <li>
               <a
                 href={pt.footer.officialHelpUrl}
-                target="_blank"
-                rel="noopener noreferrer"
                 className={linkClass}
               >
                 {pt.footer.officialHelpLabel}

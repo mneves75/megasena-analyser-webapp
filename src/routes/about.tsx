@@ -145,8 +145,6 @@ function AboutPage(): React.JSX.Element {
             Segundo a CAIXA, o prêmio bruto corresponde a 43,79% da arrecadação de cada concurso (
             <a
               href="https://loterias.caixa.gov.br/Paginas/Mega-Sena.aspx"
-              target="_blank"
-              rel="noopener noreferrer"
             >
               regras da Mega-Sena
             </a>

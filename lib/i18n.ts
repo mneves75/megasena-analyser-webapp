@@ -195,7 +195,7 @@ export const pt = {
       title: 'Correlação com prêmios',
       disclaimerBody:
         'Os valores dos prêmios dependem do acúmulo do jackpot e do número de ganhadores, não dos números sorteados. Esta correlação é coincidência estatística, não indica causalidade.',
-      luckyTitle: 'Números "Sortudos" (Prêmios Acima da Média)',
+      luckyTitle: 'Números “Sortudos” (Prêmios Acima da Média)',
       unluckyTitle: 'Números com Prêmios Abaixo da Média',
       averagePrizeLabel: 'Prêmio Médio Sena',
       correlationLabel: 'Correlação',
@@ -245,7 +245,7 @@ export const pt = {
     ],
     liability: {
       title: '4. Isenção de responsabilidade',
-      subtitle: 'O serviço é fornecido "como está" (as is), sem garantias de qualquer tipo.',
+      subtitle: 'O serviço é fornecido “como está” (as is), sem garantias de qualquer tipo.',
       intro: 'NÃO nos responsabilizamos por:',
       items: [
         'Perdas financeiras de qualquer natureza',

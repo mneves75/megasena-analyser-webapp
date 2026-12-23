@@ -225,6 +225,19 @@
   @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring;
 }
 
+/* A link on its own is a line of small text, but a finger needs 44px: an invisible
+   box around it takes the tap. It moves nothing. Not for links inside a sentence. */
+@utility touch-area {
+  position: relative;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset-block: calc(50% - max(50%, 1.375rem));
+    inset-inline: -0.25rem;
+  }
+}
+
 /* The disclosure chevron of a server-rendered <details>: an empty 1rem box with
    a "v" drawn by two borders in currentColor, the same 8x4px mark the icon set
    draws. CSS instead of an inline SVG, because an SVG with element children can

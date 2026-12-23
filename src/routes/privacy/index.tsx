@@ -86,7 +86,7 @@ function PrivacyPage(): React.JSX.Element {
             {section.link && (
               <p>
                 {section.link.prefix}{' '}
-                <a href={section.link.href} target="_blank" rel="noopener noreferrer">
+                <a href={section.link.href}>
                   {section.link.label}
                 </a>
                 .

@@ -86,7 +86,7 @@ export function NumberField({
               <a
                 href={`/numeros/${String(number)}`}
                 aria-label={`Dezena ${dezena(number)}: estatísticas`}
-                className="block rounded-full focus-ring focus-visible:ring-offset-card"
+                className="touch-area block rounded-full focus-ring focus-visible:ring-offset-card"
               >
                 {mark}
               </a>

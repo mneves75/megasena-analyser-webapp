@@ -170,7 +170,7 @@ function PairsTable({
           {pairs.map((pair, index) => (
             <tr key={`${pair.pair[0]}-${pair.pair[1]}`}>
               <td className={cn(cellClass, 'text-muted-foreground')}>{firstPosition + index}º</td>
-              <th scope="row" className={cellClass}>
+              <th scope="row" className={cn(cellClass, 'whitespace-nowrap')}>
                 <DezenaLink number={pair.pair[0]} />
                 <span className="text-muted-foreground"> e </span>
                 <DezenaLink number={pair.pair[1]} />
