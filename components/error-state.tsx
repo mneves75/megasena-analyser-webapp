@@ -20,7 +20,7 @@ export function ErrorState({
 }): React.JSX.Element {
   return (
     <div className="space-y-4">
-      <h1 className="text-balance text-4xl font-semibold sm:text-5xl">{title}</h1>
+      <h1 className="text-4xl font-semibold sm:text-5xl">{title}</h1>
       <p className="max-w-[68ch] text-lg text-muted-foreground">{description}</p>
       <div className="flex flex-wrap gap-3 pt-2">{children}</div>
     </div>

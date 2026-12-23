@@ -201,8 +201,8 @@ A single cool-teal ink over cool neutrals; the ink carries meaning, the neutrals
 
 Exactly three heading levels. Nothing is set larger than the page title.
 
-- **Headline** (600, 2.25rem rising to 3rem at `sm`, balanced; `text-balance text-4xl font-semibold sm:text-5xl`): the page title, one `h1` per page (`PageTitle`). The home hero, the error and not-found states and the loading placeholder use the same size; there is no larger display size.
-- **Title** (600, 1.5rem rising to 1.875rem at `sm`; `text-balance text-2xl font-semibold sm:text-3xl`): section headings, `h2` (`SectionHeading`); prose `h2`s on the reading pages stay at 1.5rem over a hairline.
+- **Headline** (600, 2.25rem rising to 3rem at `sm`; `text-4xl font-semibold sm:text-5xl`): the page title, one `h1` per page (`PageTitle`). The home hero, the error and not-found states and the loading placeholder use the same size; there is no larger display size. Headings are never balanced: the lines already on screen would rebreak when the rest of the heading arrives.
+- **Title** (600, 1.5rem rising to 1.875rem at `sm`; `text-2xl font-semibold sm:text-3xl`): section headings, `h2` (`SectionHeading`); prose `h2`s on the reading pages stay at 1.5rem over a hairline.
 - **Subhead** (600, 1.125rem; `text-lg font-semibold`): subsections, `h3`: the two halves of a paired section, a figure's own heading, the generator's two panels.
 - **Figure** (600, 1.25rem condensed, tabular): values in fact rows, pager details, cartogram numbers. The one headline figure of a block (the sena prize, the selected budget) steps up to 1.5rem.
 - **Body** (400, 1rem, 1.6): running text. The answer summary under a page title is 1.125rem at 1.625.

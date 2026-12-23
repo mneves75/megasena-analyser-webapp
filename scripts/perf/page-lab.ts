@@ -90,22 +90,40 @@ const fitsTheScreen = (page: Page): Promise<boolean> =>
 
 /**
  * A slow page is painted in pieces, cut wherever a packet ended. Lays out the
- * page cut after its blocks, up to 300 cuts, and names whatever is not yet where
- * the finished page puts it: a shift some visitors would see.
+ * page cut after its elements, up to 300 cuts, and inside headings and summaries,
+ * and names whatever is not yet where the finished page puts it: a shift some
+ * visitors would see.
  */
 const movesWhileArriving = (page: Page): Promise<string[]> => page.evaluate(() => {
   const { body } = document;
+  // The controls dismissed the notice; a first visit has it.
+  document.documentElement.removeAttribute('data-privacy-ack');
   const html = body.innerHTML;
-  const boxes = () => [...body.querySelectorAll('*')].map((element) => element.getBoundingClientRect());
+  const range = document.createRange();
+  const nodes = () => {
+    const walker = document.createTreeWalker(body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    const all: Node[] = [];
+    while (walker.nextNode()) all.push(walker.currentNode);
+    return all;
+  };
+  // The first line: text that wraps later has not moved.
+  const boxes = () => nodes().map((node) => {
+    if (node instanceof Element) return node.getClientRects()[0] ?? new DOMRect();
+    range.selectNodeContents(node);
+    return range.getClientRects()[0] ?? new DOMRect();
+  });
   // Written back first, so both sides are measured without what scripts added.
   body.innerHTML = html;
-  const names = [...body.querySelectorAll('*')].map((element) =>
-    `${element.tagName.toLowerCase()} "${(element.textContent ?? '').trim().slice(0, 30)}"`);
+  const names = nodes().map((node) => `${node.nodeName.toLowerCase()} "${(node.textContent ?? '').trim().slice(0, 30)}"`);
   const complete = boxes();
-  const cuts = [...html.matchAll(/<\/(?:a|button|summary|details|nav|header|svg|td|th|tr|li|dt|dd|p|h2|h3|div|section)>/g)].map((match) => match.index + match[0].length);
+  const ends = [...html.matchAll(/<\/(?:a|span|button|summary|details|nav|header|svg|td|th|tr|li|dt|dd|p|h1|h2|h3|div|section)>/g)].map((match) => match.index + match[0].length);
+  const cuts = ends.filter((_, index) => index % Math.ceil(ends.length / 300) === 0);
+  for (const block of html.matchAll(/<(h1|h2|summary)\b.*?<\/\1>/gs)) {
+    for (const gap of block[0].matchAll(/ (?=[^<>]*<)/g)) cuts.push(block.index + gap.index);
+  }
   const moved = new Map<string, number>();
-  for (let index = 0; index < cuts.length; index += Math.ceil(cuts.length / 300)) {
-    body.innerHTML = html.slice(0, cuts[index]);
+  for (const cut of cuts) {
+    body.innerHTML = html.slice(0, cut);
     boxes().forEach((box, position) => {
       const end = complete[position];
       // One pixel or less: text only for screen readers.

@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
+import { DisclosureChevron } from '@/components/ui/disclosure-chevron';
 import { PageJsonLd } from '@/components/seo/page-json-ld';
 import { buttonVariants } from '@/components/ui/button';
 import type { HomeSnapshot, RecentDraw } from '@/src/lib/page-loaders.server';
@@ -117,12 +118,9 @@ export function HomePageView({ latestDraw, lastContestNumber, fresh }: HomeSnaps
             <div className="mt-6 border-t-2 border-primary">
               {homeFaqs.map((faq) => (
                 <details key={faq.question} className="group border-b border-border">
-                  <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 py-4 font-semibold focus-ring-inset">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-start gap-4 py-4 font-semibold focus-ring-inset">
+                    <DisclosureChevron className="mt-1" />
                     {faq.question}
-                    <span
-                      aria-hidden="true"
-                      className="disclosure-chevron text-primary transition-transform duration-200 ease-out-quint group-open:rotate-180"
-                    />
                   </summary>
                   <p className="max-w-[68ch] pb-5 text-muted-foreground">{faq.answer}</p>
                 </details>

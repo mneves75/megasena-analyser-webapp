@@ -1,6 +1,6 @@
 import { buttonVariants } from '@/components/ui/button';
+import { DisclosureChevron } from '@/components/ui/disclosure-chevron';
 import { pt } from '@/lib/i18n';
-import { cn } from '@/lib/utils';
 
 const linkClass =
   'focus-ring rounded-sm underline underline-offset-2 hover:text-foreground focus-visible:ring-offset-tint';
@@ -27,17 +27,14 @@ export function StorageDisclosure(): React.JSX.Element {
       aria-label={pt.storageBanner.ariaLabel}
       className="border-b border-border bg-tint"
     >
-      <div className="page flex items-start gap-3 py-1.5">
-        <details className="group min-w-0 flex-1 text-sm">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-sm focus-ring focus-visible:ring-offset-tint [&::-webkit-details-marker]:hidden">
+      <div className="page grid grid-cols-[minmax(0,1fr)_5.5rem] items-start gap-3 py-1.5">
+        <details className="group text-sm">
+          <summary className="flex min-h-11 cursor-pointer list-none items-start gap-2 rounded-sm md:items-center focus-ring focus-visible:ring-offset-tint [&::-webkit-details-marker]:hidden">
+            <DisclosureChevron className="max-md:mt-0.5" />
             <span>
               <span className="font-semibold text-foreground">{pt.storageBanner.title}.</span>{' '}
               <span className="text-muted-foreground">{pt.storageBanner.summary}</span>
             </span>
-            <span
-              aria-hidden
-              className="disclosure-chevron text-primary transition-transform duration-200 ease-out-quint group-open:rotate-180"
-            />
           </summary>
           <div className="max-w-[68ch] space-y-1 pb-3 text-xs text-muted-foreground">
             <p>{pt.storageBanner.body}</p>
@@ -55,7 +52,7 @@ export function StorageDisclosure(): React.JSX.Element {
         <button
           type="button"
           data-action="dismiss-notice"
-          className={cn(buttonVariants({ size: 'sm' }), 'shrink-0')}
+          className={buttonVariants({ size: 'sm' })}
         >
           {pt.storageBanner.accept}
         </button>

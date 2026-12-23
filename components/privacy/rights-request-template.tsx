@@ -33,7 +33,7 @@ export function RightsRequestTemplate({
         {body}
       </pre>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-        {/* Both labels share one cell, so the button keeps its width when they swap. */}
+        {/* Both labels share one cell, the wider first, so the button never changes width. */}
         <button
           type="button"
           data-action="copy"
@@ -42,11 +42,11 @@ export function RightsRequestTemplate({
           className={cn(buttonVariants({ variant: 'outline' }), 'group')}
         >
           <span className="grid">
-            <span className="col-start-1 row-start-1 group-data-[copied]:invisible">
-              {copyLabel}
-            </span>
             <span className="invisible col-start-1 row-start-1 group-data-[copied]:visible">
               {copiedLabel}
+            </span>
+            <span className="col-start-1 row-start-1 group-data-[copied]:invisible">
+              {copyLabel}
             </span>
           </span>
         </button>

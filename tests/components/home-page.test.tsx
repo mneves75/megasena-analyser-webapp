@@ -9,7 +9,7 @@ vi.mock('@/components/seo/page-json-ld', () => ({ PageJsonLd: () => null }));
 const fetchApi = vi.fn();
 vi.mock('@/lib/cloudflare/api-transport', () => ({ fetchApi: (...args: unknown[]) => fetchApi(...args) }));
 
-const TITLE = 'Resultados e estatísticas da Mega-Sena desde 1996';
+const TITLE = 'Resultados e estatísticas da Mega-Sena desde\u00a01996';
 
 beforeEach(() => {
   fetchApi.mockReset();

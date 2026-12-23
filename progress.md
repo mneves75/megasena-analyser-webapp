@@ -16,8 +16,9 @@ control on it was used.
 
 1. **Text on load, every page (up to 0.140).** The font was a separate 90 KB file and arrived
    after the text was drawn. It is now 24 KB, inside the stylesheet the first paint already
-   waits for, and its decoding starts before the first layout. In 2 of 120 loads on Linux it still
-   finished one frame late, so `font-display: optional` now forbids a late swap: 0 of 300.
+   waits for, and its decoding starts before the first layout. It can still finish a frame late (1 of 360
+   loads on macOS), so `font-display: optional` forbids a late swap. The site's font was drawn
+   in every load measured.
 2. **Opening the phone menu (0.341).** It pushed the page down. It is now a native popover over it.
 3. **"Copiar modelo" to "Modelo copiado".** The button changed width. Both labels share one cell.
 4. **Table columns, up to 92 px, now and then.** The browser sized columns from the rows that had
@@ -31,13 +32,18 @@ control on it was used.
 8. **Footer on short pages (up to 410 px).** It was glued to the bottom of the screen and climbed
    as it filled in. The content now has the minimum height instead.
 9. **First button of the home page on phones.** It filled the row until the second arrived.
-10. **Kept on purpose:** opening a disclosure and dismissing the storage notice move what follows.
+10. **Privacy notice, logo, arrows and headings (7 of 360 loads on Linux).** The notice's text
+   rewrapped when its button arrived, the site's name slid while the logo's dots arrived, and
+   headings rebalanced. The button has its own column, the dots a fixed size, the arrows of
+   disclosures come first at the far edge, and headings break lines as they come. The lab had
+   missed this: it cut each page after dismissing the notice.
+11. **Kept on purpose:** opening a disclosure and dismissing the storage notice move what follows.
 
 The lab also opens every page at 320 px with each letter half a pixel wider, to leave room for how other systems
 draw text, and fails if a table value is cut.
 
-Items 4 to 9 depend on where a network packet ends, so they showed only sometimes. The page lab
-now cuts each page after its blocks, in up to 300 places, and compares every piece with the
+Items 4 to 10 depend on where a network packet ends, so they showed only sometimes. The page lab
+now cuts each page after its elements, in up to 300 places, and inside headings, and compares every piece with the
 finished page.
 
 ## Decisions
