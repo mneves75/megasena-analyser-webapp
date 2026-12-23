@@ -8,6 +8,8 @@ interface GenerateBetsResponse {
   success?: boolean;
   data?: BetGenerationResult;
   error?: string;
+  /** Over the request limit: how long to wait. */
+  message?: string;
 }
 
 /** Asks the public API for bets; answers with the bets or with a message to show. */
@@ -24,5 +26,5 @@ export async function requestBets(input: {
   });
   const body = (await response.json()) as GenerateBetsResponse;
   if (response.ok && body.success && body.data) return body.data;
-  return { error: body.error?.trim() || generatorText.errorFallback };
+  return { error: (response.status === 429 && body.message) || body.error?.trim() || generatorText.errorFallback };
 }

@@ -31,14 +31,12 @@ Local SQLite file (`DATABASE_PATH`, default `db/mega-sena.db`). The site never r
 ```bash
 bun run db:migrate           # apply SQLite migrations
 bun run db:pull -- --incremental --limit 20      # add the draws missing among CAIXA's last 20
-bun run db:backfill-prizes   # re-hydrate only the prize columns of stored draws
 bun run db:export-draws      # write the versioned public seed db/seed/draws.json
 bun run db:import-draws <seed.json> [--dry-run]  # append the seed's missing draws to the local database
 bun run scripts/optimize-db.ts                   # WAL checkpoint, VACUUM, ANALYZE
-bun run audit:prune / log:prune                  # retention (scripts/prune-retention.ts)
 ```
 
-Operations: `deploy:verify` (public `/api/health`: version, draw age, last refresh), `security:csp:edge` (the public CSP is exactly the app's, with a new nonce per response), `security:secrets` and `security:secrets:history` (Gitleaks through Docker), `seo:indexnow -- --contests N[,M] [--dry-run]` (needs `INDEXNOW_KEY`), `privacy:subject` (per-subject export/erasure), `scripts/cloudflare-retained-data.ts` (moves retained rows between databases, [runbook](../../agent_planning/CLOUDFLARE-DATABASE.md)).
+Operations: `deploy:verify` (public `/api/health`: version, draw age, last refresh), `security:csp:edge` (the public CSP is exactly the app's, with a new nonce per response), `security:secrets` and `security:secrets:history` (Gitleaks through Docker), `seo:indexnow -- --contests N[,M] [--dry-run]` (needs `INDEXNOW_KEY`), `privacy:subject` (per-subject export/erasure).
 
 ## Architecture Map
 
@@ -66,7 +64,7 @@ Operations: `deploy:verify` (public `/api/health`: version, draw age, last refre
 
 - **Cache keys:** `buildVersion` is `APP_VERSION-BUILD_ID`, and `BUILD_ID` changes on every build. The Durable Object's in-memory response cache is keyed by `APP_VERSION`. Release with a new `package.json` version anyway: `deploy:verify` compares it with production, and `release-version.test.ts` requires it to match the changelog.
 - **Scheduler:** disabled objects cancel their native alarm at activation, ignore late deliveries, and still accept a private manual `refresh()` without retries. An alarm that meets a refresh in progress looks again a minute later. Retries wait 5, 10 and 20 minutes; success and exhaustion both keep the next 06:00 UTC. Only `DrawSourceFailure` is caught by `alarm()`; storage errors must escape. Retention runs before the CAIXA request, so a refused refresh still prunes.
-- **Seed:** `addMissingSeedDraws` never touches an existing row. A seed that conflicts with stored draws adds nothing and logs `ingestion.seed_failed`; on an empty database it throws. With the daily refresh off (staging, a restore), existing data is left alone.
+- **Seed:** `addMissingSeedDraws` never touches an existing row. Stored draws are not compared with the seed. A new draw that cannot follow them adds nothing, logs `ingestion.seed_failed` and is tried again on the next activation; on an empty database it throws. With the daily refresh off (staging, a restore), existing data is left alone.
 - **`GET /api/health`:** `status` depends only on the database having draws. `scheduler` carries `enabled`, `nextAlarmAt` (native epoch ms or `null`, never inferred) and `lastRefresh` (`status`, `attemptedAt`, `completedAt` in UTC, or `null`). Probes spend quota and write audit/log rows.
 - **Rate limit:** 100 requests a minute per IPv4 address or IPv6 `/64`, including health checks and preflights. Only the first refusal of a window is audited and logged. A request without `cf-connecting-ip` shares the `unknown` bucket. Pages served from the edge cache cost nothing.
 - **Test database:** under Vitest, `lib/db.ts` opens a `node:sqlite` `:memory:` database with the real migrations (`VITEST_FORCE_FILE_DB=1` forces the Bun file). Fixture resets use only `E2E_DATABASE_PATH` under `.tmp/e2e`, never `DATABASE_PATH`. Coverage thresholds in `vitest.config.ts` only go up.

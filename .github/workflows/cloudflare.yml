@@ -2,8 +2,7 @@ name: Cloudflare Runtime
 
 on:
   push:
-    branches: [main, develop]
-    tags: ['v*.*.*']
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -49,6 +48,7 @@ jobs:
         run: |
           bun run lint
           bun run lint:ast
+          bun run test:formal
           bun run typecheck
           bun run doctor -- -y --no-telemetry --blocking error
 
@@ -74,7 +74,7 @@ jobs:
         run: |
           bun run test -- --run --coverage
           bun run test:sqlite
-          bun run test:formal
+          bun run db:migrate
       - name: Exercise real Workers storage and transport
         run: bun run test:cloudflare
       - name: Preserve runtime evidence
@@ -108,7 +108,7 @@ jobs:
       - name: Build staging Worker without deployment credentials
         run: bun run build:cloudflare
       - name: Open every page in a browser and use its controls
-        run: bun x playwright install --with-deps --only-shell chromium && bun run perf:pages
+        run: bun x playwright install --only-shell chromium && bun run perf:pages
       - name: Build production Worker without deployment credentials
         run: bun run build:cloudflare:production
       - name: Verify Worker startup and zero WASM

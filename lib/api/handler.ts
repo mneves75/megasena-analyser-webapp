@@ -22,7 +22,7 @@ import {
   readJsonBodyWithLimit,
   RequestBodyTooLargeError,
 } from '../security/http';
-import { hashForAudit, pseudonymizeClient } from '../security/pseudonymize';
+import { pseudonymizeClient } from '../security/pseudonymize';
 import { auditedTrendPeriod, parseTrendNumbers, parseTrendsQuery } from '../security/trends-input';
 import siteDomains from '../site-domains.json';
 import { FIRST_DRAW_YEAR, LAST_ACCEPTED_YEAR, parseDrawsQuery, parseNumbersQuery } from './archive-contract';
@@ -245,19 +245,18 @@ export function createApiHandler(options: ApiHandlerOptions) {
         const requested = searchParams.get('numbers');
         if (!requested) return reject(ctx, 'Informe os números para análise.', { reason: 'numbers_missing' });
 
-        const numbersHash = hashForAudit(requested);
         const query = parseTrendsQuery(searchParams);
         if (!query.success) {
-          return reject(ctx, 'Parâmetros de consulta inválidos.', { period: auditedTrendPeriod(searchParams), numbersHash });
+          return reject(ctx, 'Parâmetros de consulta inválidos.', { period: auditedTrendPeriod(searchParams) });
         }
         const { period } = query.data;
         const parsed = parseTrendNumbers(query.data.numbers);
         if (!parsed.success) {
-          return reject(ctx, 'Informe números válidos entre 1 e 60.', { period, numbersHash, reason: parsed.reason });
+          return reject(ctx, 'Informe números válidos entre 1 e 60.', { period, reason: parsed.reason });
         }
 
         const { numbers } = parsed;
-        ctx.metadata = { period, numbersHash, numbersCount: numbers.length };
+        ctx.metadata = { period, numbersCount: numbers.length };
         // The same numbers in any order share one entry; each caller gets its own order back.
         const sorted = [...numbers].sort((a, b) => a - b);
         const data = trendsCache.getOrCompute(cacheKey(ctx, { period, numbers: sorted.join() }), getDrawsVersion(),

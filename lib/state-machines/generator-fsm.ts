@@ -1,7 +1,6 @@
 /**
- * Explicit pure state machines for:
- * 1) Bet Generator form lifecycle (request-ID fenced against stale/unmounted replies)
- * 2) Bet deduplication & strategy-to-random fallback progression
+ * Explicit pure state machine for the Bet Generator form lifecycle
+ * (request-ID fenced against stale/unmounted replies).
  */
 import type { BetGenerationResult } from '@/lib/analytics/bet-generator.types';
 
@@ -67,46 +66,4 @@ export function transitionGeneratorForm(
         error: null,
       } as GeneratorFormState;
   }
-}
-
-export type DedupState =
-  | { readonly phase: 'strategy'; readonly attempt: number; readonly usedFallback: false }
-  | { readonly phase: 'fallback'; readonly attempt: number; readonly usedFallback: true }
-  | { readonly phase: 'last_resort'; readonly attempt: number; readonly usedFallback: true }
-  | { readonly phase: 'accepted'; readonly usedFallback: boolean }
-  | { readonly phase: 'exhausted' };
-
-export interface DedupBounds {
-  readonly fallbackThreshold: number;
-  readonly maxAttempts: number;
-  readonly lastResortAttempts: number;
-}
-
-export function initialDedupState(): DedupState {
-  return { phase: 'strategy', attempt: 0, usedFallback: false };
-}
-
-export function stepDedupState(
-  state: DedupState,
-  isUnique: boolean,
-  bounds: DedupBounds
-): DedupState {
-  if (state.phase === 'accepted' || state.phase === 'exhausted') return state;
-  if (isUnique) return { phase: 'accepted', usedFallback: state.usedFallback };
-
-  if (state.phase === 'strategy') {
-    const next = state.attempt + 1;
-    if (next >= bounds.maxAttempts) return { phase: 'last_resort', attempt: 0, usedFallback: true };
-    if (next >= bounds.fallbackThreshold) return { phase: 'fallback', attempt: next, usedFallback: true };
-    return { phase: 'strategy', attempt: next, usedFallback: false };
-  }
-  if (state.phase === 'fallback') {
-    const next = state.attempt + 1;
-    if (next >= bounds.maxAttempts) return { phase: 'last_resort', attempt: 0, usedFallback: true };
-    return { phase: 'fallback', attempt: next, usedFallback: true };
-  }
-  const next = state.attempt + 1;
-  return next >= bounds.lastResortAttempts
-    ? { phase: 'exhausted' }
-    : { phase: 'last_resort', attempt: next, usedFallback: true };
 }

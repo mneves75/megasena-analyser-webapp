@@ -27,6 +27,6 @@
     "INDEXNOW_KEY"
   ],
   "deployment": "Manual, with separate staging and production targets (docs/DEPLOY.md). Account-specific state and evidence remain private.",
-  "ci": ".github/workflows: cloudflare.yml (gates and builds), cli-smoke.yml, react-doctor.yml; none of them deploys",
+  "ci": ".github/workflows: cloudflare.yml (gates and builds), react-doctor.yml; none of them deploys",
   "ciIsDeploymentProof": false
 }

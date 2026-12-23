@@ -161,6 +161,10 @@ export class TestSeededData extends MegaSenaData {
     const logs = this.ctx.storage.sql.exec("SELECT COUNT(*) AS count FROM log_events WHERE event = 'api.rate_limit_exceeded'").one()['count'] as number;
     return { audit, logs };
   }
+  /** One statement at a time, as Cloudflare's query endpoint runs the batch. */
+  runQueries(queries: { sql: string; params: string[] }[]): void {
+    for (const { sql, params } of queries) this.ctx.storage.sql.exec(sql, ...params);
+  }
   /** Ends every current window, as the clock passing resetAt would. */
   expireRateLimitWindows(): void {
     this.ctx.storage.sql.exec('UPDATE rate_limit_windows SET reset_at = 0');
@@ -290,9 +294,30 @@ export class TestDisabledRetention extends TestRetryData {
   }
 }
 
+/** The batch of `privacy:subject` removes every row of its subject, and only those. */
+async function eraseSubject(
+  object: DurableObjectStub<TestSeededData>,
+  { subject, other, queries }: { subject: string; other: string; queries: { sql: string; params: string[] }[] },
+): Promise<Response> {
+  const visit = async (clientIp: string) => {
+    // Accepted, unknown and, past the hundredth, rejected requests leave different rows.
+    for (const path of ['/api/numbers?n=7', '/api/unknown', ...Array.from({ length: 100 }, () => '/api/health')]) {
+      await object.handle(new Request(`https://example.com${path}`), { clientIp, secure: true });
+    }
+    const { auditRows, logRows } = await object.status();
+    return { auditRows, logRows };
+  };
+  const others = await visit(other);
+  const everyone = await visit(subject);
+  await object.runQueries(queries);
+  const { auditRows, logRows } = await object.status();
+  return Response.json({ others, everyone, left: { auditRows, logRows } });
+}
+
 const worker = {
   async fetch(request: Request, env: { DATA: DurableObjectNamespace<TestData>; SEEDED: DurableObjectNamespace<TestSeededData>; PRELOADED: DurableObjectNamespace<TestPreloadedData>; VERSIONED: DurableObjectNamespace<TestVersionedData>; RETRY: DurableObjectNamespace<TestRetryData>; RETENTION: DurableObjectNamespace<TestConfiguredRetention>; RETENTION_INDEX: DurableObjectNamespace<TestRetentionIndex>; DISABLED_RETENTION: DurableObjectNamespace<TestDisabledRetention> }) {
     if (new URL(request.url).pathname === '/benchmark-png') return benchmarkContestPng(request);
+    if (request.method === 'POST') return eraseSubject(env.SEEDED.getByName('erasure'), await request.json());
     try {
       await verifyContestPng();
       const first = env.DATA.getByName('first');

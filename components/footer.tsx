@@ -10,12 +10,12 @@ const LABEL = 'text-sm font-semibold text-foreground';
 const LINKS = 'flex flex-wrap gap-x-5 gap-y-4 text-sm';
 
 const ARCHIVE_LINKS = [
-  { href: '/resultados', label: pt.nav.results, archive: true },
-  { href: '/numeros', label: pt.nav.numbersFull, archive: true },
-  { href: '/mega-da-virada', label: pt.nav.megaDaVirada, archive: true },
-  { href: '/dashboard', label: pt.nav.dashboard, archive: false },
-  { href: '/dashboard/statistics', label: pt.nav.statistics, archive: false },
-  { href: '/dashboard/generator', label: pt.nav.generator, archive: false },
+  { href: '/resultados', label: pt.nav.results },
+  { href: '/numeros', label: pt.nav.numbersFull },
+  { href: '/mega-da-virada', label: pt.nav.megaDaVirada },
+  { href: '/dashboard', label: pt.nav.dashboard },
+  { href: '/dashboard/statistics', label: pt.nav.statistics },
+  { href: '/dashboard/generator', label: pt.nav.generator },
 ] as const;
 
 const LEGAL_LINKS = [
@@ -39,12 +39,7 @@ export function Footer(): React.JSX.Element {
             <ul className={LINKS}>
               {ARCHIVE_LINKS.map((link) => (
                 <li key={link.href}>
-                  {/* Archive pages are full data renders: no viewport preload. */}
-                  <a
-                    href={link.href}
-                    {...(link.archive ? { preload: false as const } : {})}
-                    className={linkClass}
-                  >
+                  <a href={link.href} className={linkClass}>
                     {link.label}
                   </a>
                 </li>

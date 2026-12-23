@@ -96,6 +96,15 @@ export function startSiteControls(): void {
     if (key === PRIVACY_ACK_KEY && newValue === PRIVACY_ACK_VERSION) dismissNotice();
   });
 
+  // The open menu covers what comes next, so leaving it with Tab closes it. Its
+  // own button is left alone: that click already closes it.
+  const menu = document.getElementById('site-menu');
+  menu?.addEventListener('focusout', ({ relatedTarget }) => {
+    if (relatedTarget instanceof Element && !menu.contains(relatedTarget) && !relatedTarget.matches('[popovertarget]')) {
+      menu.hidePopover();
+    }
+  });
+
   const sections = document.querySelector<HTMLElement>('[data-section-nav]');
   if (sections) followSections(sections);
 }

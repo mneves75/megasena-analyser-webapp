@@ -9,7 +9,7 @@ import { PageJsonLd } from '@/components/seo/page-json-ld';
 import { buildPageMetadata } from '@/lib/seo/metadata';
 import type { BreadcrumbItem } from '@/lib/seo/schemas';
 import { formatCurrency, formatDate, formatNumber } from '@/lib/utils';
-import { loadYearArchive } from '@/src/lib/archive';
+import { loadYearArchive, missingPageHead } from '@/src/lib/archive';
 import { countLabel, dezena, joinPtBr } from '@/src/lib/format';
 import { resolveIntegerParam } from '@/src/lib/route-params';
 import {
@@ -74,8 +74,8 @@ function mostDrawnThisYear(draws: DrawRecord[]): { numbers: number[]; times: num
 
 export const Route = createFileRoute('/resultados/$ano')({
   loader: ({ params }) => resolveYearArchive(params.ano),
-  head: ({ loaderData }) => {
-    if (!loaderData) return { meta: [{ title: 'Ano não encontrado' }], links: [] };
+  head: ({ loaderData, match }) => {
+    if (!loaderData) return missingPageHead(match.error, 'Ano não encontrado');
     const { year, draws } = loaderData;
     const { first, last } = yearBounds(draws);
     const accumulated = draws.filter((draw) => draw.sena.winners === 0).length;

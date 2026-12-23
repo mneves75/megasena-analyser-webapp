@@ -5,7 +5,7 @@ import { buildPageMetadata } from '@/lib/seo/metadata';
 import type { BreadcrumbItem } from '@/lib/seo/schemas';
 import { cn, formatDate, formatNumber } from '@/lib/utils';
 import { NumberField } from '@/components/number-field';
-import { loadNumberProfile } from '@/src/lib/archive';
+import { loadNumberProfile, missingPageHead } from '@/src/lib/archive';
 import { countLabel, dezena, formatDecimal, formatPercentPtBr } from '@/src/lib/format';
 import { resolveIntegerParam } from '@/src/lib/route-params';
 import {
@@ -57,8 +57,8 @@ function elapsedSince(draws: number): string {
 
 export const Route = createFileRoute('/numeros/$numero')({
   loader: ({ params }) => resolveNumberProfile(params.numero),
-  head: ({ loaderData }) => {
-    if (!loaderData) return { meta: [{ title: 'Número não encontrado' }], links: [] };
+  head: ({ loaderData, match }) => {
+    if (!loaderData) return missingPageHead(match.error, 'Número não encontrado');
     const { number, frequency, rank, lastAppearance, archive } = loaderData;
     const totalDraws = countLabel(archive.totalDraws, 'concurso', 'concursos');
 

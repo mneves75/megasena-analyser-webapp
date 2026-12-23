@@ -1,4 +1,4 @@
-import { createHash, createHmac } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 
 const HMAC_ALGORITHM = 'sha256';
 const SALT_ROTATION_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
@@ -19,9 +19,4 @@ export function pseudonymizeClient(subject: string, secret: string, now: number 
   if (key.length < 32) throw new Error('IP_HASH_SECRET required (at least 32 characters)');
   const windowId = currentSaltWindowId(now);
   return `hmac-sha256:v1:${windowId}:${createHmac(HMAC_ALGORITHM, key).update(`v1:${windowId}:${subject}`).digest('hex')}`;
-}
-
-export function hashForAudit(value: string, maxLength: number = 500): string {
-  const truncated = value.length > maxLength ? value.slice(0, maxLength) : value;
-  return `sha256:${createHash('sha256').update(truncated).digest('hex')}`;
 }

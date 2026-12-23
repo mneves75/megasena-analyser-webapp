@@ -25,18 +25,15 @@
     "db:migrate": "bun run scripts/migrate.ts",
     "db:pull": "bun run scripts/pull-draws.ts",
     "db:export-draws": "bun run scripts/export-draws.ts",
-    "db:backfill-prizes": "bun run scripts/backfill-prizes.ts",
     "db:import-draws": "bun run scripts/import-draws.ts",
     "seo:indexnow": "bun run scripts/indexnow-submit.ts",
-    "audit:prune": "bun run scripts/prune-retention.ts audit",
     "privacy:subject": "bun run scripts/erase-subject.ts",
-    "log:prune": "bun run scripts/prune-retention.ts log",
     "doctor": "./node_modules/.bin/react-doctor",
     "build:cloudflare": "vite build --mode staging",
     "build:cloudflare:production": "vite build --mode production",
     "deploy:cloudflare:staging": "bun run build:cloudflare && cf deploy --prebuilt --mode staging",
     "deploy:cloudflare:production": "bun run build:cloudflare:production && cf deploy --prebuilt --mode production",
-    "test:cloudflare": "node tests/cloudflare/database-runtime.ts && node tests/cloudflare/transport-runtime.ts && node tests/cloudflare/worker-runtime.ts && node tests/cloudflare/retained-data-runtime.ts && node tests/cloudflare/database-persistence-runtime.ts && node tests/cloudflare/scheduler-runtime.ts"
+    "test:cloudflare": "node tests/cloudflare/database-runtime.ts && node tests/cloudflare/transport-runtime.ts && node tests/cloudflare/worker-runtime.ts && node tests/cloudflare/database-persistence-runtime.ts && node tests/cloudflare/scheduler-runtime.ts"
   },
   "dependencies": {
     "@tanstack/react-router": "1.171.0",

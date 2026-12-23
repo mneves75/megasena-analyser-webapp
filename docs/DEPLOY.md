@@ -90,7 +90,7 @@ A CAIXA recusa a atualização diária feita pelo Worker (HTTP 403) desde o fim 
 3. [Publique uma versão](#publicar-uma-versão) com o seed novo.
 4. Consulte `/api/health` uma vez para ativar o objeto e confira o último concurso com `bun run deploy:verify`.
 
-Na primeira ativação de cada build, com a atualização diária ligada, `MegaSenaData` acrescenta os concursos do seed que ainda não tem. Tudo ocorre numa transação, com os caches de frequência e de pares. Linhas existentes nunca são reescritas. Se o seed divergir do banco em data ou dezenas, nada é gravado e o erro sai no log como `ingestion.seed_failed`.
+Na primeira ativação de cada build, com a atualização diária ligada, `MegaSenaData` acrescenta os concursos do seed que ainda não tem. Tudo ocorre numa transação, com os caches de frequência e de pares. Linhas existentes nunca são reescritas. Os concursos já gravados não são comparados com o seed: confira o diff de `db/seed/draws.json` antes de publicar. Se um concurso novo não puder entrar (uma data fora de ordem, por exemplo), nada é gravado, o erro sai no log como `ingestion.seed_failed` e a próxima ativação tenta de novo.
 
 As páginas guardadas no cache de borda não atravessam um deploy, então não é preciso purgar nada. Opcionalmente, avise o IndexNow das páginas que mudaram:
 
@@ -121,6 +121,23 @@ A limpeza roda antes da consulta diária à CAIXA: auditoria com mais de 400 dia
 
 Para copiar o banco, use `cf durable-objects export --worker megasena-analyser --class MegaSenaData --name megasena --output <arquivo privado>`. A cópia pode não ter as últimas gravações e contém dados pseudonimizados: guarde-a fora do Git, com acesso restrito e prazo de eliminação.
 
+### Pedidos de titulares no banco do Worker
+
+O `cf` 1.3.0 não tem comando de consulta. O lote de `privacy:subject --sql-out` vai para a [API de consulta de Durable Objects](https://developers.cloudflare.com/api/durable-objects/namespaces/methods/query/), que executa as consultas na ordem. O token precisa da permissão `Workers Scripts Write`; `NAMESPACE_ID` sai de `cf durable-objects namespaces list`. Mantenha token, conta e segredo só no ambiente do terminal.
+
+```bash
+# 1. Contar, sem apagar. Para apagar, repita sem --dry-run e com outro arquivo.
+bun run privacy:subject -- --ip <IPs> --from <AAAA-MM-DD> --to <AAAA-MM-DD> --erase --dry-run --sql-out <arquivo privado>
+
+# 2. Enviar o lote.
+jq '{durable_object_name: "megasena", jurisdiction: "none", queries: .}' <arquivo privado> |
+  curl --fail-with-body --silent --show-error \
+    --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" --header 'Content-Type: application/json' --data @- \
+    "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/durable_objects/namespaces/$NAMESPACE_ID/query/v2"
+```
+
+A resposta só vale como evidência se `result.error` não existir e se uma nova contagem der zero. `bun run test:cloudflare` executa esse lote no motor do Durable Object, com registros de requisições reais de dois visitantes; o envio pela API ainda não foi exercitado com uma conta.
+
 O SQLite do Durable Object pode voltar a qualquer ponto dos [últimos 30 dias](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/). A restauração é feita por código dentro do objeto (`onNextSessionRestoreBookmark`), que este repositório ainda não tem, e o `cf` instalado só exporta. Prepare e teste esse código num destino isolado antes de precisar dele; nunca teste no objeto de produção.
 
 Restaurar volta também o contador de revisão usado nas chaves de cache, e um número repetido poderia servir páginas antigas por até 24 h. A sequência é obrigatória:
@@ -129,8 +146,6 @@ Restaurar volta também o contador de revisão usado nas chaves de cache, e um n
 2. Restaure o Durable Object.
 3. **Depois** da restauração, publique uma `APP_VERSION` nova, que nunca serviu os dados anteriores, ainda com `DAILY_REFRESH_ENABLED=0`, e leve-a a 100% do tráfego antes de qualquer escrita.
 4. Só então publique com `DAILY_REFRESH_ENABLED=1` e retome as escritas. Esse build também acrescenta os concursos do seed que faltarem.
-
-`scripts/cloudflare-retained-data.ts` prepara e confere a transferência de auditoria, logs e apostas entre bancos, a partir de um snapshot feito com `VACUUM INTO`. O procedimento está em [CLOUDFLARE-DATABASE.md](../agent_planning/CLOUDFLARE-DATABASE.md). O `cf` 1.3.0 não tem o comando `durable-objects namespaces query` citado ali: os lotes precisam ser enviados à API de consulta da Cloudflare.
 
 ## Domínios
 
@@ -172,12 +187,12 @@ Depois, confirme o `410` no domínio de staging, a ausência do namespace e a sa
 
 ## CI
 
-`.github/workflows/cloudflare.yml` roda segredos, auditoria, lint, tipos, React Doctor, testes, modelos formais, runtimes `workerd`, os dois builds e o laboratório de páginas. `cli-smoke.yml` exercita as migrações e a retenção, e `react-doctor.yml` comenta nos PRs. Nenhum deles tem credenciais de deploy nem publica: CI verde não comprova o que está no ar.
+`.github/workflows/cloudflare.yml` roda segredos, auditoria, lint, tipos, React Doctor, testes, modelos formais, runtimes `workerd`, os dois builds e o laboratório de páginas. `react-doctor.yml` comenta nos PRs. Nenhum deles tem credenciais de deploy nem publica: CI verde não comprova o que está no ar.
 
 ## Problemas comuns
 
 - **Produção na versão antiga:** repita `deploy:verify`; confira com `cf workers deployments list` qual versão recebe o tráfego.
 - **Concursos parados, com `status: healthy`:** leia `scheduler.lastRefresh`. Se estiver `failed`, siga [Atualizar os sorteios de produção](#atualizar-os-sorteios-de-produção).
-- **Concurso novo ausente depois do deploy:** procure `ingestion.seed_failed` nos logs. O seed diverge do banco.
+- **Concurso novo ausente depois do deploy:** procure `ingestion.seed_failed` nos logs. O seed não continua o que está no banco.
 - **API com erro em todas as rotas num alvo novo:** confira se `IP_HASH_SECRET` existe e tem 32 caracteres ou mais.
 - **Banco local de desenvolvimento sem os concursos novos:** com o agendador desligado, um banco existente não é completado. Remova `.cloudflare/state` para recriá-lo pelo seed.

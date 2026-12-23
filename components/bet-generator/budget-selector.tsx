@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { BET_GENERATION_LIMITS, BUDGET_PRESETS } from '@/lib/constants';
 import { parseBrl } from '@/lib/format';
@@ -6,8 +5,9 @@ import { cn, formatCurrency } from '@/lib/utils';
 import { generatorText } from '@/lib/i18n-generator';
 
 interface BudgetSelectorProps {
-  value: number;
-  onChange: (value: number) => void;
+  /** The amount as typed: "50", "1.200,50". */
+  value: string;
+  onChange: (value: string) => void;
   min?: number;
   max?: number;
   /** Adds the optimizer-specific hint when the value exceeds that mode's cap. */
@@ -23,25 +23,13 @@ export function BudgetSelector({
   isOptimizedMode = false,
   className,
 }: BudgetSelectorProps) {
-  const [inputValue, setInputValue] = useState(() => value.toString().replace('.', ','));
-  const numericInputValue = parseBrl(inputValue);
+  const amount = parseBrl(value);
   // An empty or unparseable field reads as 0, so it shows the minimum message:
   // the generate button is disabled for the same reason, and the user sees it.
-  const isBelowMin = numericInputValue < min;
-  const isAboveMax = numericInputValue > max;
+  const isBelowMin = amount < min;
+  const isAboveMax = amount > max;
   const hasBudgetError = isBelowMin || isAboveMax;
   const errorId = 'budget-input-error';
-
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
-    setInputValue(val);
-    onChange(parseBrl(val));
-  };
-
-  const handlePresetClick = (preset: number) => {
-    setInputValue(preset.toString());
-    onChange(preset);
-  };
 
   return (
     <div className={cn('space-y-6', className)}>
@@ -58,8 +46,8 @@ export function BudgetSelector({
           <input
             id="budget-input"
             type="text"
-            value={inputValue}
-            onChange={handleInputChange}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
             inputMode="decimal"
             aria-invalid={hasBudgetError ? 'true' : undefined}
             aria-errormessage={hasBudgetError ? errorId : undefined}
@@ -90,10 +78,10 @@ export function BudgetSelector({
           {BUDGET_PRESETS.map((preset) => (
             <Button
               key={preset}
-              variant={value === preset ? 'default' : 'outline'}
+              variant={amount === preset ? 'default' : 'outline'}
               size="tight"
-              onClick={() => handlePresetClick(preset)}
-              aria-pressed={value === preset}
+              onClick={() => onChange(String(preset))}
+              aria-pressed={amount === preset}
             >
               R$ {preset}
             </Button>

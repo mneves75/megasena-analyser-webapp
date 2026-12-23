@@ -101,9 +101,7 @@ Estes comandos usam `db/mega-sena.db` (ou `DATABASE_PATH`), que serve para prepa
 | `bun run db:migrate` | Cria ou atualiza o banco |
 | `bun run db:import-draws db/seed/draws.json [--dry-run]` | Acrescenta os concursos do seed que faltam |
 | `bun run db:pull -- --incremental --limit 20` | Busca na CAIXA os que faltam entre os 20 últimos |
-| `bun run db:backfill-prizes` | Preenche só os dados de premiação ausentes |
 | `bun run db:export-draws` | Regrava `db/seed/draws.json` |
-| `bun run audit:prune`, `log:prune` | Eliminam registros antigos |
 | `bun run scripts/optimize-db.ts` | Compacta e otimiza o arquivo |
 
 Opções de `db:pull`:
@@ -111,8 +109,6 @@ Opções de `db:pull`:
 - `--limit N`: os últimos N concursos. `--start N` e `--end N`: uma faixa. **Sem nenhuma delas, o comando consulta todos os concursos desde o primeiro**, o que demora, mesmo com `--incremental`.
 - `--incremental`: não altera concursos já gravados. Sem ela, os existentes são atualizados.
 - `--allow-partial`: aceita que faltem concursos no fim da faixa. Lacunas no meio continuam recusadas.
-
-`db:backfill-prizes` grava em lotes e pode ser retomado. Ele aceita `--all`, `--limit N` e `--delay <ms>`.
 
 ## Verificação de UI com Argent
 

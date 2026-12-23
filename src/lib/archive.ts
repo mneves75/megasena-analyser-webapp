@@ -9,6 +9,7 @@ import type {
 } from '@/lib/api/archive-contract';
 import type { DashboardSummary, StatisticsSummary } from '@/lib/api/handler';
 import { fetchApi } from '@/lib/cloudflare/api-transport';
+import { pt } from '@/lib/i18n';
 
 /** What the pages read from the API while the server renders them. */
 
@@ -20,6 +21,28 @@ export class ArchiveApiError extends Error {
 
 export function isRateLimited(error: unknown): error is ArchiveApiError {
   return error instanceof ArchiveApiError && error.status === 429;
+}
+
+/** The head of an archive page without data: it does not exist, or the visitor has to wait. */
+export function missingPageHead(error: unknown, notFound: string) {
+  return { meta: [{ title: isRateLimited(error) ? pt.errors.rateLimited.title : notFound }], links: [] };
+}
+
+/** For answers that are not pages: over the limit, the visitor waits, as on a page. */
+export async function orWait(answer: () => Promise<Response>): Promise<Response> {
+  try {
+    return await answer();
+  } catch (error) {
+    if (!isRateLimited(error)) throw error;
+    return new Response(`${pt.errors.rateLimited.title}. ${pt.errors.rateLimited.description}\n`, {
+      status: 429,
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'no-store',
+        ...(error.retryAfter ? { 'Retry-After': error.retryAfter } : {}),
+      },
+    });
+  }
 }
 
 async function read<T>(path: `/api/${string}`, timeoutMs = 8_000): Promise<T> {

@@ -11,7 +11,7 @@ export default defineConfig(({ mode }) => {
   return {
   worker: defineWorker({
     name,
-    // Apply only after the retained-data and rollback acceptance gates pass.
+    // Moves the public domains, so only when asked for.
     ...(process.env['CLOUDFLARE_BIND_CUSTOM_DOMAINS'] === '1' ? {
       domains: isProduction ? [siteDomains.primaryDomain, ...siteDomains.redirectDomains] : [`staging.${siteDomains.primaryDomain}`],
     } : {}),

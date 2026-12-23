@@ -32,10 +32,7 @@ import {
 } from '@/lib/state-machines/caixa-fetch-fsm';
 import {
   INITIAL_GENERATOR_FORM_STATE,
-  initialDedupState,
-  stepDedupState,
   transitionGeneratorForm,
-  type DedupState,
   type GeneratorFormEvent,
   type GeneratorFormState,
 } from '@/lib/state-machines/generator-fsm';
@@ -250,40 +247,36 @@ describe('Formal verification — exhaustive BFS model checking of all 6 state m
     for (const method of methods) {
       for (const pathname of paths) {
         for (const search of ['', '?x=1']) {
-          for (const hasRscParam of [false, true]) {
-            for (const hasAuthorization of [false, true]) {
-              for (const hasCookie of [false, true]) {
-                for (const headerNames of frameworkHeaders) {
-                  for (const hasUserAgent of [false, true]) {
-                    combos++;
-                    const d = classifyCacheRequest({
-                      method,
-                      pathname,
-                      search,
-                      hasRscParam,
-                      hasAuthorization,
-                      hasCookie,
-                      headerNames,
-                      hasUserAgent,
-                    });
-                    const routeClass = classifyRoute(pathname);
-                    // Safety: private/mutating/framework/query-on-HTML/missing-UA-on-HTML NEVER hits cache.
-                    if (
-                      method !== 'GET' ||
-                      routeClass === 'bypass' ||
-                      hasAuthorization ||
-                      hasCookie ||
-                      hasRscParam ||
-                      headerNames.length > 0 ||
-                      ((routeClass === 'draws_html' || routeClass === 'static_html') &&
-                        (search !== '' || !hasUserAgent))
-                    ) {
-                      expect(d.action).toBe('bypass');
-                    } else if (routeClass === 'static_html') {
-                      expect(d.action).toBe('lookup_static');
-                    } else {
-                      expect(d.action).toBe('lookup_draws');
-                    }
+          for (const hasAuthorization of [false, true]) {
+            for (const hasCookie of [false, true]) {
+              for (const headerNames of frameworkHeaders) {
+                for (const hasUserAgent of [false, true]) {
+                  combos++;
+                  const d = classifyCacheRequest({
+                    method,
+                    pathname,
+                    search,
+                    hasAuthorization,
+                    hasCookie,
+                    headerNames,
+                    hasUserAgent,
+                  });
+                  const routeClass = classifyRoute(pathname);
+                  // Safety: private/mutating/framework/query-on-HTML/missing-UA-on-HTML NEVER hits cache.
+                  if (
+                    method !== 'GET' ||
+                    routeClass === 'bypass' ||
+                    hasAuthorization ||
+                    hasCookie ||
+                    headerNames.length > 0 ||
+                    ((routeClass === 'draws_html' || routeClass === 'static_html') &&
+                      (search !== '' || !hasUserAgent))
+                  ) {
+                    expect(d.action).toBe('bypass');
+                  } else if (routeClass === 'static_html') {
+                    expect(d.action).toBe('lookup_static');
+                  } else {
+                    expect(d.action).toBe('lookup_draws');
                   }
                 }
               }
@@ -292,7 +285,7 @@ describe('Formal verification — exhaustive BFS model checking of all 6 state m
         }
       }
     }
-    expect(combos).toBe(methods.length * paths.length * frameworkHeaders.length * 2 ** 5);
+    expect(combos).toBe(methods.length * paths.length * frameworkHeaders.length * 2 ** 4);
 
     // Last-started read wins (I7) & No Late-Write TTL Extension (I8) over all pairs.
     const versions = ['1.22.0:10', '1.22.0:11', '1.22.0:12', '1.23.0:10', '1.23.0:11'];
@@ -379,7 +372,6 @@ describe('Formal verification — exhaustive BFS model checking of all 6 state m
       { pathname: '/.env.backup', scanner: true, deterministic: false },
       { pathname: '/unlisted/status.php', scanner: true, deterministic: false },
       { pathname: '/%2egit/HEAD', scanner: true, deterministic: false },
-      { pathname: '/_serverFn/abc.php', scanner: false, deterministic: false },
       { pathname: '/assets/wp-admin/index.php', scanner: false, deterministic: false },
       { pathname: '/api/draws', scanner: false, deterministic: false },
       { pathname: '/concurso/3065/opengraph-image', scanner: false, deterministic: true },
@@ -389,7 +381,7 @@ describe('Formal verification — exhaustive BFS model checking of all 6 state m
         expect(isScannerProbePath(pathname)).toBe(scanner);
         for (const headerNames of [[], ['x-tsr-router']]) {
           const decision = classifyCacheRequest({ method: 'GET', pathname, headerNames, search: '',
-            hasRscParam: false, hasAuthorization: false, hasCookie: false, hasUserAgent: true });
+            hasAuthorization: false, hasCookie: false, hasUserAgent: true });
           expect(decision.action).toBe(deterministic && headerNames.length === 0 ? 'lookup_draws' : 'bypass');
         }
       }
@@ -416,8 +408,7 @@ describe('Formal verification — exhaustive BFS model checking of all 6 state m
   it('SM3 (CAIXA Fetch): proves I14-I15 termination and delay bounds across all outcomes', () => {
     const outcomes: CaixaAttemptOutcome[] = [
       { kind: 'http_ok' },
-      { kind: 'http_304', hasCachedBody: true },
-      { kind: 'http_304', hasCachedBody: false },
+      { kind: 'http_error', status: 304 },
       { kind: 'http_error', status: 400 },
       { kind: 'http_error', status: 404 },
       { kind: 'http_error', status: 429, retryAfterMs: 120_000 },
@@ -461,7 +452,7 @@ describe('Formal verification — exhaustive BFS model checking of all 6 state m
     expect(seen.size).toBe(MAX_RETRIES);
   });
 
-  it('SM4 (Bet Generator Form & Dedup): proves stale-response fencing and honest fallback labelling', () => {
+  it('SM4 (Bet Generator Form): proves stale-response fencing', () => {
     const dummyResult: BetGenerationResult = {
       bets: [],
       totalCost: 6,
@@ -506,36 +497,5 @@ describe('Formal verification — exhaustive BFS model checking of all 6 state m
       }
     }
     expect(visited.size).toBeGreaterThan(10);
-
-    // Exhaustive BFS over DedupState (bounds scaled to preserve all phases)
-    const bounds = { fallbackThreshold: 3, maxAttempts: 6, lastResortAttempts: 2 };
-    const dVisited = new Set<string>();
-    const dQueue: Array<{ state: DedupState; depth: number }> = [{ state: initialDedupState(), depth: 0 }];
-    const dKey = (st: DedupState) => JSON.stringify(st);
-    dVisited.add(dKey(initialDedupState()));
-
-    while (dQueue.length > 0) {
-      const { state, depth } = dQueue.shift()!;
-      expect(depth).toBeLessThanOrEqual(bounds.maxAttempts + bounds.lastResortAttempts);
-      if (state.phase === 'fallback' || state.phase === 'last_resort') {
-        expect(state.usedFallback).toBe(true);
-      }
-      if (state.phase === 'accepted' || state.phase === 'exhausted') continue;
-      for (const isUnique of [true, false]) {
-        const next = stepDedupState(state, isUnique, bounds);
-        if (next.phase === 'accepted' && depth >= bounds.fallbackThreshold) {
-          // Proven: random fallback is NEVER mislabelled as strategic!
-          expect(next.usedFallback).toBe(true);
-        }
-        const k = dKey(next);
-        if (!dVisited.has(k)) {
-          dVisited.add(k);
-          dQueue.push({ state: next, depth: depth + 1 });
-        }
-      }
-    }
-    expect(dVisited.has(JSON.stringify({ phase: 'exhausted' }))).toBe(true);
-    expect(dVisited.has(JSON.stringify({ phase: 'accepted', usedFallback: false }))).toBe(true);
-    expect(dVisited.has(JSON.stringify({ phase: 'accepted', usedFallback: true }))).toBe(true);
   });
 });

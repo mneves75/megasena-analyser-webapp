@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { cpuMs } from '../fixtures/cpu';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { BetGenerationInputError, BetGenerator, wholeCents } from '@/lib/analytics/bet-generator';
 import { BET_GENERATION_LIMITS, BET_GENERATION_MODE, BET_PRICES } from '@/lib/constants';
 
@@ -8,7 +8,7 @@ import { BET_GENERATION_LIMITS, BET_GENERATION_MODE, BET_PRICES } from '@/lib/co
  * tests/properties/bet-generator.property.test.ts proves that every bet is valid
  * and that spent plus change is the budget. Here: cents, plans and refusals.
  */
-const { SIMPLE_ONLY, MULTIPLE_ONLY, OPTIMIZED } = BET_GENERATION_MODE;
+const { SIMPLE_ONLY, MULTIPLE_ONLY, MIXED, OPTIMIZED } = BET_GENERATION_MODE;
 const generate = (...args: Parameters<BetGenerator['generateOptimizedBets']>) => new BetGenerator().generateOptimizedBets(...args);
 
 it('wholeCents truncates to the cents the caller sent, without binary tails', () => {
@@ -37,6 +37,28 @@ it.each([
 it('buys one 20-number bet when the budget is its price', () => {
   const result = generate(BET_PRICES[20]!, MULTIPLE_ONLY, 'balanced');
   expect(result.bets.map((bet) => [bet.numberCount, bet.cost])).toEqual([[20, BET_PRICES[20]]]);
+});
+
+it('mixed buys the largest multiple bet within 60% of the budget, then simple bets', () => {
+  const { bets, totalCost } = generate(300, MIXED, 'balanced');
+  expect(bets.map((bet) => bet.numberCount)).toEqual([8, ...Array.from({ length: 22 }, () => 6)]);
+  expect(totalCost).toBe(300);
+});
+
+it('marks a bet that had to leave the strategy pool, and leaves out one with no unseen set', () => {
+  // The same shuffle every time repeats a set as soon as no unused number is left.
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+  try {
+    // With tied frequencies the hot pool is 1 to 30.
+    const bets = generate(14 * 6, SIMPLE_ONLY, 'hot_numbers').bets
+      .map(({ strategy, numbers }) => [strategy, numbers.every((number) => number <= 30)]);
+    expect(bets).toEqual([
+      ...Array.from({ length: 6 }, () => ['hot_numbers', true]),
+      ...Array.from({ length: 5 }, () => ['hot_numbers_fallback', false]),
+    ]);
+  } finally {
+    random.mockRestore();
+  }
 });
 
 it('balanced generation covers all 60 numbers when frequencies tie', () => {

@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { hashForAudit, pseudonymizeClient } from '@/lib/security/pseudonymize';
+import { pseudonymizeClient } from '@/lib/security/pseudonymize';
 
 const STRONG_SECRET = 'a'.repeat(64);
 const SALT_EPOCH_MS = Date.parse('2026-01-01T00:00:00.000Z');
@@ -42,25 +42,5 @@ describe('pseudonymizeClient', () => {
     expect(pseudonymizeClient('203.0.113.1', STRONG_SECRET)).not.toBe(
       pseudonymizeClient('203.0.113.2', STRONG_SECRET)
     );
-  });
-});
-
-describe('hashForAudit', () => {
-  it('emite SHA-256 prefixado', () => {
-    const value = 'numbers=1,2,3,4,5,6';
-    const result = hashForAudit(value);
-    expect(result.startsWith('sha256:')).toBe(true);
-    expect(result.length).toBe('sha256:'.length + 64);
-  });
-
-  it('é determinístico para a mesma entrada', () => {
-    const value = 'numbers=1,2,3,4,5,6';
-    expect(hashForAudit(value)).toBe(hashForAudit(value));
-  });
-
-  it('trunca entradas acima do limite antes de hash', () => {
-    const long = 'x'.repeat(2_000);
-    const short = 'x'.repeat(500);
-    expect(hashForAudit(long, 500)).toBe(hashForAudit(short, 500));
   });
 });

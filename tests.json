@@ -16,7 +16,6 @@
     "pages": "pass",
     "runtime:database": "pass",
     "runtime:database-persistence": "pass",
-    "runtime:retained-data": "pass",
     "runtime:scheduler": "pass",
     "runtime:transport": "pass",
     "runtime:worker": "pass"

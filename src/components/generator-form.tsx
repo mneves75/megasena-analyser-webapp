@@ -12,13 +12,16 @@ import {
 } from '@/lib/state-machines/generator-fsm';
 import { requestBets } from '@/src/lib/request-bets';
 import { generatorText } from '@/lib/i18n-generator';
+import { parseBrl } from '@/lib/format';
 
 export function GeneratorForm(): React.JSX.Element {
-  const [budget, setBudget] = useState<number>(50);
+  const [budgetText, setBudgetText] = useState('50');
   const [strategy, setStrategy] = useState<BetStrategy>('balanced');
   const [mode, setMode] = useState<BetGenerationMode>(BET_GENERATION_MODE.OPTIMIZED);
   const [formState, dispatch] = useReducer(transitionGeneratorForm, INITIAL_GENERATOR_FORM_STATE);
 
+  const budget = parseBrl(budgetText);
+  const formRef = useRef<HTMLDivElement>(null);
   const isMountedRef = useRef(true);
   const nextRequestIdRef = useRef(0);
   const errorRef = useRef<HTMLDivElement>(null);
@@ -30,6 +33,24 @@ export function GeneratorForm(): React.JSX.Element {
       isMountedRef.current = false;
       dispatch({ type: 'CANCEL' });
     };
+  }, []);
+
+  // Choices made before this script loaded, or that the browser restores on Back
+  // (some only by `pageshow`), are on the page but not in the state.
+  useEffect(() => {
+    const adopt = (): void => {
+      const chosen = (name: string) =>
+        formRef.current?.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)?.value;
+      const typed = formRef.current?.querySelector<HTMLInputElement>('#budget-input')?.value;
+      if (typed !== undefined) setBudgetText(typed);
+      const shownStrategy = generatorText.strategies.find(({ value }) => value === chosen('strategy'));
+      if (shownStrategy) setStrategy(shownStrategy.value);
+      const shownMode = generatorText.modes.find(({ value }) => value === chosen('mode'));
+      if (shownMode) setMode(shownMode.value);
+    };
+    adopt();
+    window.addEventListener('pageshow', adopt);
+    return () => window.removeEventListener('pageshow', adopt);
   }, []);
 
   useEffect(() => {
@@ -78,11 +99,11 @@ export function GeneratorForm(): React.JSX.Element {
         Configurar e gerar apostas
       </h2>
 
-      <div className="grid gap-6 lg:grid-cols-3 mb-8">
+      <div ref={formRef} className="grid gap-6 lg:grid-cols-3 mb-8">
         <div className="lg:col-span-1">
           <BudgetSelector
-            value={budget}
-            onChange={setBudget}
+            value={budgetText}
+            onChange={setBudgetText}
             min={BET_GENERATION_LIMITS.MIN_BUDGET}
             max={maxBudget}
             isOptimizedMode={mode === BET_GENERATION_MODE.OPTIMIZED}

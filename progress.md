@@ -49,4 +49,6 @@ finished page.
 - CAIXA answers the Worker with HTTP 403. New draws reach production only with a release
   ([`docs/DEPLOY.md`](docs/DEPLOY.md)).
 - The privacy page still declares backups on a recovery VPS. Nothing in this repository uses one.
-- Half of the code was the target; about a third is gone. What is left is used.
+- Half of the code was the target; 36% is gone. What is left is used.
+- Erasing a visitor's records was run with real requests on the real Durable Object engine. Sending
+  that batch through Cloudflare's API needs an account token and has not been tried.

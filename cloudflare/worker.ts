@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers';
 import pages from '../src/server';
 import type { MegaSenaData } from './data-object';
 import { buildCsp, buildSecurityHeaders, HSTS_HEADER_VALUE } from '../lib/security/csp';
-import { withDrawsEdgeCache, type EdgeCache } from '../lib/cloudflare/edge-cache';
+import { freshNonce, withDrawsEdgeCache, type EdgeCache } from '../lib/cloudflare/edge-cache';
 import {
   CONTEST_OG_CACHE_CONTROL,
   renderBrandIconPng,
@@ -63,15 +63,6 @@ function canonicalRedirect(url: URL): Response {
   return Response.redirect(target.href, 301);
 }
 
-function generateNonce(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  let binary = '';
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
-  }
-  return btoa(binary);
-}
-
 function applyNonHtmlSecurityHeaders(headers: Headers): void {
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('X-Frame-Options', 'DENY');
@@ -130,10 +121,7 @@ async function renderPageWithSecurity(
   nonce: string,
   secure: boolean,
 ): Promise<Response> {
-  const cleanedHeaders = new Headers(request.headers);
-  cleanedHeaders.delete('x-nonce');
-  const forwarded = new Request(request, { headers: cleanedHeaders });
-  const response = await pages.fetch(forwarded, {
+  const response = await pages.fetch(request, {
     context: { nonce },
   });
   const contentType = response.headers.get('Content-Type') ?? '';
@@ -182,7 +170,7 @@ const worker = {
           'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
         },
       });
-    } else if (isScannerProbePath(url.pathname)) {
+    } else if (isScannerProbePath(url.pathname) || url.pathname.startsWith('/_serverFn/')) {
       response = new Response('Not Found', {
         status: 404,
         headers: {
@@ -202,7 +190,7 @@ const worker = {
       const staticImage = await serveBrandImage(request, url, workerEnv);
       response = staticImage ?? await withDrawsEdgeCache(
         request,
-        () => renderPageWithSecurity(request, generateNonce(), secure),
+        () => renderPageWithSecurity(request, freshNonce(), secure),
         {
           buildVersion: `${workerEnv.APP_VERSION ?? 'unknown'}-${workerEnv.BUILD_ID ?? 'local'}`,
           // The repo-wide bun-types CacheStorage hides the Workers-only default cache.

@@ -45,9 +45,8 @@ const CSP_NONCE = /'nonce-([^']+)'/;
 const INTERNAL_VERSION_PATH = '/__megasena/draws-version';
 
 /**
- * HTML serialization of `app/_components/edge-cacheable.tsx`. The quoted value
- * cannot occur in the JSON-escaped RSC payload inlined in the same document, so
- * only an element React actually rendered into the HTML matches.
+ * HTML of `src/components/edge-cacheable.tsx`. Text escapes its quotes, so only
+ * the element itself matches.
  */
 export const EDGE_CACHE_MARKER = 'data-edge-cache="complete"';
 
@@ -86,8 +85,8 @@ function cspNonce(headers: Headers): string | null {
   return CSP_NONCE.exec(headers.get('Content-Security-Policy') ?? '')?.[1] ?? null;
 }
 
-// Same shape as proxy.ts: 16 random bytes, base64.
-function freshNonce(): string {
+/** 16 random bytes, base64. */
+export function freshNonce(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   let binary = '';
   for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]!);
@@ -244,7 +243,6 @@ export async function withDrawsEdgeCache(
     method: request.method,
     pathname: url.pathname,
     search: url.search,
-    hasRscParam: url.searchParams.has('_rsc'),
     hasAuthorization: request.headers.has('Authorization'),
     hasCookie: request.headers.has('Cookie'),
     headerNames: [...request.headers.keys()],

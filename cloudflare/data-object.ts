@@ -133,6 +133,7 @@ export class MegaSenaData extends DurableObject<DataEnvironment> {
       // Without draws there is no site; with older ones there still is.
       if (last === 0) throw error;
       logger.error('ingestion.seed_failed', error);
+      return;
     }
     await this.ctx.storage.put('seed-build', build);
   }

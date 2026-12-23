@@ -18,8 +18,6 @@ export function createLogWriter(): RowWriter<LogEntry> {
       level: entry.level,
       event: textColumn(entry.event, 120),
       request_id: textColumn(entry.requestId, 128),
-      session_id: textColumn(entry.sessionId, 128),
-      user_id: textColumn(entry.userId, 128),
       route: textColumn(entry.route, 200),
       user_agent: textColumn(entry.userAgent, 120),
       launch_stage: textColumn(entry.launchStage, 60),

@@ -465,7 +465,7 @@ export const pt = {
       'Identifique o direito que deseja exercer (acesso, eliminação, portabilidade, etc.).',
       'Inclua a janela temporal aproximada e, se possível, um X-Request-Id recebido nos cabeçalhos da resposta.',
       'Aguarde a confirmação de recebimento em até 72 horas.',
-      'Receberemos a resposta final em até 15 dias corridos.',
+      'Você receberá a resposta final em até 15 dias corridos.',
     ],
     templateTitle: 'Modelo de solicitação',
     templateBody:

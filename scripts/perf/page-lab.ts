@@ -23,7 +23,7 @@ import { RATE_LIMIT_MAX_REQUESTS } from '../../lib/rate-limit';
 
 const NOT_FOUND = '/pagina-inexistente';
 const PATHS = ['/', '/dashboard', '/dashboard/statistics', '/dashboard/generator', '/resultados',
-  '/resultados/2026', '/concurso/3000', '/numeros', '/numeros/10', '/mega-da-virada', '/about',
+  '/resultados/2026', '/concurso/2955', '/numeros', '/numeros/10', '/mega-da-virada', '/about',
   '/privacy', '/privacy/direitos', '/terms', NOT_FOUND];
 const VIEWPORTS = [{ width: 390, height: 844 }, { width: 1440, height: 900 }];
 const PORT = 4392;
@@ -145,6 +145,10 @@ async function exerciseControls(page: Page, route: string): Promise<void> {
     const link = page.locator('#site-menu a, #site-header-mobile-menu a').first();
     await phase(page, 'menu open', () => menu.click());
     check(await link.isVisible(), 'the menu did not open');
+    await page.locator('#site-menu a').last().press('Tab');
+    check(!(await link.isVisible()), 'Tab moved the focus behind the open menu');
+    await menu.click();
+    check(await link.isVisible(), 'the menu did not open again');
     await phase(page, 'menu close', () => page.keyboard.press('Escape'));
     check(!(await link.isVisible()), 'Escape did not close the menu');
     check(await menu.evaluate((button) => button === document.activeElement), 'closing the menu lost the focus');
@@ -203,6 +207,16 @@ async function exerciseControls(page: Page, route: string): Promise<void> {
   await phase(page, 'dismiss notice', () => accept.click());
 }
 
+/** The narrowest phone: nothing sticks out and no table value loses its end. */
+async function checkNarrowest(page: Page): Promise<void> {
+  await page.setViewportSize({ width: 320, height: 844 });
+  check(await fitsTheScreen(page), 'the page is wider than a 320 px screen');
+  // One pixel is rounding.
+  const cut = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('th, td')]
+    .filter((cell) => cell.offsetWidth > 0 && cell.scrollWidth > cell.clientWidth + 1).map((cell) => cell.textContent));
+  check(cut.length === 0, `cells cut at 320 px: ${cut.slice(0, 3).join(' | ')}`);
+}
+
 /** From the edge cache where the page allows it; both choices must be remembered. */
 async function loadAgain(page: Page): Promise<void> {
   const darkBefore = await page.evaluate(() => document.documentElement.classList.contains('dark'));
@@ -252,6 +266,8 @@ async function measure(browser: Browser, route: string, viewport: { width: numbe
       lab = await readLab(page);
       await loadAgain(page);
       const again = await readLab(page);
+      await checkNarrowest(page);
+      await page.setViewportSize(viewport);
       // Last: it rewrites the page.
       for (const move of await movesWhileArriving(page)) errors.push(`moves while the page arrives: ${move}`);
       lab = { ...lab, shifts: [...lab.shifts, ...again.shifts.map((shift) => ({ ...shift, phase: 'second load' }))] };
@@ -282,8 +298,63 @@ async function checkVisitorQuota(): Promise<void> {
   check(quota.every(({ status }) => status === 200), 'A visitor within the quota was refused.');
   const over = await view(visitor);
   check(over.status === 429 && over.waits, `A visitor over the quota got ${over.status}${over.waits ? '' : ' without Retry-After'}.`);
+  // An image is no page, and says the same.
+  const image = await fetch(`${base}/concurso/7/opengraph-image`, { headers: { 'cf-connecting-ip': visitor, cookie: 'lab=1' } });
+  check(image.status === 429 && Number(image.headers.get('Retry-After')) > 0, `A social image over the quota got ${image.status}.`);
   const other = await view(stranger);
   check(other.status === 200, `Another visitor got ${other.status}.`);
+}
+
+/** The bets asked for are the ones the form shows, also when it was filled before its script came, or by Back. */
+async function checkGeneratorSendsWhatItShows(browser: Browser): Promise<void> {
+  const context = await browser.newContext({ viewport: VIEWPORTS[0]! });
+  try {
+    const page = await context.newPage();
+    await page.route('**/generator-island*.js', async (route) => {
+      await Bun.sleep(1_500);
+      await route.continue();
+    });
+    const send = async (): Promise<string> => {
+      const request = page.waitForRequest('**/api/generate-bets');
+      await page.getByRole('button', { name: /gerar/i }).first().click();
+      return (await request).postData() ?? '';
+    };
+    const generator = page.waitForResponse('**/generator-island*.js');
+    await page.goto(`${base}/dashboard/generator`, { waitUntil: 'domcontentloaded' });
+    await page.getByLabel('Valor Personalizado').fill('200');
+    await page.getByRole('radio', { name: 'Quentes' }).check();
+    await page.getByRole('radio', { name: 'Apenas Simples' }).check();
+    await generator;
+    await page.waitForTimeout(500);
+    const wanted = JSON.stringify({ budget: 200, strategy: 'hot_numbers', mode: 'simple_only' });
+    const early = await send();
+    check(early === wanted, `Filled before its script: the form sent ${early}.`);
+    await page.goto(`${base}/about`);
+    await page.goBack({ waitUntil: 'networkidle' });
+    await page.waitForTimeout(500);
+    check(await page.getByRole('radio', { name: 'Quentes' }).isChecked(), 'Back did not restore the form.');
+    // The browser restores the choices but not the amount, which React keeps as the field's default.
+    const shown = JSON.stringify({ ...JSON.parse(wanted), budget: Number(await page.getByLabel('Valor Personalizado').inputValue()) });
+    const restored = await send();
+    check(restored === shown, `After Back: the form shows ${shown} and sent ${restored}.`);
+  } finally {
+    await context.close();
+  }
+}
+
+/** Without storage the page still follows the system's dark mode. */
+async function checkBlockedStorage(browser: Browser): Promise<void> {
+  const context = await browser.newContext({ colorScheme: 'dark' });
+  try {
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } });
+    });
+    await page.goto(`${base}/about`);
+    check(await page.evaluate(() => document.documentElement.classList.contains('dark')), 'Blocked storage turns dark mode off.');
+  } finally {
+    await context.close();
+  }
 }
 
 const server = Bun.spawn(['node', 'node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort', '--mode', 'staging'], {
@@ -311,8 +382,10 @@ try {
   await Promise.all(Array.from({ length: JOBS }, async () => {
     for (let job = queue.shift(); job; job = queue.shift()) results.push(await measure(browser, job.route, job.viewport));
   }));
+  for (const siteCheck of [checkGeneratorSendsWhatItShows, checkBlockedStorage, checkVisitorQuota]) {
+    await siteCheck(browser).catch((error: Error) => { siteErrors.push(error.message); });
+  }
   await browser.close();
-  await checkVisitorQuota().catch((error: Error) => { siteErrors.push(error.message); });
   const drawsAfter = await draws();
   if (drawsBefore !== drawsAfter) throw new Error(`The data changed during the run: ${drawsBefore} to ${drawsAfter} draws.`);
   console.log(`${drawsAfter} draws`);

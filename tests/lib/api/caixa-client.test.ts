@@ -65,18 +65,6 @@ it('keeps the request deadline active while a response body is stalled', async (
   await expect(new CaixaAPIClient({ timeoutMs: 25, maxRetries: 1 }).fetchDraw(1)).rejects.toThrow('Request timeout after 25ms');
 }, 1000);
 
-it('preserves the normalized special draw through an ETag 304 response', async () => {
-  const fetch = answer(
-    () => Response.json({ ...PAYLOAD, indicadorConcursoEspecial: 2 }, { headers: { ETag: 'special-draw' } }),
-    () => new Response(null, { status: 304 }),
-  );
-  const client = new CaixaAPIClient();
-  const first = await client.fetchDraw(7);
-  expect(first.specialDraw).toBe(true);
-  expect(await client.fetchDraw(7)).toEqual(first);
-  expect(fetch.mock.calls[1]?.[1]?.headers).toMatchObject({ 'If-None-Match': 'special-draw' });
-});
-
 describe('retries', () => {
   it.each([
     ['a server error, with a backoff', { status: 500 }, expect.any(Number)],
@@ -93,6 +81,7 @@ describe('retries', () => {
 
   it.each([
     ['a missing contest', () => new Response(null, { status: 404 }), /HTTP 404/],
+    ['an unexpected 304', () => new Response(null, { status: 304 }), /HTTP 304/],
     ['another contest', () => Response.json({ ...PAYLOAD, numero: 1 }), /solicitado.*7.*recebido.*1/i],
     ['a malformed draw', () => Response.json({ ...PAYLOAD, listaDezenas: ['01'] }), /listaDezenas/],
   ])('never %s, which would answer the same again', async (_name, response, message) => {

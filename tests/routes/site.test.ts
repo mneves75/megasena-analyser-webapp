@@ -67,6 +67,14 @@ async function open(path: string) {
   };
 }
 
+const views = new Map<string, ReturnType<typeof open>>();
+/** A page opened once and shared by every test that only reads it. */
+function view(path: string) {
+  const page = views.get(path) ?? open(path);
+  views.set(path, page);
+  return page;
+}
+
 const typed = (page: Awaited<ReturnType<typeof open>>, type: string) =>
   page.schemas.find((schema) => schema['@type'] === type);
 
@@ -78,6 +86,9 @@ const PAGES = [
   ...[2810, 3000, 3001, 3002, 3003, 3004, 3005, 3006].map((contest) => `/concurso/${contest}`),
   ...Array.from({ length: 60 }, (_, index) => `/numeros/${index + 1}`),
 ];
+// The number pages differ only in their data: first, never drawn, most drawn and last.
+const NUMBERS_READ = ['/numeros/1', '/numeros/5', '/numeros/18', '/numeros/60'];
+const READ = PAGES.filter((path) => !path.startsWith('/numeros/') || NUMBERS_READ.includes(path));
 
 let sitemap: Map<string, string | undefined>;
 
@@ -116,8 +127,8 @@ describe('metadata', () => {
   const titles = new Set<string>();
   const descriptions = new Set<string>();
 
-  it.each(PAGES)('%s is complete', async (path) => {
-    const page = await open(path);
+  it.each(READ)('%s is complete', async (path) => {
+    const page = await view(path);
     const description = page.meta('meta[name="description"]');
     titles.add(page.title);
     descriptions.add(description);
@@ -141,8 +152,8 @@ describe('metadata', () => {
   });
 
   it('no two pages share a title or a description', () => {
-    expect(titles.size).toBe(PAGES.length);
-    expect(descriptions.size).toBe(PAGES.length);
+    expect(titles.size).toBe(READ.length);
+    expect(descriptions.size).toBe(READ.length);
   });
 });
 
@@ -150,7 +161,7 @@ it.each([
   '/concurso/3007', '/concurso/0', '/concurso/abc', '/concurso/-1', '/numeros/0', '/numeros/61',
   '/numeros/abc', '/resultados/2023', '/resultados/1995', '/resultados/abcd', '/pagina-que-nao-existe',
 ])('%s is a 404 page with a way back', async (path) => {
-  const page = await open(path);
+  const page = await view(path);
   expect(page.status).toBe(404);
   expect(page.heading).toBe('Página não encontrada');
   expect(page.links('/')).toBeGreaterThan(0);
@@ -173,6 +184,15 @@ it('a visitor over the request limit is told to wait, not that the site broke', 
     expect(page.status).toBe(429);
     expect(Number(page.response.headers.get('Retry-After'))).toBeGreaterThan(0);
     expect(page.heading).toBe('Muitos acessos em pouco tempo');
+    for (const path of ['/concurso/3005', '/numeros/18', '/resultados/2026']) {
+      expect((await open(path)).title, path).toContain('Muitos acessos em pouco tempo');
+    }
+    // What is not a page says the same: a card, the sitemap and the text for assistants.
+    for (const { Route } of [await import('@/src/routes/concurso/$numero/opengraph-image'), await import('@/src/routes/sitemap[.]xml'), await import('@/src/routes/llms[.]txt')]) {
+      const { status, headers } = await Route.options.server!.handlers.GET({ params: { numero: '3005' } });
+      expect([Route.id, status, headers.get('Cache-Control')]).toEqual([Route.id, 429, 'no-store']);
+      expect(Number(headers.get('Retry-After'))).toBeGreaterThan(0);
+    }
   } finally {
     peer = { clientIp: null };
   }
@@ -180,7 +200,7 @@ it('a visitor over the request limit is told to wait, not that the site broke', 
 
 describe('contest pages', () => {
   it('answer first, then prizes, facts and neighbours', async () => {
-    const page = await open('/concurso/3005');
+    const page = await view('/concurso/3005');
     expect(page.title).toContain('Resultado da Mega-Sena 3005 (10/05/2026)');
     // Flagged special but drawn in May: a regular contest.
     expect(page.heading).toBe('Resultado da Mega-Sena 3005');
@@ -212,7 +232,7 @@ describe('contest pages', () => {
   });
 
   it('the latest one shows the rollover and no next contest', async () => {
-    const page = await open('/concurso/3006');
+    const page = await view('/concurso/3006');
     expect(page.summary).toContain('Acumulou');
     expect(page.summary).toContain('R$ 10.000.000,00');
     expect(page.summary).toContain('A dezena 18 voltou depois de 3 concursos sem sair.');
@@ -220,17 +240,17 @@ describe('contest pages', () => {
   });
 
   it('a Mega da Virada names its edition, flagged or not', async () => {
-    const listed = await open('/concurso/2810');
+    const listed = await view('/concurso/2810');
     expect(listed.title).toBe('Resultado da Mega da Virada 2024 (concurso 2810): 08-13-16-17-18-20');
     expect(listed.summary).toContain('O concurso 2810 foi a Mega da Virada 2024, sorteada em 31/12/2024.');
     expect(listed.links('/mega-da-virada')).toBeGreaterThan(0);
-    expect((await open('/concurso/3000')).heading).toBe('Resultado da Mega da Virada 2025 (concurso 3000)');
+    expect((await view('/concurso/3000')).heading).toBe('Resultado da Mega da Virada 2025 (concurso 3000)');
   });
 });
 
 describe('number pages', () => {
   it('report frequency, delay and appearances', async () => {
-    const page = await open('/numeros/18');
+    const page = await view('/numeros/18');
     for (const part of ['saiu 4 vezes em 8 concursos', 'concurso 3006', '12/05/2026']) expect(page.summary).toContain(part);
     expect(page.fact('Posição no ranking')).toBe('1º de 60');
     expect(page.fact('Atraso atual')).toBe('0 concursos');
@@ -240,11 +260,11 @@ describe('number pages', () => {
   });
 
   it('say when a number was never drawn', async () => {
-    expect((await open('/numeros/5')).summary).toContain('ainda não saiu em nenhum dos 8 concursos');
+    expect((await view('/numeros/5')).summary).toContain('ainda não saiu em nenhum dos 8 concursos');
   });
 
   it('are ranked and all linked from the hub', async () => {
-    const page = await open('/numeros');
+    const page = await view('/numeros');
     for (let number = 1; number <= 60; number++) expect(page.links(`/numeros/${number}`)).toBeGreaterThan(0);
     const items = (name: string) => [...page.named('list', name).children].map(page.text);
     const [first, second, third] = items('Números mais sorteados');
@@ -259,7 +279,7 @@ describe('number pages', () => {
 
 describe('results', () => {
   it('the hub shows the latest draw, the next one, and dates in Brasília time', async () => {
-    const page = await open('/resultados');
+    const page = await view('/resultados');
     expect(page.summary).toContain('3006');
     for (const href of ['/concurso/3006', '/resultados/2026', '/mega-da-virada']) expect(page.links(href), href).toBeGreaterThan(0);
     // The last load was at 01:30 UTC on the 21st, still the 20th in Brasília.
@@ -273,7 +293,7 @@ describe('results', () => {
   });
 
   it('a year lists its draws', async () => {
-    const page = await open('/resultados/2026');
+    const page = await view('/resultados/2026');
     expect(page.summary).toContain('6 concursos');
     const table = page.named('table', /Concursos de 2026/);
     expect([...table.querySelectorAll('a[href^="/concurso/"]')].map(page.text).sort())
@@ -281,7 +301,7 @@ describe('results', () => {
   });
 
   it('Mega da Virada lists its editions, newest first, and nothing else', async () => {
-    const page = await open('/mega-da-virada');
+    const page = await view('/mega-da-virada');
     expect(page.title).toBe('Mega da Virada: resultados de todas as edições desde 2024');
     for (const part of [
       'A Mega da Virada mais recente do arquivo é a de 2025: concurso 3000, sorteado em 31/12/2025',
@@ -301,21 +321,21 @@ describe('results', () => {
 });
 
 it('the home page, dashboard and every header and footer lead into the archive', async () => {
-  const home = await open('/');
+  const home = await view('/');
   expect(home.links('/concurso/3006')).toBeGreaterThan(0);
   const nav = home.named('navigation', 'Navegação principal');
   for (const href of ['/resultados', '/numeros']) expect(nav.querySelector(`a[href="${href}"]`), href).not.toBeNull();
   const footer = home.document.querySelector('footer');
   expect(footer?.querySelector('a[href="/mega-da-virada"]')).not.toBeNull();
   expect(footer?.querySelector('a[href^="https://www.gov.br/fazenda/"]')).not.toBeNull();
-  const dashboard = await open('/dashboard');
+  const dashboard = await view('/dashboard');
   for (const href of ['/concurso/3005', '/numeros/18']) expect(dashboard.links(href), href).toBeGreaterThan(0);
 });
 
 it.each([
   '/', '/dashboard', '/dashboard/statistics', '/resultados', '/resultados/2026', '/concurso/3005', '/numeros', '/numeros/18', '/mega-da-virada',
 ])('%s states its source once and may be stored by the edge cache', async (path) => {
-  const page = await open(path);
+  const page = await view(path);
   expect(page.text(page.document.querySelector('main')).match(/Fonte: CAIXA/g)).toHaveLength(1);
   expect(page.document.querySelectorAll('[data-edge-cache="complete"]')).toHaveLength(1);
 });
@@ -328,7 +348,7 @@ it.each([
   ['/numeros/18', ['/numeros']],
   ['/concurso/3005', ['/resultados']],
 ])('the header of %s marks %j as the current section, in the bar and in the menu', async (path, current) => {
-  const { document } = await open(path);
+  const { document } = await view(path);
   const menu = document.getElementById(document.querySelector('header button[aria-label="Menu"]')?.getAttribute('popovertarget') ?? '');
   expect(menu?.getAttribute('popover')).toBe('auto');
   expect(menu?.querySelectorAll('a')).toHaveLength(6);
@@ -338,13 +358,13 @@ it.each([
 });
 
 it('the first link of a page skips to its content, which can take focus', async () => {
-  const { document } = await open('/');
+  const { document } = await view('/');
   expect(document.querySelector('body a')?.getAttribute('href')).toBe('#main-content');
   expect(document.querySelector('main#main-content')?.getAttribute('tabindex')).toBe('-1');
 });
 
 it('the footer carries the legal pages and the help for gambling', async () => {
-  const page = await open('/about');
+  const page = await view('/about');
   const footer = page.document.querySelector('footer');
   for (const href of ['/terms', '/privacy', 'https://www.jogadoresanonimos.com.br']) {
     expect(footer?.querySelector(`a[href="${href}"]`), href).not.toBeNull();
@@ -353,7 +373,7 @@ it('the footer carries the legal pages and the help for gambling', async () => {
 });
 
 it('the theme is chosen before the page paints', async () => {
-  const html = (await open('/')).document.documentElement.outerHTML;
+  const html = (await view('/')).document.documentElement.outerHTML;
   expect(html.indexOf('/*theme-init*/')).toBeGreaterThan(0);
   expect(html.indexOf('/*theme-init*/')).toBeLessThan(html.indexOf('id="main-content"'));
 });

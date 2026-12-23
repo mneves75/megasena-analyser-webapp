@@ -4,7 +4,7 @@ import { PageJsonLd } from '@/components/seo/page-json-ld';
 import { buildPageMetadata } from '@/lib/seo/metadata';
 import type { BreadcrumbItem } from '@/lib/seo/schemas';
 import { formatCurrency, formatDate, formatNumber } from '@/lib/utils';
-import { loadDrawPage } from '@/src/lib/archive';
+import { loadDrawPage, missingPageHead } from '@/src/lib/archive';
 import {
   countLabel,
   describeDraw,
@@ -68,8 +68,8 @@ function breadcrumbsFor({ draw }: DrawPage): BreadcrumbItem[] {
 
 export const Route = createFileRoute('/concurso/$numero/')({
   loader: ({ params }) => resolveDrawPage(params.numero),
-  head: ({ loaderData }) => {
-    if (!loaderData) return { meta: [{ title: 'Concurso não encontrado' }], links: [] };
+  head: ({ loaderData, match }) => {
+    if (!loaderData) return missingPageHead(match.error, 'Concurso não encontrado');
     const { draw, megaDaViradaEdition } = loaderData;
     const date = formatDate(draw.drawDate);
     const dezenas = draw.numbers.map(dezena);
@@ -238,7 +238,7 @@ export function DrawResultPageView({ page }: { page: DrawPage }): React.JSX.Elem
         <TableFrame label={`Premiação do concurso ${contest}`}>
           <table className={tableClass}>
             <caption className="sr-only">Premiação do concurso {contest}</caption>
-            <TableColumns widths={['w-[23%] sm:w-[36%]', 'w-[40%] sm:w-[33%]', 'w-[37%] sm:w-[31%]']} />
+            <TableColumns widths={['w-[22%] sm:w-[36%]', 'w-[30%] sm:w-[33%]', 'w-[48%] sm:w-[31%]']} />
             <thead>
               <tr>
                 <th scope="col" className={thClass}>

@@ -13,7 +13,6 @@ allowBuilds:
   esbuild: true
   workerd: true
   sharp: true
-  unrs-resolver: true
 # Pins de segurança contra vulnerabilidades transitivas (ver docs/SECURITY.md,
 # "Overrides de dependências"). Migrados do package.json "overrides" (formato
 # npm/Bun), que o pnpm ignora silenciosamente.
@@ -29,7 +28,6 @@ overrides:
   'semver@7': '>=7.8.6 <8'
   # GHSA-wp8c-jm64-5g84 (<8.1.1), via @types/jsdom.
   parse5: '>=8.1.1 <9'
-  'fflate@0.7': '>=0.7.5 <0.8'
   # libvips CVEs herdadas (GHSA-f88m-g3jw-g9cj), GHSA-rgj7-g3m4-5g8c (<0.35.4) e GHSA-wq5f-xc86-pv6w (<0.35.5).
   sharp: '>=0.35.5'
   # <8: Babel 8 e um major breaking/ESM-only; consumidores transitivos pedem 7.x.
@@ -40,8 +38,6 @@ overrides:
   'conf>ajv': '>=8.17.1'
   # ajv-formats 3 também precisa da API ajv 8; não aplicar o pin ESLint 6.
   'ajv-formats>ajv': '>=8.17.1'
-  'schema-utils>ajv': '>=8.17.1'
-  'ajv-keywords@5>ajv': '>=8.17.1'
   # cssstyle/dom-selector aceitam 3.x; o patch de sintaxe exige >=3.2.1.
   css-tree: '>=3.2.1 <4'
   # GHSA-w5vr-8v7q-w6rv: <2.11.0.
@@ -63,14 +59,12 @@ overrides:
   js-yaml: '>=4.3.2 <5'
   minimatch: 3.1.4
   picomatch: '>=2.3.2'
-  # GHSA-2v37-7h3g-55p8: nanoid <3.3.18 entra via next>postcss. 3.3.18 é
+  # GHSA-2v37-7h3g-55p8: nanoid <3.3.18 entra via postcss. 3.3.18 é
   # compatível com o range ^3.3 pedido pelo postcss.
   nanoid: '>=3.3.18 <4'
-  postcss: '>=8.5.23'
-  rollup: 4.68.2
+  postcss: '>=8.5.35'
   ws: '>=8.23.0'
   cross-spawn: '>=7.1.0'
-  terser: '>=5.51.3'
 patchedDependencies:
   minimatch@3.1.4: patches/minimatch@3.1.4.patch
 # Each exception is proved against the installed dependency by

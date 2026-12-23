@@ -31,7 +31,6 @@ const LANES: readonly (readonly Check[])[] = [
   runtime('worker'),
   runtime('scheduler'),
   runtime('transport'),
-  runtime('retained-data'),
   runtime('database-persistence'),
   [run('doctor', 'bun', 'run', 'doctor', '--', '-y', '--no-telemetry', '--blocking', 'error')],
   [run('lint', 'bun', 'run', 'lint')],

@@ -8,7 +8,7 @@ const NOT_IN_ARCHIVO = new Set(['≤', '≥']);
 it('the font subset covers every character in the text the site prints', () => {
   const extra = /EXTRA = "(.*)"/.exec(readFileSync('scripts/fonts/subset.py', 'utf8'))?.[1];
   const covered = new Set(extra?.replace('\\u00a0', '\u00a0'));
-  const files = execFileSync('git', ['ls-files', 'src/routes', 'src/components', 'components', 'lib/i18n.ts'], {
+  const files = execFileSync('git', ['ls-files', 'src/routes', 'src/components', 'components', 'lib/i18n.ts', 'lib/i18n-generator.ts'], {
     encoding: 'utf8',
   });
   const missing = new Set<string>();

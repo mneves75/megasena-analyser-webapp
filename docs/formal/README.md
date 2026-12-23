@@ -8,7 +8,7 @@ progresso sob interleavings. Cada `.cfg` define os limites e as propriedades do 
 | --- | --- |
 | `EdgeCache` | Duas leituras concorrentes, revisão que pode diminuir após restauração, janela de frescor, bypass e armazenamento. Cada requisição modela até um motivo de bypass ou defeito de resposta. O teste TypeScript combina os motivos e percorre as transições do ponteiro. O Cache API não oferece comparação e gravação atômicas entre isolates. A fusão modelada compara confirmações observadas. |
 | `IngestionScheduler` | Entrega do alarme nativo (que o consome), atualização iniciada à mão, ativação, adoção de alarme anterior ao journal, reentrega antecipada, reserva antes de I/O, término, interrupção e reativação. Os ticks representam relações de ordem e dias de oito unidades. A produção preserva o calendário UTC e usa atrasos de 5, 10 e 20 minutos. |
-| `CaixaFetchAndGenerator` | Respostas HTTP classificadas, inclusive 304 sem cópia local, atrasos de retry em unidades abstratas, rejeição de respostas obsoletas do formulário e busca limitada de apostas únicas. O progresso pressupõe que uma transição continuamente habilitada acabe sendo executada. |
+| `CaixaFetchAndGenerator` | Respostas HTTP classificadas, atrasos de retry em unidades abstratas e rejeição de respostas obsoletas do formulário. O progresso pressupõe que uma transição continuamente habilitada acabe sendo executada. |
 
 O limite de requisições não tem máquina própria: é uma contagem em SQL por visitante e
 janela, verificada por propriedade em `tests/properties/rate-limit.property.test.ts`.

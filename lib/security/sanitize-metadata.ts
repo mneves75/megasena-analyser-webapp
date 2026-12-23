@@ -1,13 +1,7 @@
 const REDACTION_KEY_PATTERN = /(authorization|token|secret|password|cookie|set-cookie)/i;
-const DEFAULT_MAX_DEPTH = 4;
-const DEFAULT_MAX_ARRAY_ITEMS = 25;
-const DEFAULT_MAX_STRING_LENGTH = 500;
-
-export interface MetadataSanitizerOptions {
-  maxDepth?: number;
-  maxArrayItems?: number;
-  maxStringLength?: number;
-}
+const MAX_DEPTH = 4;
+const MAX_ARRAY_ITEMS = 25;
+const MAX_STRING_LENGTH = 500;
 
 function sanitizeString(value: string, maxLength: number): string {
   const normalized = value.replace(/[\r\n\t]/g, ' ');
@@ -18,8 +12,7 @@ function sanitizeMetadataValue(
   key: string,
   value: unknown,
   depth: number,
-  seen: WeakSet<object>,
-  options: Required<MetadataSanitizerOptions>
+  seen: WeakSet<object>
 ): unknown {
   if (typeof value === 'undefined') {
     return undefined;
@@ -30,7 +23,7 @@ function sanitizeMetadataValue(
   }
 
   if (typeof value === 'string') {
-    return sanitizeString(value, options.maxStringLength);
+    return sanitizeString(value, MAX_STRING_LENGTH);
   }
 
   if (value === null || typeof value === 'boolean') {
@@ -45,14 +38,14 @@ function sanitizeMetadataValue(
     return value.toString();
   }
 
-  if (depth >= options.maxDepth) {
+  if (depth >= MAX_DEPTH) {
     return '[TRUNCATED]';
   }
 
   if (Array.isArray(value)) {
     return value
-      .slice(0, options.maxArrayItems)
-      .map((item, index) => sanitizeMetadataValue(String(index), item, depth + 1, seen, options))
+      .slice(0, MAX_ARRAY_ITEMS)
+      .map((item, index) => sanitizeMetadataValue(String(index), item, depth + 1, seen))
       .filter((item) => typeof item !== 'undefined');
   }
 
@@ -64,7 +57,7 @@ function sanitizeMetadataValue(
 
     const sanitized: Record<string, unknown> = {};
     for (const [childKey, childValue] of Object.entries(value as Record<string, unknown>)) {
-      const sanitizedValue = sanitizeMetadataValue(childKey, childValue, depth + 1, seen, options);
+      const sanitizedValue = sanitizeMetadataValue(childKey, childValue, depth + 1, seen);
       if (typeof sanitizedValue !== 'undefined') {
         sanitized[childKey] = sanitizedValue;
       }
@@ -74,24 +67,17 @@ function sanitizeMetadataValue(
     return sanitized;
   }
 
-  return sanitizeString(String(value), options.maxStringLength);
+  return sanitizeString(String(value), MAX_STRING_LENGTH);
 }
 
 export function sanitizeStructuredMetadata(
-  metadata: Record<string, unknown> | undefined,
-  sanitizerOptions: MetadataSanitizerOptions = {}
+  metadata: Record<string, unknown> | undefined
 ): Record<string, unknown> | null {
   if (!metadata) {
     return null;
   }
 
-  const options: Required<MetadataSanitizerOptions> = {
-    maxDepth: sanitizerOptions.maxDepth ?? DEFAULT_MAX_DEPTH,
-    maxArrayItems: sanitizerOptions.maxArrayItems ?? DEFAULT_MAX_ARRAY_ITEMS,
-    maxStringLength: sanitizerOptions.maxStringLength ?? DEFAULT_MAX_STRING_LENGTH,
-  };
-
-  const sanitized = sanitizeMetadataValue('metadata', metadata, 0, new WeakSet<object>(), options);
+  const sanitized = sanitizeMetadataValue('metadata', metadata, 0, new WeakSet<object>());
   if (!sanitized || typeof sanitized !== 'object' || Array.isArray(sanitized)) {
     return null;
   }

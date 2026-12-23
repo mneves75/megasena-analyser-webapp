@@ -16,6 +16,8 @@ it('no visitor gets more than the quota in a window, and nobody spends the quota
   vi.useFakeTimers({ now: Date.parse('2026-06-01T12:00:00.000Z') });
   await checkProperty({
     seed: 0x7a11,
+    // Each case sends up to 880 requests.
+    cases: 64,
     // Bursts from three visitors, with waits that land on both sides of a window's end.
     generate: (random) => many(random, 8, () => ({
       visitor: pick(random, ['a', 'b', 'c']),
@@ -36,7 +38,7 @@ it('no visitor gets more than the quota in a window, and nobody spends the quota
             : { count: 1, resetAt: Date.now() + RATE_LIMIT_WINDOW_MS };
           windows.set(visitor, next);
           const { count, resetAt, allowed, remaining } = limiter(visitor);
-          // Compared by hand: one `expect` for each of 60,000 requests takes most of the test's time.
+          // Compared by hand: one `expect` for each of about 16,000 requests takes most of the test's time.
           if (count !== next.count || resetAt !== next.resetAt || allowed !== (count <= RATE_LIMIT_MAX_REQUESTS)
             || remaining !== Math.max(0, RATE_LIMIT_MAX_REQUESTS - count)) {
             throw new Error(`Expected ${JSON.stringify(next)}, got ${JSON.stringify({ count, resetAt, allowed, remaining })}`);

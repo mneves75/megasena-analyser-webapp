@@ -33,7 +33,7 @@ Nas chaves abaixo:
 | Invalidação | Implícita: nova revisão ou novo build mudam a chave |
 | Misses concorrentes | Cada miss renderiza e grava (sem coalescência); o último `put` vence, com conteúdo idêntico |
 | Falha da origem | Não-200 não é armazenado; falha de lookup/revisão renderiza sem cache |
-| Bypass | Método ≠ GET, `Authorization`, `Cookie`, `Range`, `If-*`, headers de navegação de framework, `_rsc` |
+| Bypass | Método ≠ GET, `Authorization`, `Cookie`, `Range`, `If-*`, headers de navegação de framework |
 
 ## Classe B — HTML de arquivo
 

@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { getDatabase } from '@/lib/db';
 import { deleteExpired, retentionCutoff } from '@/lib/retention';
 
-// tests/scripts/prune-retention.test.ts covers defaults, dry runs and options of both tables.
+// tests/cloudflare/database-runtime.ts runs both tables through the Durable Object.
 it('deletes rows strictly older than the ISO cutoff and keeps the row at it', () => {
   const db = getDatabase();
   const now = Date.parse('2026-06-01T12:00:00.000Z');

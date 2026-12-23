@@ -178,7 +178,7 @@ function PairsTable({
                 <DezenaLink number={pair.pair[1]} />
               </th>
               <td className={cn(cellClass, 'text-right')}>{formatNumber(pair.frequency)}</td>
-              <td aria-hidden className={cn(cellClass, 'align-middle')}>
+              <td aria-hidden className={cn(cellClass, 'align-middle!')}>
                 <Bar value={pair.frequency} max={max} />
               </td>
               <td className={cn(cellClass, 'text-right')}>{fixedDecimal(pair.correlation, 2)}</td>

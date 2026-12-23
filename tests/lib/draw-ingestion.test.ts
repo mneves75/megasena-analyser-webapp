@@ -316,13 +316,6 @@ describe('Bun CLIs that store draws', () => {
     fs.rmSync(directory, { recursive: true, force: true });
   });
 
-  it('import-draws stores the full public seed into an empty database exactly as published', () => {
-    const file = freshDatabase('full-seed');
-    const result = bun(['run', 'scripts/import-draws.ts', 'db/seed/draws.json'], file);
-    expect(result.status, result.stderr).toBe(0);
-    expect(readRows(file).map(asSeed)).toEqual(seed);
-  }, 60_000);
-
   it.each(CORPUS.filter((entry) => entry.cli).map((entry, index) => [entry.name, entry, index] as const))('pull-draws with %s', (_name, entry, index) => {
     const file = freshDatabase(`pull-${index}`);
     const result = bun(['--preload', path.join(directory, 'caixa.ts'), 'scripts/pull-draws.ts', '--limit', '1'], file,

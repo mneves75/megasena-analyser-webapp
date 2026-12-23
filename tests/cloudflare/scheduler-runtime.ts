@@ -76,10 +76,14 @@ async function assertHealthScheduler(enabled: boolean, nextAlarmAt: number | nul
 try {
   const initial = await state();
   assert(initial.alarm !== null && initial.schedule !== null, 'first activation must persist and arm an autonomous refresh');
-  // No HTTP/RPC traffic during this wait: workerd itself must deliver the alarm.
-  await new Promise(resolve => setTimeout(resolve, 2500));
+  // No HTTP/RPC traffic until the source is called: workerd itself must deliver the alarm.
+  const alarmDeadline = Date.now() + 30_000;
+  const pause = () => new Promise(resolve => setTimeout(resolve, 50));
+  while (sourceCalls === 0 && Date.now() < alarmDeadline) await pause();
+  assert(sourceCalls === 1, 'the alarm must call the source without incoming traffic');
+  while ((await state()).ingestion?.status === 'running' && Date.now() < alarmDeadline) await pause();
   const success = await state();
-  assert(sourceCalls === 1 && success.draws === seed.length + 1 && success.ingestion?.status === 'success', 'real alarm must fetch and append without incoming traffic');
+  assert(sourceCalls === 1 && success.draws === seed.length + 1 && success.ingestion?.status === 'success', 'real alarm must fetch once and append');
   assertDaily(success);
   const afterSuccess = await assertHealthScheduler(true, success.alarm);
   assert(afterSuccess?.status === 'success' && afterSuccess.completedAt !== null, 'health must report a finished refresh');
@@ -241,6 +245,9 @@ try {
   await restart('1', 'build-2');
   assert((await state('/status?object=behind')).draws === seed.length, 'a new build must add the draws the database lacks');
   assert((await state('/status?object=conflict')).draws === seed.length - 3, 'a seed that conflicts must add nothing and keep the site up');
+  await state(`/lose-draws?object=conflict&date=${seed.at(-7)!.date}`);
+  await restart('1', 'build-2');
+  assert((await state('/status?object=conflict')).draws === seed.length, 'a refused seed must be tried again by the same build');
   const evidence = { pass: true, seedCatchUp: true, overlapKeepsAlarm: true, badPayloadRetry: true, autonomousAlarm: true, dailyAfterSuccess: true, dailyAfterExhaustion: true,
     restartPreservesRetry: true, interruptedNetworkRecovery: true, duplicateControl: true,
     storageFailureRollback: true, sqliteFailureEscapes: true, utcDayBoundaries: true,

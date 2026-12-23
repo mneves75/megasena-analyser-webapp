@@ -9,33 +9,22 @@ export { runWithLogSink } from './log-context';
 
 export type LogSink = (entry: LogEntry) => void;
 
-const logSinks: LogSink[] = [];
-
-export function registerLogSink(sink: LogSink): void {
-  logSinks.push(sink);
-}
-
-function emitToSinks(entry: LogEntry): void {
-  const scopedSink = getScopedLogSink();
-  for (const sink of scopedSink ? [scopedSink] : logSinks) {
-    try {
-      sink(entry);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      console.warn('[logger] log sink failed', { message });
-    }
+function emitToSink(entry: LogEntry): void {
+  try {
+    getScopedLogSink()?.(entry);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn('[logger] log sink failed', { message });
   }
 }
 
-type LogLevel = 'debug' | 'info' | 'warn' | 'error';
+type LogLevel = 'info' | 'warn' | 'error';
 
 export interface LogEntry {
   event: string;
   level: LogLevel;
   timestamp: string;
   requestId?: string;
-  sessionId?: string;
-  userId?: string;
   route?: string;
   userAgent?: string;
   launchStage?: string;
@@ -99,8 +88,6 @@ class Logger {
   private log(level: LogLevel, event: string, context?: Record<string, unknown>, error?: unknown): void {
     const {
       requestId,
-      sessionId,
-      userId,
       route,
       endpoint,
       userAgent,
@@ -118,12 +105,6 @@ class Logger {
 
     if (typeof requestId === 'string') {
       entry.requestId = requestId;
-    }
-    if (typeof sessionId === 'string') {
-      entry.sessionId = sessionId;
-    }
-    if (typeof userId === 'string') {
-      entry.userId = userId;
     }
     if (typeof route === 'string') {
       entry.route = route;
@@ -167,18 +148,11 @@ class Logger {
       };
     }
 
-    if (level !== 'debug' || this.isDebugEnabled) {
-      emitToSinks(entry);
-    }
+    emitToSink(entry);
 
     const formatted = this.safeJsonStringify(entry);
 
     switch (level) {
-      case 'debug':
-        if (this.isDebugEnabled) {
-          console.debug(formatted);
-        }
-        break;
       case 'info':
         console.log(formatted);
         break;
@@ -189,10 +163,6 @@ class Logger {
         console.error(formatted);
         break;
     }
-  }
-
-  debug(event: string, context?: Record<string, unknown>): void {
-    this.log('debug', event, context);
   }
 
   info(event: string, context?: Record<string, unknown>): void {

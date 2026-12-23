@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { absoluteUrl } from '@/lib/seo/metadata';
 import { formatDate, formatNumber } from '@/lib/utils';
-import { loadArchiveIndex } from '@/src/lib/archive';
+import { loadArchiveIndex, orWait } from '@/src/lib/archive';
 import { dezena, joinPtBr, senaOutcome } from '@/src/lib/format';
 
 export async function renderLlmsResponse(): Promise<Response> {
@@ -67,5 +67,5 @@ export async function renderLlmsResponse(): Promise<Response> {
 }
 
 export const Route = createFileRoute('/llms.txt')({
-  server: { handlers: { GET: renderLlmsResponse } },
+  server: { handlers: { GET: () => orWait(renderLlmsResponse) } },
 });
