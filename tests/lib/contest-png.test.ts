@@ -8,20 +8,20 @@ const draw = { contestNumber: 25, drawDate: '2000-02-29', numbers: [1, 4, 17, 32
   prizeSena: 1_456_895.12, accumulated: false };
 
 describe('PNG social cards', () => {
-  it('renders deterministic, decodable RGBA with six badge centers', async () => {
+  it('renders deterministic, decodable palette images with six badge centers', async () => {
     const png = await renderContestOgPng(draw);
     expect(png).toEqual(await renderContestOgPng(draw));
     const decoded = await decodePng(png);
     expect([decoded.width, decoded.height]).toEqual([1200, 630]);
-    expect(decoded.pixel(0, 0)).toEqual([4, 77, 60, 255]);
-    expect(decoded.pixel(0, 190)).toEqual([0, 168, 107, 255]);
-    expect(decoded.pixel(0, 400)).toEqual([255, 255, 255, 255]);
+    expect(decoded.pixel(0, 0)).toEqual([4, 77, 60]);
+    expect(decoded.pixel(0, 190)).toEqual([0, 168, 107]);
+    expect(decoded.pixel(0, 400)).toEqual([255, 255, 255]);
     for (const x of [140, 324, 508, 692, 876, 1060]) {
-      expect(decoded.pixel(x, 251)).toEqual([0, 168, 107, 255]);
-      expect(decoded.pixel(x, 257)).toEqual([4, 77, 60, 255]);
+      expect(decoded.pixel(x, 251)).toEqual([0, 168, 107]);
+      expect(decoded.pixel(x, 257)).toEqual([4, 77, 60]);
     }
     expect(png).not.toEqual(await renderContestOgPng({ ...draw, prizeSena: null, accumulated: true, isMegaDaVirada: true }));
-    png[50] = png[50]! ^ 1;
+    png[80] = png[80]! ^ 1;
     expect(() => inspectPng(png)).toThrow('IDAT');
   });
 

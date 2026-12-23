@@ -4,7 +4,7 @@ import { renderContestOgPng } from '@/lib/og/contest-png';
 import { inspectPng } from '../lib/png-inspection';
 import { checkProperty, integer, lotteryNumbers } from './check-property';
 
-it('encodes valid RGBA chunks and renders the same draw identically', () =>
+it('encodes valid palette chunks and renders the same draw identically', () =>
   checkProperty({
     seed: 0x90c6,
     generate: random => ({ contestNumber: integer(random, 1, 999_999), drawDate: '2000-02-29',

@@ -17,20 +17,17 @@ const PNG_SIGNATURE = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
 const NOTICE = 'Jogos oficiais têm sorteio aleatório — sem previsão garantida';
 const textEncoder = new TextEncoder();
 
-const littleEndian = new Uint8Array(Uint32Array.of(1).buffer)[0] === 1;
-function rgba(rgb: number): number {
-  const red = rgb >>> 16;
-  const green = (rgb >>> 8) & 255;
-  const blue = rgb & 255;
-  return littleEndian
-    ? (255 << 24) | (blue << 16) | (green << 8) | red
-    : (rgb << 8) | 255;
-}
-
-const PETROL = rgba(0x044d3c);
-const EMERALD = rgba(0x00a86b);
-const PALE_GREEN = rgba(0xb6f5d7);
-const WHITE = rgba(0xffffff);
+// Palette positions; every image uses only these four colors.
+const WHITE = 0;
+const PETROL = 1;
+const EMERALD = 2;
+const PALE_GREEN = 3;
+const PALETTE = Uint8Array.of(
+  0xff, 0xff, 0xff,
+  0x04, 0x4d, 0x3c,
+  0x00, 0xa8, 0x6b,
+  0xb6, 0xf5, 0xd7,
+);
 
 // Five bits per row, one glyph per character. Accent marks use two extra rows.
 const GLYPHS: Readonly<Record<string, readonly number[]>> = {
@@ -78,22 +75,21 @@ const MARKS: Readonly<Record<string, readonly number[]>> = {
   '\u0327': [4, 8], // cedilla
 };
 
+/** One byte per pixel, laid out as PNG scanlines: each row starts with filter byte 0. */
 class Raster {
-  private readonly pixels: Uint32Array<ArrayBuffer>;
-  private readonly rowChanges: Uint8Array;
+  private readonly scanlines: Uint8Array<ArrayBuffer>;
+  private readonly stride: number;
 
   constructor(readonly width: number, readonly height: number, background: number) {
-    this.pixels = new Uint32Array(width * height).fill(background);
-    this.rowChanges = new Uint8Array(height);
-    this.rowChanges[0] = 1;
+    this.stride = width + 1;
+    this.scanlines = new Uint8Array(this.stride * height).fill(background);
+    for (let row = 0; row < height; row++) this.scanlines[row * this.stride] = 0;
   }
 
   rect(x: number, y: number, width: number, height: number, color: number): void {
-    this.rowChanges[y] = 1;
-    this.rowChanges[y + height] = 1;
     for (let row = y; row < y + height; row++) {
-      const start = row * this.width + x;
-      this.pixels.fill(color, start, start + width);
+      const start = row * this.stride + 1 + x;
+      this.scanlines.fill(color, start, start + width);
     }
   }
 
@@ -134,50 +130,22 @@ class Raster {
   }
 
   async png(): Promise<Uint8Array<ArrayBuffer>> {
-    const stride = this.width * 4;
-    const rows = new Uint8Array((stride + 1) * this.height);
-    const bytes = new Uint8Array(this.pixels.buffer);
-    for (let y = 0; y < this.height; y++) {
-      const offset = y * (stride + 1);
-      if (this.rowChanges[y]) {
-        // Sub filter: solid horizontal runs become zeros as well. Most pixels
-        // match their left neighbor, so write only color transitions.
-        rows[offset] = 1;
-        const start = y * this.width;
-        rows.set(bytes.subarray(start * 4, start * 4 + 4), offset + 1);
-        let previous = this.pixels[start];
-        for (let x = 1; x < this.width; x++) {
-          const current = this.pixels[start + x];
-          if (current === previous) continue;
-          const source = (start + x) * 4;
-          const target = offset + 1 + x * 4;
-          for (let channel = 0; channel < 4; channel++) {
-            rows[target + channel] = bytes[source + channel]! - bytes[source + channel - 4]!;
-          }
-          previous = current;
-        }
-      } else {
-        // Within the same vertical run every byte matches the pixel above.
-        // PNG's Up filter encodes the row as zeros without another pixel copy.
-        rows[offset] = 2;
-      }
-    }
-
     const header = new Uint8Array(13);
     const view = new DataView(header.buffer);
     view.setUint32(0, this.width);
     view.setUint32(4, this.height);
-    header[8] = 8; // 8 bits per channel
-    header[9] = 6; // RGBA
+    header[8] = 8; // 8 bits per pixel
+    header[9] = 3; // palette index
 
     // PNG IDAT needs RFC 1950 zlib framing, including Adler-32.
     const { readable, writable } = new CompressionStream('deflate');
     const writer = writable.getWriter();
     const [compressed] = await Promise.all([
       new Response(readable).arrayBuffer(),
-      writer.write(rows).then(() => writer.close()),
+      writer.write(this.scanlines).then(() => writer.close()),
     ]);
-    const chunks = [PNG_SIGNATURE, chunk('IHDR', header), chunk('IDAT', new Uint8Array(compressed)), chunk('IEND', new Uint8Array())];
+    const chunks = [PNG_SIGNATURE, chunk('IHDR', header), chunk('PLTE', PALETTE),
+      chunk('IDAT', new Uint8Array(compressed)), chunk('IEND', new Uint8Array())];
     const result = new Uint8Array(chunks.reduce((size, part) => size + part.length, 0));
     let offset = 0;
     for (const part of chunks) {
