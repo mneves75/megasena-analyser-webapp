@@ -150,7 +150,7 @@ function PairsTable({
     <TableFrame label={caption}>
       <table className={tableClass}>
         <caption className="sr-only">{caption}</caption>
-        <TableColumns widths={['w-[19%] sm:w-[15%]', 'w-[22%] sm:w-[15%]', 'w-[17%] sm:w-[19%]', 'w-[15%] sm:w-[33%]', 'w-[27%] sm:w-[18%]']} />
+        <TableColumns widths={['w-[21%] sm:w-[15%]', 'w-[19%] sm:w-[15%]', 'w-[18%] sm:w-[19%]', 'w-[15%] sm:w-[33%]', 'w-[27%] sm:w-[18%]']} />
         <thead>
           <tr>
             <th scope="col" className={thClass}>
@@ -246,7 +246,7 @@ function StreakTable({
   return (
     <TableFrame labelledBy={labelId}>
       <table aria-labelledby={labelId} className={tableClass}>
-        <TableColumns widths={['w-[19%] sm:w-[16%]', 'w-[31%] sm:w-[33%]', 'w-[29%] sm:w-[31%]', 'w-[21%] sm:w-[20%]']} />
+        <TableColumns widths={['w-[21%] sm:w-[16%]', 'w-[30%] sm:w-[33%]', 'w-[29%] sm:w-[31%]', 'w-[20%]']} />
         <thead>
           <tr>
             <th scope="col" className={thClass}>
@@ -560,7 +560,7 @@ export function StatisticsPageView({ data, fresh }: StatisticsLoaderData): React
               <TableFrame label={pt.statistics.decades.title}>
                 <table className={tableClass}>
                   <caption className="sr-only">{pt.statistics.decades.title}</caption>
-                  <TableColumns widths={['w-[15%] sm:w-[12%]', 'hidden sm:table-column w-[16%]', 'w-[29%] sm:w-[19%]', 'w-[20%] sm:w-[16%]', 'w-[36%] sm:w-[37%]']} />
+                  <TableColumns widths={['w-[16%] sm:w-[12%]', 'hidden sm:table-column w-[16%]', 'w-[29%] sm:w-[19%]', 'w-[20%] sm:w-[16%]', 'w-[35%] sm:w-[37%]']} />
                   <thead>
                     <tr>
                       <th scope="col" className={thClass}>
@@ -913,7 +913,7 @@ export function StatisticsPageView({ data, fresh }: StatisticsLoaderData): React
               <TableFrame label={pt.statistics.patterns.title}>
                 <table className={tableClass}>
                   <caption className="sr-only">{pt.statistics.patterns.title}</caption>
-                  <TableColumns widths={['w-[46%] sm:w-[54%]', 'w-[24%] sm:w-[19%]', 'w-[30%] sm:w-[27%]']} />
+                  <TableColumns widths={['w-[42%] sm:w-[54%]', 'w-[26%] sm:w-[19%]', 'w-[32%] sm:w-[27%]']} />
                   <thead>
                     <tr>
                       <th scope="col" className={thClass}>

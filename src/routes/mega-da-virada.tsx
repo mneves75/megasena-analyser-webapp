@@ -228,7 +228,7 @@ export function MegaDaViradaPageView({
               <caption className="sr-only">
                 Resultados de todas as edições da Mega da Virada
               </caption>
-              <TableColumns widths={['w-[17%] sm:w-[11%]', 'w-[21%] sm:w-[11%]', 'hidden sm:table-column w-[14%]', 'w-[62%] sm:w-[29%]', 'hidden sm:table-column w-[14%]', 'hidden sm:table-column w-[21%]']} />
+              <TableColumns widths={['w-[19%] sm:w-[11%]', 'w-[25%] sm:w-[11%]', 'hidden sm:table-column w-[14%]', 'w-[56%] sm:w-[29%]', 'hidden sm:table-column w-[14%]', 'hidden sm:table-column w-[21%]']} />
               <thead>
                 <tr>
                   <th scope="col" className={thClass}>

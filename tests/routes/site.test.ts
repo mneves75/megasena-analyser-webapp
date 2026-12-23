@@ -24,8 +24,9 @@ const api = createTestApi({
   checkRateLimit: (clientId) => (clientId === 'unknown' ? unmetered : limiter)(clientId),
 });
 let peer: ApiPeer = { clientIp: null };
+let apiDown = false;
 vi.mock('@/lib/cloudflare/api-transport', () => ({
-  fetchApi: (path: string) => api.fetch(new Request(`https://api.internal${path}`), peer),
+  fetchApi: async (path: string) => apiDown ? new Response(null, { status: 500 }) : api.fetch(new Request(`https://api.internal${path}`), peer),
 }));
 
 const SITE = 'https://megasena-analyzer.com.br';
@@ -175,6 +176,16 @@ it.each([['/concurso/03006', '/concurso/3006'], ['/numeros/05', '/numeros/5']])(
     expect(redirect.options.href).toBe(canonical);
   }
 );
+
+it.each(['/concurso/3005', '/numeros/18', '/resultados/2026'])('%s says it failed, not that it does not exist, when the API is down', async (path) => {
+  apiDown = true;
+  try {
+    const page = await open(path);
+    expect([page.status, page.title, page.heading]).toEqual([500, 'Algo deu errado', 'Algo deu errado']);
+  } finally {
+    apiDown = false;
+  }
+});
 
 it('a visitor over the request limit is told to wait, not that the site broke', async () => {
   peer = { clientIp: '198.51.100.7' };

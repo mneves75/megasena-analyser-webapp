@@ -144,7 +144,7 @@ Restaurar volta também o contador de revisão usado nas chaves de cache, e um n
 
 1. Publique um build de produção com `DAILY_REFRESH_ENABLED` em `0`, editando `cloudflare.config.ts` (não há variável para isso). Ative o objeto, confirme em `/api/health` que `scheduler.enabled=false` e `scheduler.nextAlarmAt=null`, e retenha `refresh()` e importações.
 2. Restaure o Durable Object.
-3. **Depois** da restauração, publique uma `APP_VERSION` nova, que nunca serviu os dados anteriores, ainda com `DAILY_REFRESH_ENABLED=0`, e leve-a a 100% do tráfego antes de qualquer escrita.
+3. **Depois** da restauração, refaça as eliminações de titulares concluídas desde o ponto restaurado ([como enviar o lote](#pedidos-de-titulares-no-banco-do-worker)): a restauração traz esses registros de volta, e o lote não mexe em sorteios nem na revisão. Em seguida, publique uma `APP_VERSION` nova, que nunca serviu os dados anteriores, ainda com `DAILY_REFRESH_ENABLED=0`, e leve-a a 100% do tráfego antes de qualquer escrita.
 4. Só então publique com `DAILY_REFRESH_ENABLED=1` e retome as escritas. Esse build também acrescenta os concursos do seed que faltarem.
 
 ## Domínios

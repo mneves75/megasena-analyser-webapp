@@ -23,9 +23,10 @@ export function isRateLimited(error: unknown): error is ArchiveApiError {
   return error instanceof ArchiveApiError && error.status === 429;
 }
 
-/** The head of an archive page without data: it does not exist, or the visitor has to wait. */
+/** The head of an archive page without data: it does not exist, the visitor has to wait, or the API failed. */
 export function missingPageHead(error: unknown, notFound: string) {
-  return { meta: [{ title: isRateLimited(error) ? pt.errors.rateLimited.title : notFound }], links: [] };
+  const failure = isRateLimited(error) ? pt.errors.rateLimited : pt.errors.generic;
+  return { meta: [{ title: error instanceof Error ? failure.title : notFound }], links: [] };
 }
 
 /** For answers that are not pages: over the limit, the visitor waits, as on a page. */

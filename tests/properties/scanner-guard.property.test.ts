@@ -4,7 +4,7 @@ import { checkProperty, integer, pick } from './check-property';
 
 const probes = [
   '/wp-login.php', '/wp-admin', '/wp-content', '/wp-includes', '/xmlrpc.php',
-  '/.env', '/.git', '/phpmyadmin', '/cgi-bin', '/config.php', '/vendor/phpunit',
+  '/.env', '/.git', '/phpmyadmin', '/cgi-bin', '/config.php', '/vendor/phpunit', '/_serverFn',
 ];
 
 const applicationRoots = [

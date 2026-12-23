@@ -165,6 +165,9 @@ export class TestSeededData extends MegaSenaData {
   runQueries(queries: { sql: string; params: string[] }[]): void {
     for (const { sql, params } of queries) this.ctx.storage.sql.exec(sql, ...params);
   }
+  visitors(): string {
+    return this.ctx.storage.sql.exec('SELECT DISTINCT client_id_hash AS id FROM audit_logs ORDER BY id').toArray().map(({ id }) => id).join();
+  }
   /** Ends every current window, as the clock passing resetAt would. */
   expireRateLimitWindows(): void {
     this.ctx.storage.sql.exec('UPDATE rate_limit_windows SET reset_at = 0');
@@ -308,8 +311,10 @@ async function eraseSubject(
     return { auditRows, logRows };
   };
   const others = await visit(other);
+  const otherVisitor = await object.visitors();
   const everyone = await visit(subject);
   await object.runQueries(queries);
+  assert(await object.visitors() === otherVisitor, 'the erasure must leave the other visitor and nobody else');
   const { auditRows, logRows } = await object.status();
   return Response.json({ others, everyone, left: { auditRows, logRows } });
 }

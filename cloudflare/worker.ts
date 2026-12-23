@@ -170,7 +170,7 @@ const worker = {
           'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
         },
       });
-    } else if (isScannerProbePath(url.pathname) || url.pathname.startsWith('/_serverFn/')) {
+    } else if (isScannerProbePath(url.pathname)) {
       response = new Response('Not Found', {
         status: 404,
         headers: {

@@ -166,7 +166,7 @@ export function DashboardPageView({
               <caption className="px-4 py-3 text-left text-sm text-muted-foreground">
                 {pt.dashboard.hotNumbersCaption}
               </caption>
-              <TableColumns widths={['w-[20%]', 'w-[41%]', 'w-[39%]']} />
+              <TableColumns widths={['w-[21%] sm:w-[20%]', 'w-[40%] sm:w-[41%]', 'w-[39%]']} />
               <thead>
                 <tr>
                   <th scope="col" className={thClass}>
