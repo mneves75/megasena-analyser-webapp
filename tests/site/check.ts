@@ -57,14 +57,14 @@ function watch(): void {
   Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text: string) => { seen.copied = text; } } });
 }
 
-/** A new visitor on a page. `trouble` is all that went wrong until it is asked for: errors, requests to other sites, and things that moved. */
-async function visit(device: Device, path: string, { slow = false, ...options }: BrowserContextOptions & { slow?: boolean } = {}) {
+/** A new visitor. `trouble` is all that went wrong until it is asked for: errors, requests to other sites, and things that moved. */
+async function arrive(device: Device, { slow = false, ...options }: BrowserContextOptions & { slow?: boolean } = {}) {
   const context = await browser.newContext({ ...DEVICES[device], locale: 'pt-BR', reducedMotion: 'reduce', ...options });
   await context.addInitScript(watch);
   const page = await context.newPage();
   const complaints: string[] = [];
   page.on('console', (message) => {
-    if (message.type() === 'error' && path !== NO_PAGE) complaints.push(message.text());
+    if (message.type() === 'error' && message.location().url !== base + NO_PAGE) complaints.push(message.text());
   });
   page.on('pageerror', (error) => complaints.push(error.message));
   page.on('request', (request) => {
@@ -76,13 +76,21 @@ async function visit(device: Device, path: string, { slow = false, ...options }:
     await network.send('Network.setCacheDisabled', { cacheDisabled: true });
     await network.send('Network.emulateNetworkConditions', SLOW);
   }
-  await page.goto(base + path);
   const trouble = async () => [...complaints.splice(0), ...await page.evaluate(async () => {
     for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
     return (window as Watched).seen.shifts.splice(0);
   })];
   return { page, trouble, [Symbol.asyncDispose]: () => context.close() };
 }
+
+async function visit(device: Device, path: string, options?: BrowserContextOptions) {
+  const visitor = await arrive(device, options);
+  await visitor.page.goto(base + path);
+  return visitor;
+}
+
+/** Who has looked at a page and can look at another. A new browser page takes longer than the look itself. */
+const looking: Record<Device, Awaited<ReturnType<typeof arrive>>[]> = { phone: [], desktop: [] };
 
 /** What automated accessibility rules find: contrast, names, roles, target sizes and more. */
 async function inaccessible(page: Page): Promise<string[]> {
@@ -146,8 +154,9 @@ const movesWhileArriving = (page: Page) => page.evaluate(() => {
 const width = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth);
 
 test.concurrent.each([...PAGES, NO_PAGE].flatMap((path) => BOTH.map((device) => [path, device] as const)))('%s holds still, fits and reads well on a %s', async (path, device) => {
-  await using visitor = await visit(device, path, { slow: true });
+  const visitor = looking[device].pop() ?? await arrive(device, { slow: true });
   const { page, trouble } = visitor;
+  await page.goto(base + path);
   expect(await trouble()).toEqual([]);
   expect(await inaccessible(page)).toEqual([]);
   expect(await width(page)).toBeLessThanOrEqual(DEVICES[device].viewport.width);
@@ -158,6 +167,7 @@ test.concurrent.each([...PAGES, NO_PAGE].flatMap((path) => BOTH.map((device) => 
     await page.setViewportSize(DEVICES.phone.viewport);
   }
   expect(await movesWhileArriving(page)).toEqual([]);
+  looking[device].push(visitor);
 });
 
 test.concurrent('every page is one small answer', async () => {

@@ -9,7 +9,7 @@
     "lint": "oxlint --type-aware --deny-warnings",
     "typecheck": "tsc",
     "test": "bun test --coverage --timeout 60000",
-    "test:site": "bun test ./tests/site/check.ts --timeout 60000",
+    "test:site": "bun test ./tests/site/check.ts --timeout 60000 --max-concurrency 8",
     "build:cloudflare": "vite build --mode staging",
     "build:cloudflare:production": "vite build --mode production",
     "deploy:cloudflare:staging": "bun run build:cloudflare && cf deploy --prebuilt --mode staging",
