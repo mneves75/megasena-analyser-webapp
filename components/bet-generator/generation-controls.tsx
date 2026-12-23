@@ -33,7 +33,7 @@ function rovingKeyDown<T extends string>(
   refs: React.MutableRefObject<Array<HTMLButtonElement | null>>,
   onChange: (value: T) => void
 ): void {
-  let nextIndex: number | null = null;
+  let nextIndex: number;
 
   switch (event.key) {
     case 'ArrowRight':

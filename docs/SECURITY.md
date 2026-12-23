@@ -218,13 +218,13 @@ dentro de um laço de ponto fixo. A linha 3.x instalada aqui não tem esse
 otimizador: cada padrão expandido gera exatamente uma entrada. O pacote entra
 apenas pelas ferramentas de desenvolvimento (ESLint, `eslint-config-next`,
 React Doctor); `pnpm audit --prod` já era limpo. Saltar para a 11.x quebraria
-o ESLint 9.
+o `eslint-plugin-jsx-a11y`, que ainda pede a linha 3.
 
 `tests/security/minimatch.test.ts` prova, contra a cópia instalada, que a
 versão é a 3.1.4, que o código não contém o otimizador e que o padrão do
 advisory mantém uma única entrada em qualquer tamanho, com controle positivo de
 expansão de chaves. O controle negativo foi conferido no tarball da 10.2.6, que
-contém os marcadores. A exceção em `auditConfig.ignoreGhsas` cobre só esse
+contém os marcadores. A exceção em `audit.ignore` cobre só esse
 GHSA e roda depois de `bun run security:audit-exceptions`, como a de `braces`.
 Remova a exceção e o teste quando o override de `minimatch` sair ou mudar de
 major.

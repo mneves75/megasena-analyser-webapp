@@ -315,7 +315,7 @@ export class BetGenerator {
     // Pre-fetch candidate pools once for this generation session
     const pools = this.fetchCandidatePools();
 
-    let bets: Bet[] = [];
+    let bets: Bet[];
 
     switch (mode) {
       case BET_GENERATION_MODE.SIMPLE_ONLY:

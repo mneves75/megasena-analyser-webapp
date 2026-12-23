@@ -66,7 +66,7 @@ async function main(): Promise<void> {
       const captured = [...current.values()];
       current = null;
       const plans = captured.filter(entry => /^\s*(SELECT|WITH)\b/i.test(entry.sql)).map((entry) => {
-        let plan: string[] = [];
+        let plan: string[];
         try {
           plan = (prepare(`EXPLAIN QUERY PLAN ${entry.sql}`).all(...Array(countParams(entry.sql)).fill(1)) as { detail: string }[])
             .map(row => row.detail);

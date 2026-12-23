@@ -71,7 +71,7 @@ export class StatisticsEngine {
       });
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      throw new Error(`Failed to update number frequencies: ${errorMessage}`);
+      throw new Error(`Failed to update number frequencies: ${errorMessage}`, { cause: error });
     }
   }
 

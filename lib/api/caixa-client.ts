@@ -298,9 +298,9 @@ export class CaixaAPIClient {
     } catch (error) {
       if (error instanceof Error) {
         if (error.name === 'AbortError') {
-          throw new Error(`Request timeout after ${this.timeout}ms`);
+          throw new Error(`Request timeout after ${this.timeout}ms`, { cause: error });
         }
-        throw new Error(`Failed to fetch draw: ${error.message}`);
+        throw new Error(`Failed to fetch draw: ${error.message}`, { cause: error });
       }
       throw error;
     }
@@ -478,7 +478,8 @@ export class CaixaAPIClient {
         await this.delay(API_CONFIG.RATE_LIMIT_DELAY * 3);
         if (!options.allowPartial) {
           throw new Error(
-            `Failed to fetch complete draw range; contest ${contest} failed: ${errorMsg}`
+            `Failed to fetch complete draw range; contest ${contest} failed: ${errorMsg}`,
+            { cause: error }
           );
         }
       }

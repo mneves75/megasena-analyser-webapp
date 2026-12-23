@@ -55,9 +55,12 @@ export async function checkProperty<T>(options: {
         }
         if (!shrunk) break;
       }
-      throw new Error(`Property failed at seed 0x${options.seed.toString(16)}, case ${index}
+      const message = `Property failed at seed 0x${options.seed.toString(16)}, case ${index}
 Input: ${JSON.stringify(sample)}
-Shrunk: ${JSON.stringify(smallest)}`, { cause });
+Shrunk: ${JSON.stringify(smallest)}`;
+      // The cause is the shrunk input's failure, not the first one.
+      // eslint-disable-next-line preserve-caught-error
+      throw new Error(message, { cause });
     }
   }
 }

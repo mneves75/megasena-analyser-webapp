@@ -149,7 +149,8 @@ function initializeDatabase(): BunDatabase {
         'Database requires Bun runtime. This application must be run with Bun, not Node.js.\n' +
         'Install Bun: https://bun.sh\n' +
         'Run with: bun run dev\n' +
-        'Original error: ' + error.message
+        'Original error: ' + error.message,
+        { cause: error }
       );
     }
     throw error;
@@ -260,7 +261,7 @@ export function runMigrations(): void {
       } catch (error) {
         logger.migration(file, 'error');
         const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-        throw new Error(`Migration ${file} failed: ${errorMessage}`);
+        throw new Error(`Migration ${file} failed: ${errorMessage}`, { cause: error });
       }
     }
   }
