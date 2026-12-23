@@ -13,8 +13,10 @@ description: Project structure and where things live
   functions (`*.server.ts` dynamically imported inside `.handler()`), archive loader
   adapters, and CSP nonce utilities; `src/start.ts` & `src/router.tsx` configure
   TanStack Start & Router; `src/styles/globals.css` holds design tokens.
-  Links into archive routes set `preload={false}` (`ArchiveLink`) to avoid spending the
-  visitor's 100 req/min API quota on viewport preloads (see AGENTS.md).
+  Pages are finished HTML with no hydration: `src/server.tsx` renders them,
+  `src/client.ts` and `src/lib/site-controls.ts` run the site-wide controls
+  (`data-action`), and only the generator form is a React island. Links are plain
+  `<a href>` with no prefetch, so a visit does not spend the API rate limit.
 - `lib/api/handler.ts`: shared API contract; `server.ts` is its local Bun adapter (port 3201).
 - `cloudflare/worker.ts`: production and staging TanStack Start Worker with API calls
   through private `DATA` binding to `MegaSenaData` SQLite in `cloudflare/data-object.ts`.

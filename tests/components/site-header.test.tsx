@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 
 /**
  * SiteHeader active-link tests.
@@ -7,8 +7,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
  * Two layers:
  * 1. Unit tests for the pure isActivePath(pathname, href) matcher.
  * 2. Integration render assertions that the matcher drives aria-current="page"
- *    on the correct nav link (usePathname is mocked; ThemeToggle is stubbed to
- *    avoid pulling in the theme provider / window.matchMedia).
+ *    on the correct nav link (the router's pathname is mocked).
  *
  * Behavioural contract encoded here:
  * - The "/dashboard" link is active ONLY on exactly "/dashboard", never on its
@@ -19,29 +18,9 @@ import { fireEvent, render, screen } from '@testing-library/react';
 
 const mockUsePathname = vi.fn<() => string | null>(() => '/');
 
-vi.mock('@tanstack/react-router', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@tanstack/react-router')>();
-  const { createElement } = await import('react');
-  return {
-    ...actual,
-    Link: ({
-      to,
-      preload: _preload,
-      children,
-      ...rest
-    }: {
-      to: string;
-      preload?: unknown;
-      children: unknown;
-      [key: string]: unknown;
-    }) => createElement('a', { href: to, ...rest }, children),
-    useRouterState: ({ select }: { select: (s: { location: { pathname: string } }) => string }) =>
-      select({ location: { pathname: mockUsePathname() ?? '/' } }),
-  };
-});
-
-vi.mock('@/components/theme-toggle', () => ({
-  ThemeToggle: () => null,
+vi.mock('@tanstack/react-router', () => ({
+  useRouterState: ({ select }: { select: (s: { location: { pathname: string } }) => string }) =>
+    select({ location: { pathname: mockUsePathname() ?? '/' } }),
 }));
 
 import { SiteHeader, isActivePath } from '@/components/site-header';
@@ -115,18 +94,12 @@ describe('SiteHeader active link rendering', () => {
   });
 });
 
-describe('SiteHeader mobile menu', () => {
-  it('returns focus to the toggle when Escape closes the menu from inside it', () => {
-    mockUsePathname.mockReturnValue('/');
-    render(<SiteHeader />);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Abrir menu' }));
-    const [firstMenuLink] = screen.getAllByRole('link', { name: 'Resultados' }).slice(-1);
-    firstMenuLink!.focus();
-    fireEvent.keyDown(window, { key: 'Escape' });
-
-    const toggle = screen.getByRole('button', { name: 'Abrir menu' });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(document.activeElement).toBe(toggle);
-  });
+it('the menu button controls the popover that holds every link', () => {
+  mockUsePathname.mockReturnValue('/');
+  render(<SiteHeader />);
+  const menu = document.getElementById(
+    screen.getByRole('button', { name: 'Menu' }).getAttribute('popovertarget') ?? ''
+  );
+  expect(menu).toHaveAttribute('popover', 'auto');
+  expect(menu?.querySelectorAll('a')).toHaveLength(6);
 });

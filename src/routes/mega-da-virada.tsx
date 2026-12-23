@@ -1,5 +1,4 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { createServerFn } from '@tanstack/react-start';
 import { PageJsonLd } from '@/components/seo/page-json-ld';
 import { countNumbers, groupByCount } from '@/lib/analytics/mega-da-virada';
 import type { MegaDaViradaArchive } from '@/lib/api/archive-contract';
@@ -10,7 +9,6 @@ import { loadMegaDaVirada } from '@/src/lib/archive';
 import { countLabel, dezena, joinPtBr, senaOutcome } from '@/src/lib/format';
 import {
   AnswerSummary,
-  ArchiveLink,
   Breadcrumbs,
   DezenaChips,
   FactList,
@@ -43,8 +41,6 @@ const BREADCRUMBS: BreadcrumbItem[] = [
 ];
 
 type Edition = MegaDaViradaArchive['editions'][number];
-
-const getMegaDaViradaFn = createServerFn({ method: 'GET' }).handler(() => loadMegaDaVirada());
 
 function highest(
   editions: readonly Edition[],
@@ -125,7 +121,7 @@ function recordFacts(editions: readonly Edition[]): Fact[] {
 }
 
 export const Route = createFileRoute('/mega-da-virada')({
-  loader: () => getMegaDaViradaFn(),
+  loader: () => loadMegaDaVirada(),
   head: ({ loaderData }) => {
     const first = loaderData?.editions.at(-1);
     return buildPageMetadata({
@@ -210,12 +206,12 @@ export function MegaDaViradaPageView({
               <p className="tabular-nums text-muted-foreground">
                 Concurso {latest.draw.contestNumber} · {formatDate(latest.draw.drawDate)}
               </p>
-              <ArchiveLink
+              <a
                 href={`/concurso/${latest.draw.contestNumber}`}
                 className={inlineLinkClass}
               >
                 Ver prêmios e análise do concurso {latest.draw.contestNumber}
-              </ArchiveLink>
+              </a>
             </LatestDrawFigure>
           </section>
         ) : null}
@@ -260,12 +256,12 @@ export function MegaDaViradaPageView({
                       {edition}
                     </th>
                     <td className={cellClass}>
-                      <ArchiveLink
+                      <a
                         href={`/concurso/${draw.contestNumber}`}
                         className={inlineLinkClass}
                       >
                         {draw.contestNumber}
-                      </ArchiveLink>
+                      </a>
                     </td>
                     <td className={cn(cellClass, wideCellClass)}>{formatDate(draw.drawDate)}</td>
                     <td className={cn(cellClass, 'whitespace-nowrap')}>
@@ -305,13 +301,13 @@ export function MegaDaViradaPageView({
                   frequencyShadeClass(count, minCount, maxCount)
                 )}
               >
-                <ArchiveLink
+                <a
                   href={`/numeros/${number}`}
                   className="rounded-sm font-condensed text-xl font-semibold tabular-nums text-foreground underline-offset-4 hover:underline focus-ring"
                   aria-label={`Dezena ${dezena(number)}: saiu ${timesLabel(count)} na Mega da Virada`}
                 >
                   {dezena(number)}
-                </ArchiveLink>
+                </a>
                 <span aria-hidden className="text-xs tabular-nums">
                   {count}×
                 </span>
@@ -354,21 +350,21 @@ export function MegaDaViradaPageView({
         ))}
         <p>
           O último concurso de 2008 (
-          <ArchiveLink href="/concurso/1035" className={inlineLinkClass}>
+          <a href="/concurso/1035" className={inlineLinkClass}>
             concurso 1035
-          </ArchiveLink>
+          </a>
           , em 31/12/2008) não entra nesta lista: ninguém acertou as seis dezenas e o prêmio
           acumulou para o concurso 1036, como em um concurso comum.
         </p>
       </section>
 
       <nav aria-label="Mais resultados" className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-        <ArchiveLink href="/resultados" className={inlineLinkClass}>
+        <a href="/resultados" className={inlineLinkClass}>
           Arquivo de resultados
-        </ArchiveLink>
-        <ArchiveLink href="/numeros" className={inlineLinkClass}>
+        </a>
+        <a href="/numeros" className={inlineLinkClass}>
           Frequência de todos os números
-        </ArchiveLink>
+        </a>
       </nav>
     </div>
   );

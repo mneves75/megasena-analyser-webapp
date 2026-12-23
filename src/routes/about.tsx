@@ -1,4 +1,4 @@
-import { Link, createFileRoute } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import { PageJsonLd } from '@/components/seo/page-json-ld';
 import { PageTitle, proseClass } from '@/src/components/archive-ui';
 import { EdgeCacheable } from '@/src/components/edge-cacheable';
@@ -95,13 +95,13 @@ function AboutPage(): React.JSX.Element {
           <h2>Como calculamos as páginas de concursos e números</h2>
           <p>
             As páginas de{' '}
-            <Link to="/resultados" preload={false}>
+            <a href="/resultados">
               resultados
-            </Link>
+            </a>
             , de cada concurso e de cada{' '}
-            <Link to="/numeros" preload={false}>
+            <a href="/numeros">
               número de 1 a 60
-            </Link>{' '}
+            </a>{' '}
             são geradas a partir do mesmo banco de sorteios, com estas definições:
           </p>
           <ul>

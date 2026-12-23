@@ -1,5 +1,4 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { createServerFn } from '@tanstack/react-start';
 import { PageJsonLd } from '@/components/seo/page-json-ld';
 import {
   cn,
@@ -12,7 +11,6 @@ import {
 import type { NumberFrequency } from '@/lib/analytics/statistics';
 import { countLabel, dezena } from '@/src/lib/format';
 import {
-  ArchiveLink,
   DezenaChips,
   FactList,
   PageTitle,
@@ -23,6 +21,7 @@ import {
   TableFrame,
   cellClass,
   inlineLinkClass,
+  numberLinkClass,
   rankBy,
   tableClass,
   thClass,
@@ -39,13 +38,9 @@ import { buildPageMetadata } from '@/lib/seo/metadata';
 const senaPrize = (draw: RecentDraw): string =>
   draw.accumulated ? 'Acumulou' : formatCurrency(draw.prizeSena);
 
-const getDashboardDataFn = createServerFn({ method: 'GET' }).handler(async () => {
-  const { fetchDashboardData } = await import('@/src/lib/page-loaders.server');
-  return fetchDashboardData();
-});
 
 export const Route = createFileRoute('/dashboard/')({
-  loader: () => getDashboardDataFn(),
+  loader: async () => (await import('@/src/lib/page-loaders.server')).fetchDashboardData(),
   head: () =>
     buildPageMetadata({
       path: '/dashboard',
@@ -124,12 +119,12 @@ export function DashboardPageView({
                   {lastDraw.accumulated ? 'Acumulou' : formatCurrency(lastDraw.prizeSena)}
                 </dd>
               </dl>
-              <ArchiveLink
+              <a
                 href={`/concurso/${lastDraw.contestNumber}`}
                 className={cn('inline-block', inlineLinkClass)}
               >
                 Ganhadores e rateio do concurso {lastDraw.contestNumber}
-              </ArchiveLink>
+              </a>
             </LatestDrawFigure>
           </section>
         ) : null}
@@ -190,12 +185,12 @@ export function DashboardPageView({
                 {hotNumbers.map((hot: HotNumber) => (
                   <tr key={hot.number}>
                     <th scope="row" className={cellClass}>
-                      <ArchiveLink
+                      <a
                         href={`/numeros/${hot.number}`}
-                        className={cn(inlineLinkClass, 'font-condensed text-base font-semibold')}
+                        className={numberLinkClass}
                       >
                         {dezena(hot.number)}
-                      </ArchiveLink>
+                      </a>
                     </th>
                     <td className={cn(cellClass, 'text-right')}>{hot.recentOccurrences}</td>
                     <td className={cn(cellClass, 'text-right')}>
@@ -234,12 +229,12 @@ export function DashboardPageView({
               {recentDraws.map((draw: RecentDraw) => (
                 <tr key={draw.contestNumber}>
                   <th scope="row" className={cellClass}>
-                    <ArchiveLink
+                    <a
                       href={`/concurso/${draw.contestNumber}`}
                       className={inlineLinkClass}
                     >
                       {draw.contestNumber}
-                    </ArchiveLink>
+                    </a>
                     <span className={phoneLineClass}>{formatDate(draw.drawDate)}</span>
                   </th>
                   <td className={cn(cellClass, wideCellClass)}>{formatDate(draw.drawDate)}</td>

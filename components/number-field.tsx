@@ -1,4 +1,3 @@
-import { Link } from '@tanstack/react-router';
 import { cn } from '@/lib/utils';
 
 const ALL_NUMBERS = Array.from({ length: 60 }, (_, index) => index + 1);
@@ -66,9 +65,10 @@ export function NumberField({
                     'number-field-strike bg-primary font-semibold text-primary-foreground',
                     STRIKE_DELAYS[Math.min(strikeIndex, STRIKE_DELAYS.length - 1)]
                   )
-                : 'text-muted-foreground',
-              isRinged && 'ring-2 ring-primary ring-offset-2 ring-offset-card',
-              isRinged && !isStruck && 'font-semibold text-foreground'
+                : isRinged
+                  ? 'font-semibold text-foreground'
+                  : 'text-muted-foreground',
+              isRinged && 'ring-2 ring-primary ring-offset-2 ring-offset-card'
             )}
           >
             {dezena(number)}
@@ -83,15 +83,13 @@ export function NumberField({
             className="border-b border-r border-border bg-card p-[12%] text-[clamp(0.75rem,3.4cqw,1.375rem)]"
           >
             {isStruck && linked ? (
-              <Link
-                to="/numeros/$numero"
-                params={{ numero: String(number) }}
-                preload={false}
+              <a
+                href={`/numeros/${String(number)}`}
                 aria-label={`Dezena ${dezena(number)}: estatísticas`}
                 className="block rounded-full focus-ring focus-visible:ring-offset-card"
               >
                 {mark}
-              </Link>
+              </a>
             ) : (
               mark
             )}

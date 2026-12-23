@@ -1,4 +1,3 @@
-import { Link } from '@tanstack/react-router';
 import { APP_INFO } from '@/lib/constants';
 import { pt } from '@/lib/i18n';
 
@@ -41,13 +40,13 @@ export function Footer(): React.JSX.Element {
               {ARCHIVE_LINKS.map((link) => (
                 <li key={link.href}>
                   {/* Archive pages are full data renders: no viewport preload. */}
-                  <Link
-                    to={link.href}
+                  <a
+                    href={link.href}
                     {...(link.archive ? { preload: false as const } : {})}
                     className={linkClass}
                   >
                     {link.label}
-                  </Link>
+                  </a>
                 </li>
               ))}
             </ul>
@@ -60,9 +59,9 @@ export function Footer(): React.JSX.Element {
             <ul className={LINKS}>
               {LEGAL_LINKS.map((link) => (
                 <li key={link.href}>
-                  <Link to={link.href} className={linkClass}>
+                  <a href={link.href} className={linkClass}>
                     {link.label}
-                  </Link>
+                  </a>
                 </li>
               ))}
             </ul>

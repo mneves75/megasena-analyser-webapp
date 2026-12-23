@@ -1,32 +1,15 @@
-import { Link } from '@tanstack/react-router';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { ArchiveState, DrawRecord } from '@/lib/api/archive-contract';
 import type { BreadcrumbItem } from '@/lib/seo/schemas';
 import { cn, formatDate } from '@/lib/utils';
 import { countLabel, dezena, formatDateInBrasilia, frequencyBand } from '@/src/lib/format';
 import { Bar } from '@/components/figures';
 
-/**
- * Link into an archive route (/resultados, /concurso, /numeros). Preload is off:
- * these pages have no loading boundary, so a viewport preload renders the whole
- * page and spends one API call of the visitor's quota per visible link.
- */
-export function ArchiveLink({
-  href,
-  ...props
-}: Omit<ComponentProps<'a'>, 'href'> & { href: string }): React.JSX.Element {
-  return (
-    <Link
-      to={href as never}
-      preload={false}
-      {...(props as Omit<ComponentProps<typeof Link>, 'to' | 'preload'>)}
-    />
-  );
-}
-
 /** Standalone links (table cells, link rows): colour plus underline on hover. */
-export const inlineLinkClass =
-  'focus-ring rounded-sm font-medium text-primary underline-offset-4 hover:underline';
+const linkBaseClass = 'focus-ring rounded-sm text-primary underline-offset-4 hover:underline';
+export const inlineLinkClass = `${linkBaseClass} font-medium`;
+/** A dezena or contest number that is a link. */
+export const numberLinkClass = `${linkBaseClass} font-condensed text-base font-semibold`;
 
 /** Links inside running text are always underlined (WCAG 1.4.1: not colour alone). */
 export const textLinkClass =
@@ -62,12 +45,12 @@ export function Breadcrumbs({ items }: { items: readonly BreadcrumbItem[] }): Re
                 </span>
               ) : (
                 <>
-                  <ArchiveLink
+                  <a
                     href={item.url}
                     className={'focus-ring rounded-sm hover:text-foreground'}
                   >
                     {item.name}
-                  </ArchiveLink>
+                  </a>
                   <span aria-hidden className="text-border">
                     /
                   </span>
@@ -271,9 +254,9 @@ export function DrawsTable({
             {draws.map((draw) => (
               <tr key={draw.contestNumber}>
                 <th scope="row" className={cellClass}>
-                  <ArchiveLink href={`/concurso/${draw.contestNumber}`} className={inlineLinkClass}>
+                  <a href={`/concurso/${draw.contestNumber}`} className={inlineLinkClass}>
                     {draw.contestNumber}
-                  </ArchiveLink>
+                  </a>
                   <span className={phoneLineClass}>{formatDate(draw.drawDate)}</span>
                 </th>
                 <td className={cn(cellClass, wideCellClass)}>{formatDate(draw.drawDate)}</td>
@@ -310,7 +293,7 @@ export function FrequencyGrid({
       >
         {entries.map((entry) => (
           <li key={entry.number} className="border-b border-r border-border">
-            <ArchiveLink
+            <a
               href={`/numeros/${entry.number}`}
               className={cn(
                 'flex flex-col items-center gap-0.5 py-3 transition-colors hover:bg-primary hover:text-primary-foreground focus-ring-inset',
@@ -323,7 +306,7 @@ export function FrequencyGrid({
               <span className="text-xs tabular-nums">
                 {countLabel(entry.frequency, 'vez', 'vezes')}
               </span>
-            </ArchiveLink>
+            </a>
           </li>
         ))}
       </ul>
@@ -431,12 +414,12 @@ function RankedHead({ entry }: { entry: RankedEntry }): React.JSX.Element {
   return (
     <>
       <span className="w-6 text-right tabular-nums text-muted-foreground">{entry.rank}º</span>
-      <ArchiveLink
+      <a
         href={`/numeros/${entry.number}`}
-        className={cn(inlineLinkClass, 'font-condensed text-base font-semibold')}
+        className={numberLinkClass}
       >
         {dezena(entry.number)}
-      </ArchiveLink>
+      </a>
     </>
   );
 }
@@ -448,9 +431,9 @@ export function RandomnessNote({ children }: { children?: ReactNode }): React.JS
         <span className="font-semibold text-foreground">Nota. </span>
         {children ??
           'A Mega-Sena é aleatória: cada concurso é independente e nenhum dado histórico prevê o próximo resultado.'}{' '}
-        <Link to="/about" className={textLinkClass}>
+        <a href="/about" className={textLinkClass}>
           Como os dados são calculados
-        </Link>
+        </a>
       </p>
     </aside>
   );
@@ -476,20 +459,20 @@ export function Pager({
   return (
     <nav aria-label={label} className="grid gap-3 border-t-2 border-primary sm:grid-cols-2">
       {previous ? (
-        <ArchiveLink href={previous.href} className={linkClass}>
+        <a href={previous.href} className={linkClass}>
           <span className="text-xs text-muted-foreground">{previous.label}</span>
           <span className="font-condensed text-xl font-semibold tabular-nums">
             {previous.detail}
           </span>
-        </ArchiveLink>
+        </a>
       ) : (
         <span aria-hidden />
       )}
       {next ? (
-        <ArchiveLink href={next.href} className={cn(linkClass, 'sm:items-end sm:text-right')}>
+        <a href={next.href} className={cn(linkClass, 'sm:items-end sm:text-right')}>
           <span className="text-xs text-muted-foreground">{next.label}</span>
           <span className="font-condensed text-xl font-semibold tabular-nums">{next.detail}</span>
-        </ArchiveLink>
+        </a>
       ) : null}
     </nav>
   );

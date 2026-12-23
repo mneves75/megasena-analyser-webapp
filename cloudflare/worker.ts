@@ -18,6 +18,7 @@ interface WorkerEnv {
   DATA: DurableObjectNamespace<MegaSenaData>;
   ASSETS?: Fetcher;
   APP_VERSION?: string;
+  BUILD_ID?: string;
   DEPLOYMENT_STAGE?: string;
   ENVIRONMENT?: string;
 }
@@ -204,7 +205,7 @@ const worker = {
         request,
         () => renderPageWithSecurity(request, generateNonce(), secure),
         {
-          buildVersion: workerEnv.APP_VERSION ?? 'unknown',
+          buildVersion: `${workerEnv.APP_VERSION ?? 'unknown'}-${workerEnv.BUILD_ID ?? 'local'}`,
           // The repo-wide bun-types CacheStorage hides the Workers-only default cache.
           cache: (caches as unknown as { default: EdgeCache }).default,
           drawsVersion: () => database().drawsVersion(),

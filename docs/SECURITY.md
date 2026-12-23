@@ -14,7 +14,7 @@ O projeto usa CSP nonce-based em `cloudflare/worker.ts`, `src/lib/csp-nonce.ts` 
 
 - `script-src` de produção usa `nonce` + `strict-dynamic` e não usa `unsafe-inline`.
 - `style-src` de produção usa o mesmo `nonce`, não usa `unsafe-inline` e não libera hosts externos. Não há exceção `style-src-attr`: sem diretiva própria, os atributos `style` seguem `style-src`, que não aceita `unsafe-inline`. O HTML do servidor não renderiza `style=`.
-- `font-src` e `connect-src` aceitam só a própria origem (`font-src` também `data:`): a fonte `Archivo` é auto-hospedada em `public/fonts/` e só o servidor fala com a CAIXA.
+- `font-src` e `connect-src` aceitam só a própria origem (`font-src` também `data:`): a fonte `Archivo` vai embutida na folha de estilo (`src/styles/archivo.woff2`, por isso o `data:`) e só o servidor fala com a CAIXA.
 - O código do navegador não importa `zod` nem módulos server-only (`AsyncLocalStorage`, `lib/logger.ts`): o zod v4 testa `eval` ao carregar e a CSP, sem `unsafe-eval`, registra violação. Validação com zod fica nos handlers de servidor (`src/lib/*.server.ts`, `lib/api/`); `tests/components/client-bundle-boundary.test.tsx` guarda essa fronteira.
 - HSTS (`Strict-Transport-Security`) é aplicado em `cloudflare/worker.ts` somente para requisições HTTPS reais em produção (`ENVIRONMENT=production`).
 - JSON-LD passa pelos componentes em `components/seo/json-ld.tsx`, que aplicam nonce e escapam `<`, `>`, `&`, U+2028 e U+2029.
@@ -82,7 +82,7 @@ Resultado observado:
 | CSP estática/SRI | `s-maxage=31536000`, `x-nextjs-prerender: 1`                    | Falha; a página fica no estado "Carregando aplicação" por bloqueio de scripts inline do App Router | Rejeitada |
 | CSP nonce-based  | `private, no-cache, no-store` para páginas protegidas por nonce | Funciona sem violações CSP no navegador                                                            | Mantida   |
 
-A perda de cache estático é aceita porque a alternativa estrita quebra a aplicação com o runtime atual do App Router. Reavalie esta decisão somente quando o Next.js suportar este fluxo sem scripts inline de streaming, ou quando houver um teste E2E que prove hidratação completa sem `unsafe-inline`.
+A perda de cache estático é aceita porque a alternativa estrita quebra a aplicação com o runtime atual do App Router. Esta tabela é histórica (Next.js). Desde a versão 2.1.0 as páginas chegam prontas, sem hidratação: só o script de tema, o script do site e os dados estruturados usam o nonce, e `bun run perf:pages` falha se o navegador acusar qualquer violação de CSP.
 
 ## Headers da API Bun
 

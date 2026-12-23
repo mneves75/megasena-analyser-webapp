@@ -1,14 +1,12 @@
-import { Link, createFileRoute } from '@tanstack/react-router';
-import { createServerFn } from '@tanstack/react-start';
+import { createFileRoute } from '@tanstack/react-router';
 import { PageJsonLd } from '@/components/seo/page-json-ld';
-import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import type { HomeSnapshot, LatestDraw } from '@/src/lib/page-loaders.server';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { pt } from '@/lib/i18n';
 import { generateFAQSchema } from '@/lib/seo/schemas';
 import { buildPageMetadata } from '@/lib/seo/metadata';
 import {
-  ArchiveLink,
   PageTitle,
   RandomnessNote,
   SectionHeading,
@@ -56,13 +54,9 @@ const homeFaqs = [
   },
 ] as const;
 
-const getHomeSnapshot = createServerFn({ method: 'GET' }).handler(async () => {
-  const { fetchHomeSnapshot } = await import('@/src/lib/page-loaders.server');
-  return fetchHomeSnapshot();
-});
 
 export const Route = createFileRoute('/')({
-  loader: () => getHomeSnapshot(),
+  loader: async () => (await import('@/src/lib/page-loaders.server')).fetchHomeSnapshot(),
   head: () =>
     buildPageMetadata({
       path: '/',
@@ -111,9 +105,9 @@ export function HomePageView({ latestDraw, lastContestNumber, fresh }: HomeSnaps
               Desenvolvido para fins educacionais e recreativos, o sistema não possui nenhuma
               capacidade preditiva. A Mega-Sena é um jogo puramente aleatório onde cada sorteio é um
               evento independente.{' '}
-              <Link to="/terms" className={textLinkClass}>
+              <a href="/terms" className={textLinkClass}>
                 {pt.home.disclaimer.termsLinkLabel}
-              </Link>
+              </a>
             </p>
           </div>
 
@@ -143,12 +137,15 @@ export function HomePageView({ latestDraw, lastContestNumber, fresh }: HomeSnaps
 function HomeActions(): React.JSX.Element {
   return (
     <div className="grid grid-cols-2 gap-3 sm:flex">
-      <Button asChild size="lg">
-        <Link to="/dashboard">{pt.nav.accessDashboard}</Link>
-      </Button>
-      <Button asChild size="lg" variant="outline">
-        <Link to="/dashboard/generator">Gerar apostas</Link>
-      </Button>
+      <a href="/dashboard" className={buttonVariants({ size: 'lg' })}>
+        {pt.nav.accessDashboard}
+      </a>
+      <a
+        href="/dashboard/generator"
+        className={buttonVariants({ size: 'lg', variant: 'outline' })}
+      >
+        Gerar apostas
+      </a>
     </div>
   );
 }
@@ -174,18 +171,18 @@ function HomeLatestDraw({
         </dd>
       </dl>
       <p>
-        <ArchiveLink href={`/concurso/${draw.contestNumber}`} className={textLinkClass}>
+        <a href={`/concurso/${draw.contestNumber}`} className={textLinkClass}>
           Ganhadores e rateio do concurso {draw.contestNumber}
-        </ArchiveLink>
+        </a>
       </p>
     </>
   ) : (
     <p className="text-muted-foreground">
       Os dados do último sorteio estão temporariamente indisponíveis. Os resultados de todos os
       concursos continuam em{' '}
-      <ArchiveLink href="/resultados" className={textLinkClass}>
+      <a href="/resultados" className={textLinkClass}>
         Resultados
-      </ArchiveLink>
+      </a>
       .
     </p>
   );

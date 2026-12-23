@@ -1,7 +1,4 @@
-'use client';
-
 import { useState, useReducer, useEffect, useRef } from 'react';
-import { useServerFn } from '@tanstack/react-start';
 import { BudgetSelector, GenerationControls, BetList } from '@/components/bet-generator';
 import { type BetStrategy } from '@/lib/analytics/bet-generator.types';
 import {
@@ -13,15 +10,14 @@ import {
   INITIAL_GENERATOR_FORM_STATE,
   transitionGeneratorForm,
 } from '@/lib/state-machines/generator-fsm';
-import { generateBetsServerFn } from '@/src/lib/generator-actions';
-import { pt } from '@/lib/i18n';
+import { requestBets } from '@/src/lib/request-bets';
+import { generatorText } from '@/lib/i18n-generator';
 
 export function GeneratorForm(): React.JSX.Element {
   const [budget, setBudget] = useState<number>(50);
   const [strategy, setStrategy] = useState<BetStrategy>('balanced');
   const [mode, setMode] = useState<BetGenerationMode>(BET_GENERATION_MODE.OPTIMIZED);
   const [formState, dispatch] = useReducer(transitionGeneratorForm, INITIAL_GENERATOR_FORM_STATE);
-  const runGenerateBets = useServerFn(generateBetsServerFn);
 
   const isMountedRef = useRef(true);
   const nextRequestIdRef = useRef(0);
@@ -62,7 +58,7 @@ export function GeneratorForm(): React.JSX.Element {
     dispatch({ type: 'SUBMIT', requestId });
 
     try {
-      const data = await runGenerateBets({ data: { budget, strategy, mode } });
+      const data = await requestBets({ budget, strategy, mode });
       if (!isMountedRef.current) return;
 
       if ('error' in data) {
@@ -72,7 +68,7 @@ export function GeneratorForm(): React.JSX.Element {
       dispatch({ type: 'SUCCEED', requestId, result: data });
     } catch {
       if (!isMountedRef.current) return;
-      dispatch({ type: 'FAIL', requestId, message: pt.generatorForm.errorFallback });
+      dispatch({ type: 'FAIL', requestId, message: generatorText.errorFallback });
     }
   }
 
@@ -122,7 +118,7 @@ export function GeneratorForm(): React.JSX.Element {
             tabIndex={-1}
             className="mb-6 border-t-2 border-destructive pt-3 text-destructive focus-ring"
           >
-            <strong className="font-semibold">{pt.generatorForm.errorPrefix}:</strong> {formState.error}
+            <strong className="font-semibold">{generatorText.errorPrefix}:</strong> {formState.error}
           </div>
         )}
         {formState.result ? (

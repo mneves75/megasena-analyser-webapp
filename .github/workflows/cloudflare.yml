@@ -87,7 +87,6 @@ jobs:
           if-no-files-found: warn
 
   build-workers:
-    needs: [quality-security]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -107,6 +106,8 @@ jobs:
         run: pnpm install --frozen-lockfile --prefer-offline
       - name: Build staging Worker without deployment credentials
         run: bun run build:cloudflare
+      - name: Open every page in a browser and use its controls
+        run: bun x playwright install --with-deps --only-shell chromium && bun run perf:pages
       - name: Build production Worker without deployment credentials
         run: bun run build:cloudflare:production
       - name: Verify Worker startup and zero WASM

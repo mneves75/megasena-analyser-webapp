@@ -24,6 +24,8 @@ export default defineConfig(({ mode }) => {
       DATA: bindings.durableObject({ worker: name, exportName: 'MegaSenaData' }),
       IP_HASH_SECRET: bindings.secret(),
       APP_VERSION: bindings.text(pkg.version),
+      // Cached HTML names this build's hashed files, so it must not outlive the build.
+      BUILD_ID: bindings.text(Date.now().toString(36)),
       NODE_ENV: bindings.text('production'),
       ENVIRONMENT: bindings.text('production'),
       DEPLOYMENT_STAGE: bindings.text(isProduction ? 'production' : 'staging'),

@@ -1,5 +1,4 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { createServerFn } from '@tanstack/react-start';
 import { PageJsonLd } from '@/components/seo/page-json-ld';
 import type { NumberProfile } from '@/lib/api/archive-contract';
 import { buildPageMetadata } from '@/lib/seo/metadata';
@@ -12,7 +11,6 @@ import { resolveIntegerParam } from '@/src/lib/route-params';
 import {
   AnswerSummary,
   ArchiveFreshness,
-  ArchiveLink,
   Breadcrumbs,
   FactList,
   PageTitle,
@@ -28,12 +26,10 @@ import {
 } from '@/src/components/archive-ui';
 import { EdgeCacheable } from '@/src/components/edge-cacheable';
 
-const getNumberProfileFn = createServerFn({ method: 'GET' })
-  .validator((raw: { numero: string }) => raw)
-  .handler(async ({ data }): Promise<NumberProfile> => {
-    const number = resolveIntegerParam(data.numero, 1, 60, (value) => `/numeros/${value}`);
-    return loadNumberProfile(number);
-  });
+async function resolveNumberProfile(numero: string): Promise<NumberProfile> {
+  const number = resolveIntegerParam(numero, 1, 60, (value) => `/numeros/${value}`);
+  return loadNumberProfile(number);
+}
 
 function breadcrumbsFor(number: number): BreadcrumbItem[] {
   return [
@@ -59,7 +55,7 @@ function elapsedSince(draws: number): string {
 }
 
 export const Route = createFileRoute('/numeros/$numero')({
-  loader: ({ params }) => getNumberProfileFn({ data: { numero: params.numero } }),
+  loader: ({ params }) => resolveNumberProfile(params.numero),
   head: ({ loaderData }) => {
     if (!loaderData) return { meta: [{ title: 'Número não encontrado' }], links: [] };
     const { number, frequency, rank, lastAppearance, archive } = loaderData;
@@ -190,12 +186,12 @@ function NumberPage(): React.JSX.Element {
                 {appearances.map((appearance) => (
                   <tr key={appearance.contestNumber}>
                     <td className={cellClass}>
-                      <ArchiveLink
+                      <a
                         href={`/concurso/${appearance.contestNumber}`}
                         className={inlineLinkClass}
                       >
                         {appearance.contestNumber}
-                      </ArchiveLink>
+                      </a>
                     </td>
                     <td className={cellClass}>{formatDate(appearance.drawDate)}</td>
                   </tr>
@@ -230,12 +226,12 @@ function NumberPage(): React.JSX.Element {
                   key={companion.number}
                   className="flex items-baseline justify-between gap-4 border-b border-border py-2.5"
                 >
-                  <ArchiveLink
+                  <a
                     href={`/numeros/${companion.number}`}
                     className={cn(inlineLinkClass, 'font-condensed text-lg tabular-nums')}
                   >
                     {dezena(companion.number)}
-                  </ArchiveLink>
+                  </a>
                   <span className="tabular-nums text-muted-foreground">
                     {countLabel(companion.count, 'vez', 'vezes')}
                   </span>
@@ -269,15 +265,15 @@ function NumberPage(): React.JSX.Element {
       />
 
       <nav aria-label="Mais estatísticas" className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-        <ArchiveLink href="/numeros" className={inlineLinkClass}>
+        <a href="/numeros" className={inlineLinkClass}>
           Todos os números de 01 a 60
-        </ArchiveLink>
-        <ArchiveLink href="/dashboard/statistics" className={inlineLinkClass}>
+        </a>
+        <a href="/dashboard/statistics" className={inlineLinkClass}>
           Estatísticas detalhadas
-        </ArchiveLink>
-        <ArchiveLink href="/resultados" className={inlineLinkClass}>
+        </a>
+        <a href="/resultados" className={inlineLinkClass}>
           Resultados de todos os concursos
-        </ArchiveLink>
+        </a>
       </nav>
 
       <RandomnessNote>

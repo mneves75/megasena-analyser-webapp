@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
-import { createServerFn } from '@tanstack/react-start';
 import { Bar, Columns, n } from '@/components/figures';
 import { PageJsonLd } from '@/components/seo/page-json-ld';
 import { cn, formatCurrency, formatDate, formatDecimal, formatNumber } from '@/lib/utils';
@@ -15,7 +14,6 @@ import type { PrizeCorrelation } from '@/lib/analytics/prize-correlation';
 import { countLabel, dezena, formatDecimal as fixedDecimal, joinPtBr } from '@/src/lib/format';
 import {
   AnswerSummary,
-  ArchiveLink,
   FrequencyGrid,
   FactList,
   PageTitle,
@@ -25,6 +23,7 @@ import {
   TableFrame,
   cellClass,
   inlineLinkClass,
+  numberLinkClass,
   rankBy,
   tableClass,
   thClass,
@@ -36,10 +35,6 @@ import type { StatisticsLoaderData } from '@/src/lib/page-loaders.server';
 import { pt } from '@/lib/i18n';
 import { buildPageMetadata } from '@/lib/seo/metadata';
 
-const getStatisticsDataFn = createServerFn({ method: 'GET' }).handler(async () => {
-  const { fetchStatisticsData } = await import('@/src/lib/page-loaders.server');
-  return fetchStatisticsData();
-});
 
 const SECTION_SCROLL_MARGIN = 'scroll-mt-[calc(var(--app-header-height,4rem)_+_3.5rem)]';
 
@@ -111,12 +106,12 @@ function Disclosure({
 
 function DezenaLink({ number }: { number: number }): React.JSX.Element {
   return (
-    <ArchiveLink
+    <a
       href={`/numeros/${number}`}
-      className={cn(inlineLinkClass, 'font-condensed text-base font-semibold')}
+      className={numberLinkClass}
     >
       {dezena(number)}
-    </ArchiveLink>
+    </a>
   );
 }
 
@@ -277,12 +272,12 @@ function StreakTable({
               </td>
               <td className={cellClass}>
                 {streak.lastDrawnContest ? (
-                  <ArchiveLink
+                  <a
                     href={`/concurso/${streak.lastDrawnContest}`}
                     className={inlineLinkClass}
                   >
                     {streak.lastDrawnContest}
-                  </ArchiveLink>
+                  </a>
                 ) : (
                   '—'
                 )}
@@ -344,7 +339,7 @@ function signedPoints(value: number): string {
 }
 
 export const Route = createFileRoute('/dashboard/statistics')({
-  loader: () => getStatisticsDataFn(),
+  loader: async () => (await import('@/src/lib/page-loaders.server')).fetchStatisticsData(),
   head: () =>
     buildPageMetadata({
       path: '/dashboard/statistics',

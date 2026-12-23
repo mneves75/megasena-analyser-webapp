@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { GeneratorPage } from '@/src/routes/dashboard/generator';
 import { pt } from '@/lib/i18n';
+import { generatorText } from '@/lib/i18n-generator';
 
 vi.mock('@/components/seo/page-json-ld', () => ({ PageJsonLd: () => null }));
 vi.mock('@/src/lib/generator-actions', async (importOriginal) => {
@@ -28,7 +29,7 @@ describe('GeneratorPage', () => {
     render(<GeneratorPage />);
     expect(screen.getByText('Nota.')).toBeInTheDocument();
     expect(screen.getByText(pt.generatorPage.disclaimer.text)).toBeInTheDocument();
-    for (const option of [...pt.betGenerator.strategies, ...pt.betGenerator.modes]) {
+    for (const option of [...generatorText.strategies, ...generatorText.modes]) {
       expect(screen.getByRole('radio', { name: new RegExp(option.label) })).toBeInTheDocument();
     }
   });

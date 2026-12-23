@@ -29,7 +29,7 @@ domain attachment after data and rollback acceptance. Ordinary builds do not cut
 
 ## Architecture
 
-- **Framework**: TanStack Start (`@tanstack/react-start` + `@tanstack/react-router`) over `@cloudflare/vite-plugin` (`src/routes/` holds routes, `src/lib/*.server.ts` holds `.handler()` dynamic-imported server loaders)
+- **Framework**: TanStack Start (`@tanstack/react-start` + `@tanstack/react-router`) over `@cloudflare/vite-plugin` (`src/routes/` holds routes, `src/lib/*.server.ts` holds the server loaders); pages reach the browser as finished HTML, with one small script (`src/client.ts`) and React only for the generator (`src/generator-island.tsx`)
 - **API**: `lib/api/handler.ts` owns the shared contract. The local Bun adapter
   `server.ts` listens on port 3201. The production and staging Worker uses private `DATA` binding to `MegaSenaData`.
 - **CSP & Edge Cache**: `cloudflare/worker.ts` mints the per-request CSP nonce (`src/lib/csp-nonce.ts`), applies page security headers (`buildCsp` + `buildSecurityHeaders`), drops scanner probes with fast 404 (`lib/security/scanner-guard.ts`), serves pre-rendered PNGs from `ASSETS` with pure-TS PNG fallback, and wraps cacheable HTML in `lib/cloudflare/edge-cache.ts`; the API handler uses `buildApiSecurityHeaders`.

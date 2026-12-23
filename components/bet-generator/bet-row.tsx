@@ -1,11 +1,9 @@
-'use client';
-
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { DezenaChips } from '@/src/components/archive-ui';
 import { type Bet } from '@/lib/analytics/bet-generator.types';
 import { formatCurrency } from '@/lib/utils';
-import { formatBetTypeLabel, formatStrategyLabel, pt } from '@/lib/i18n';
+import { formatBetTypeLabel, formatStrategyLabel, generatorText } from '@/lib/i18n-generator';
 
 interface BetRowProps {
   bet: Bet;
@@ -35,16 +33,16 @@ export function BetRow({ bet, index }: BetRowProps) {
         <p className="text-xs text-muted-foreground">
           {formatBetTypeLabel(bet.type, bet.numberCount)} ·{' '}
           <span className="tabular-nums text-foreground">{formatCurrency(bet.cost)}</span> ·{' '}
-          {pt.betGenerator.betCard.strategyLabel}: {formatStrategyLabel(bet.strategy)}
+          {generatorText.betCard.strategyLabel}: {formatStrategyLabel(bet.strategy)}
         </p>
       </div>
       <Button
         variant="outline"
         size="sm"
         onClick={copyNumbers}
-        aria-label={`${copied ? pt.betGenerator.betCard.copied : pt.betGenerator.betCard.copy} ${pt.betGenerator.betCard.betLabel.toLowerCase()} ${index + 1}`}
+        aria-label={`${copied ? generatorText.betCard.copied : generatorText.betCard.copy} ${generatorText.betCard.betLabel.toLowerCase()} ${index + 1}`}
       >
-        {copied ? pt.betGenerator.betCard.copied : pt.betGenerator.betCard.copy}
+        {copied ? generatorText.betCard.copied : generatorText.betCard.copy}
       </Button>
     </li>
   );

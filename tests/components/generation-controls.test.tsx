@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { GenerationControls } from '@/components/bet-generator/generation-controls';
-import { pt } from '@/lib/i18n';
+import { generatorText } from '@/lib/i18n-generator';
 
 function renderControls(overrides: Partial<Parameters<typeof GenerationControls>[0]> = {}) {
   const onStrategyChange = vi.fn();
@@ -23,18 +23,18 @@ function renderControls(overrides: Partial<Parameters<typeof GenerationControls>
 describe('GenerationControls radiogroups', () => {
   it('exposes both groups with their labels and one checked radio each', () => {
     renderControls();
-    const strategyGroup = screen.getByRole('radiogroup', { name: pt.betGenerator.controls.strategyLabel });
-    const modeGroup = screen.getByRole('radiogroup', { name: pt.betGenerator.controls.modeLabel });
+    const strategyGroup = screen.getByRole('radiogroup', { name: generatorText.controls.strategyLabel });
+    const modeGroup = screen.getByRole('radiogroup', { name: generatorText.controls.modeLabel });
 
-    expect(within(strategyGroup).getAllByRole('radio')).toHaveLength(pt.betGenerator.strategies.length);
-    expect(within(modeGroup).getAllByRole('radio')).toHaveLength(pt.betGenerator.modes.length);
+    expect(within(strategyGroup).getAllByRole('radio')).toHaveLength(generatorText.strategies.length);
+    expect(within(modeGroup).getAllByRole('radio')).toHaveLength(generatorText.modes.length);
     expect(within(strategyGroup).getAllByRole('radio', { checked: true })).toHaveLength(1);
     expect(within(modeGroup).getAllByRole('radio', { checked: true })).toHaveLength(1);
   });
 
   it('keeps only the checked radio in the tab order (roving tabindex)', () => {
     renderControls();
-    const modeGroup = screen.getByRole('radiogroup', { name: pt.betGenerator.controls.modeLabel });
+    const modeGroup = screen.getByRole('radiogroup', { name: generatorText.controls.modeLabel });
     for (const radio of within(modeGroup).getAllByRole('radio')) {
       const checked = radio.getAttribute('aria-checked') === 'true';
       expect(radio).toHaveAttribute('tabindex', checked ? '0' : '-1');
@@ -43,9 +43,9 @@ describe('GenerationControls radiogroups', () => {
 
   it('moves selection and focus with the arrow keys, wrapping at the ends', () => {
     const { onModeChange } = renderControls();
-    const modeGroup = screen.getByRole('radiogroup', { name: pt.betGenerator.controls.modeLabel });
+    const modeGroup = screen.getByRole('radiogroup', { name: generatorText.controls.modeLabel });
     const radios = within(modeGroup).getAllByRole('radio');
-    const modes = pt.betGenerator.modes.map((m) => m.value);
+    const modes = generatorText.modes.map((m) => m.value);
     const checkedIndex = radios.findIndex((r) => r.getAttribute('aria-checked') === 'true');
 
     radios[checkedIndex]!.focus();
@@ -66,15 +66,15 @@ describe('GenerationControls radiogroups', () => {
 
   it('ignores unrelated keys', () => {
     const { onStrategyChange } = renderControls();
-    const group = screen.getByRole('radiogroup', { name: pt.betGenerator.controls.strategyLabel });
+    const group = screen.getByRole('radiogroup', { name: generatorText.controls.strategyLabel });
     fireEvent.keyDown(within(group).getAllByRole('radio')[0]!, { key: 'Tab' });
     expect(onStrategyChange).not.toHaveBeenCalled();
   });
 
   it('disables only the generate button when disabled, so the mode can still change', () => {
     const { onModeChange } = renderControls({ disabled: true });
-    expect(screen.getByRole('button', { name: pt.betGenerator.controls.generate })).toBeDisabled();
-    const modeGroup = screen.getByRole('radiogroup', { name: pt.betGenerator.controls.modeLabel });
+    expect(screen.getByRole('button', { name: generatorText.controls.generate })).toBeDisabled();
+    const modeGroup = screen.getByRole('radiogroup', { name: generatorText.controls.modeLabel });
     const other = within(modeGroup)
       .getAllByRole('radio')
       .find((r) => r.getAttribute('aria-checked') !== 'true')!;
@@ -85,7 +85,7 @@ describe('GenerationControls radiogroups', () => {
   it('marks the button busy while generating', () => {
     renderControls({ isGenerating: true });
     const button = screen.getByRole('button', { busy: true });
-    expect(button).toHaveTextContent(pt.betGenerator.controls.generating);
+    expect(button).toHaveTextContent(generatorText.controls.generating);
     expect(button).toBeDisabled();
   });
 });

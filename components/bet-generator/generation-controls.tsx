@@ -1,11 +1,9 @@
-'use client';
-
 import { useRef, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { type BetGenerationMode } from '@/lib/constants';
 import { type BetStrategy } from '@/lib/analytics/bet-generator.types';
 import { cn } from '@/lib/utils';
-import { pt } from '@/lib/i18n';
+import { generatorText } from '@/lib/i18n-generator';
 
 interface GenerationControlsProps {
   strategy: BetStrategy;
@@ -101,23 +99,23 @@ export function GenerationControls({
   const strategyRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const modeRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
-  const strategyValues = pt.betGenerator.strategies.map((s) => s.value as BetStrategy);
-  const modeValues = pt.betGenerator.modes.map((m) => m.value as BetGenerationMode);
+  const strategyValues = generatorText.strategies.map((s) => s.value as BetStrategy);
+  const modeValues = generatorText.modes.map((m) => m.value as BetGenerationMode);
 
   return (
     <div className={cn('space-y-6', className)}>
-      <h3 className="text-lg font-semibold leading-tight">{pt.betGenerator.controls.title}</h3>
+      <h3 className="text-lg font-semibold leading-tight">{generatorText.controls.title}</h3>
       <div className="grid gap-8 md:grid-cols-2">
         <div className="space-y-2">
           <p className="text-sm font-semibold text-foreground" id="strategy-label">
-            {pt.betGenerator.controls.strategyLabel}
+            {generatorText.controls.strategyLabel}
           </p>
           <div
             className="border-t-2 border-primary"
             role="radiogroup"
             aria-labelledby="strategy-label"
           >
-            {pt.betGenerator.strategies.map(({ value, label, description }, index) => {
+            {generatorText.strategies.map(({ value, label, description }, index) => {
               const typedValue = value as BetStrategy;
               const selected = strategy === typedValue;
               return (
@@ -146,10 +144,10 @@ export function GenerationControls({
 
         <div className="space-y-2">
           <p className="text-sm font-semibold text-foreground" id="mode-label">
-            {pt.betGenerator.controls.modeLabel}
+            {generatorText.controls.modeLabel}
           </p>
           <div className="border-t-2 border-primary" role="radiogroup" aria-labelledby="mode-label">
-            {pt.betGenerator.modes.map(({ value, label, description }, index) => {
+            {generatorText.modes.map(({ value, label, description }, index) => {
               const typedValue = value as BetGenerationMode;
               const selected = mode === typedValue;
               return (
@@ -180,9 +178,9 @@ export function GenerationControls({
         disabled={disabled || isGenerating}
         aria-busy={isGenerating}
         size="lg"
-        className="h-12 w-full text-base sm:w-auto sm:min-w-64"
+        className="h-12 w-full sm:w-auto sm:min-w-64"
       >
-        {isGenerating ? pt.betGenerator.controls.generating : pt.betGenerator.controls.generate}
+        {isGenerating ? generatorText.controls.generating : generatorText.controls.generate}
       </Button>
     </div>
   );

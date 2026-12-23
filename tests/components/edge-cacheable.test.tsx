@@ -5,7 +5,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { EdgeCacheable } from '@/src/components/edge-cacheable';
 import { EDGE_CACHE_MARKER } from '@/lib/cloudflare/edge-cache';
 import { PageErrorFallback, PageNotFoundFallback } from '@/src/routes/__root';
-import { LoadingState } from '@/components/loading-state';
 
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
 
@@ -20,9 +19,8 @@ describe('EdgeCacheable completeness marker', () => {
   });
 
   it.each([
-    ['src/routes/__root.tsx (error)', () => <PageErrorFallback error={new Error('x')} reset={() => {}} info={{ componentStack: '' }} />],
+    ['src/routes/__root.tsx (error)', () => <PageErrorFallback error={new Error('x')} address="/" />],
     ['src/routes/__root.tsx (notFound)', () => <PageNotFoundFallback />],
-    ['components/loading-state.tsx', () => <LoadingState title="Carregando" />],
   ])('%s never emits the marker', (_name, element) => {
     const { container } = render(element());
     expect(container.querySelector(MARKER_SELECTOR)).toBeNull();

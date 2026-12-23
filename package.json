@@ -15,6 +15,7 @@
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,css,md}\"",
     "test": "vitest",
     "test:sqlite": "E2E_DATABASE_PATH=.tmp/e2e/delay-analysis-test.db bun run scripts/prepare-e2e-db.ts && DATABASE_PATH=.tmp/e2e/delay-analysis-test.db VITEST_FORCE_FILE_DB=1 bun --bun node_modules/vitest/vitest.mjs tests/lib/analytics/delay-analysis.test.ts --run && bun run tests/cloudflare/bun-transaction.ts",
+    "perf:pages": "bun run scripts/perf/page-lab.ts",
     "test:e2e": "playwright test",
     "test:argent": "argent flow run qa-generator-mobile-375-pagination --platform chromium",
     "security:secrets": "bun run scripts/scan-secrets.ts",
@@ -46,7 +47,6 @@
     "lucide-react": "^1.94.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "tailwind-merge": "^3.7.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {

@@ -1,5 +1,4 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { createServerFn } from '@tanstack/react-start';
 import type { NumberSummary, NumbersIndex } from '@/lib/api/archive-contract';
 import { PageJsonLd } from '@/components/seo/page-json-ld';
 import { buildPageMetadata } from '@/lib/seo/metadata';
@@ -11,7 +10,6 @@ import { countLabel, dezena, formatPercentPtBr, joinPtBr } from '@/src/lib/forma
 import {
   AnswerSummary,
   ArchiveFreshness,
-  ArchiveLink,
   FrequencyGrid,
   Breadcrumbs,
   PageTitle,
@@ -40,10 +38,8 @@ const BREADCRUMBS: BreadcrumbItem[] = [
 const TIES_LISTED = 5;
 const RANKED_SHOWN = 10;
 
-const getNumbersIndexFn = createServerFn({ method: 'GET' }).handler(() => loadNumbersIndex());
-
 export const Route = createFileRoute('/numeros/')({
-  loader: () => getNumbersIndexFn(),
+  loader: () => loadNumbersIndex(),
   head: () =>
     buildPageMetadata({
       path: PATH,
@@ -180,9 +176,9 @@ export function NumbersHubPageView({ archive, numbers }: NumbersIndex): React.JS
               {numbers.map((summary) => (
                 <tr key={summary.number}>
                   <th scope="row" className={cellClass}>
-                    <ArchiveLink href={`/numeros/${summary.number}`} className={inlineLinkClass}>
+                    <a href={`/numeros/${summary.number}`} className={inlineLinkClass}>
                       {dezena(summary.number)}
-                    </ArchiveLink>
+                    </a>
                   </th>
                   <td className={cellClass}>
                     <span className="grid grid-cols-[minmax(2rem,1fr)_4ch] items-center gap-3">
@@ -203,23 +199,23 @@ export function NumbersHubPageView({ archive, numbers }: NumbersIndex): React.JS
                     {summary.lastAppearance ? (
                       <span className={phoneLineClass}>
                         último no{' '}
-                        <ArchiveLink
+                        <a
                           href={`/concurso/${summary.lastAppearance.contestNumber}`}
                           className={inlineLinkClass}
                         >
                           {summary.lastAppearance.contestNumber}
-                        </ArchiveLink>
+                        </a>
                       </span>
                     ) : null}
                   </td>
                   <td className={cn(cellClass, wideCellClass, 'text-right')}>
                     {summary.lastAppearance ? (
-                      <ArchiveLink
+                      <a
                         href={`/concurso/${summary.lastAppearance.contestNumber}`}
                         className={inlineLinkClass}
                       >
                         {summary.lastAppearance.contestNumber}
-                      </ArchiveLink>
+                      </a>
                     ) : (
                       '—'
                     )}

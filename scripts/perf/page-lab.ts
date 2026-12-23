@@ -1,0 +1,256 @@
+/**
+ * Local page lab: opens every page of the built Worker in Chromium on a slow
+ * connection (1.6 Mbps, 150 ms, no cache) at phone and desktop widths, then uses
+ * each control on it. Records bytes, requests, LCP, every layout shift with the
+ * element that moved, and every console, CSP or network error.
+ *
+ *   bun run build:cloudflare
+ *   bun run scripts/perf/page-lab.ts [--out .scratch/lab.json] [--paths /,/about]
+ *
+ * Use the staging build: production would refresh the draws from CAIXA while the
+ * lab runs. Exits 1 on any error, on a control that does nothing, on a second
+ * (cached) load that breaks, on a page over its byte budget, and on any layout
+ * shift except from opening a disclosure or dismissing the notice, whose purpose
+ * is to move what follows.
+ * The preview server does not compress, so text is counted after Brotli level 5.
+ */
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { brotliCompressSync, constants } from 'node:zlib';
+import { chromium, type Browser, type Page } from '@playwright/test';
+import { stringArg } from './matrix';
+
+const NOT_FOUND = '/pagina-inexistente';
+const PATHS = ['/', '/dashboard', '/dashboard/statistics', '/dashboard/generator', '/resultados',
+  '/resultados/2026', '/concurso/3000', '/numeros', '/numeros/10', '/mega-da-virada', '/about',
+  '/privacy', '/privacy/direitos', '/terms', NOT_FOUND];
+const VIEWPORTS = [{ width: 390, height: 844 }, { width: 1440, height: 900 }];
+const PORT = 4392;
+const JOBS = 10;
+/** Compressed bytes. Only the generator may load React; every other page is finished HTML. */
+const BUDGET = { script: 2_500, total: 60_000 };
+const GENERATOR_BUDGET = { script: 75_000, total: 115_000 };
+const MOVES_ON_PURPOSE = /^(details|dismiss)/;
+
+interface Shift { value: number; afterInput: boolean; phase: string; moved: string[] }
+interface PageResult {
+  path: string; width: number; status: number; requests: number;
+  bytes: Record<string, number>; total: number; lcpMs: number;
+  shifts: Shift[]; errors: string[];
+}
+interface Lab { phase: string; shifts: Shift[]; lcp: number }
+
+const args = process.argv.slice(2);
+const paths = args.includes('--paths') ? stringArg(args, '--paths', '').split(',') : PATHS;
+const base = `http://localhost:${PORT}`;
+
+function wireBytes(body: Buffer, type: string): number {
+  if (type === 'font' || type === 'image') return body.length;
+  return brotliCompressSync(body, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } }).length;
+}
+
+function check(condition: boolean, message: string): void {
+  if (!condition) throw new Error(message);
+}
+
+/** Runs in the page before any of its scripts. */
+function observeShifts(): void {
+  const lab: Lab = { phase: 'load', shifts: [], lcp: 0 };
+  Object.assign(window, { lab });
+  const describe = (node: Node | null | undefined): string => {
+    const element = node instanceof Element ? node : node?.parentElement;
+    if (!element) return 'removed node';
+    const text = (element.textContent ?? '').trim().slice(0, 30);
+    return `${element.tagName.toLowerCase()}${element.id ? `#${element.id}` : ''} "${text}"`;
+  };
+  type LayoutShift = PerformanceEntry & { value: number; hadRecentInput: boolean; sources: { node?: Node }[] };
+  new PerformanceObserver((list) => {
+    for (const entry of list.getEntries() as LayoutShift[]) {
+      lab.shifts.push({ value: entry.value, afterInput: entry.hadRecentInput, phase: lab.phase,
+        moved: entry.sources.map((source) => describe(source.node)) });
+    }
+  }).observe({ type: 'layout-shift', buffered: true });
+  new PerformanceObserver((list) => {
+    lab.lcp = list.getEntries().at(-1)?.startTime ?? lab.lcp;
+  }).observe({ type: 'largest-contentful-paint', buffered: true });
+}
+
+const readLab = (page: Page): Promise<Lab> => page.evaluate(() => (window as unknown as { lab: Lab }).lab);
+
+async function phase(page: Page, name: string, action: () => Promise<unknown>): Promise<void> {
+  await page.evaluate((value) => { (window as unknown as { lab: Lab }).lab.phase = value; }, name);
+  await action();
+  // Past the 500 ms window in which the browser still blames the visitor.
+  await page.waitForTimeout(650);
+}
+
+/** Every control must do its job: a dead one would also measure as "no shift". */
+async function exerciseControls(page: Page, route: string): Promise<void> {
+  await phase(page, 'scroll', () => page.evaluate(async () => {
+    for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight) {
+      scrollTo({ top: y, behavior: 'instant' });
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    }
+    scrollTo({ top: 0, behavior: 'instant' });
+  }));
+
+  const isDark = () => page.evaluate(() => document.documentElement.classList.contains('dark'));
+  const darkBefore = await isDark();
+  await phase(page, 'theme', () => page.getByRole('button', { name: /tema/i }).first().click());
+  check(await isDark() !== darkBefore, 'the theme button changed nothing');
+
+  const menu = page.getByRole('button', { name: /menu/i }).first();
+  if (await menu.isVisible()) {
+    const link = page.locator('#site-menu a, #site-header-mobile-menu a').first();
+    await phase(page, 'menu open', () => menu.click());
+    check(await link.isVisible(), 'the menu did not open');
+    await phase(page, 'menu close', () => page.keyboard.press('Escape'));
+    check(!(await link.isVisible()), 'Escape did not close the menu');
+    check(await menu.evaluate((button) => button === document.activeElement), 'closing the menu lost the focus');
+  }
+
+  const summaries = page.locator('summary:visible');
+  for (let index = 0; index < Math.min(await summaries.count(), 3); index++) {
+    await phase(page, `details ${index + 1}`, () => summaries.nth(index).click());
+  }
+  if (route === '/dashboard/generator') {
+    await phase(page, 'generate', async () => {
+      await page.getByRole('button', { name: /gerar/i }).first().click();
+      await page.locator('#bets-summary').waitFor({ timeout: 15_000 });
+    });
+  }
+  if (route === '/dashboard/statistics') {
+    const last = page.getByRole('navigation', { name: 'Seções da análise' }).getByRole('link').last();
+    await phase(page, 'section link', () => last.click());
+    check(await last.getAttribute('aria-current') === 'true', 'the section index does not follow the page');
+  }
+  if (route === '/privacy/direitos') {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await phase(page, 'copy', () => page.getByRole('button', { name: /copiar/i }).click());
+    check((await page.evaluate(() => navigator.clipboard.readText())).includes('LGPD'), 'nothing was copied');
+  }
+
+  const accept = page.locator('[data-storage-disclosure] button');
+  await phase(page, 'dismiss notice', () => accept.click());
+}
+
+/** From the edge cache where the page allows it; both choices must be remembered. */
+async function loadAgain(page: Page): Promise<void> {
+  const darkBefore = await page.evaluate(() => document.documentElement.classList.contains('dark'));
+  await page.reload({ waitUntil: 'networkidle' });
+  check(!(await page.locator('[data-storage-disclosure]').isVisible()), 'the notice came back after a reload');
+  check(await page.evaluate(() => document.documentElement.classList.contains('dark')) === darkBefore,
+    'the theme was forgotten after a reload');
+}
+
+async function measure(browser: Browser, route: string, viewport: { width: number; height: number }): Promise<PageResult> {
+  const context = await browser.newContext({ viewport, locale: 'pt-BR' });
+  try {
+    const page = await context.newPage();
+    const errors: string[] = [];
+    const bytes: Record<string, number> = {};
+    const pending: Promise<void>[] = [];
+    let requests = 0;
+    let loading = true;
+    page.on('console', (message) => {
+      const expected = route === NOT_FOUND && message.text().includes('404');
+      if (['error', 'warning'].includes(message.type()) && !expected) errors.push(`console: ${message.text().slice(0, 200)}`);
+    });
+    page.on('pageerror', (error) => errors.push(`exception: ${error.message.slice(0, 200)}`));
+    page.on('requestfailed', (request) => errors.push(`request: ${request.url()} ${request.failure()?.errorText}`));
+    page.on('response', (response) => {
+      if (!loading) return;
+      const type = response.request().resourceType();
+      requests += 1;
+      pending.push(response.body().then((body) => { bytes[type] = (bytes[type] ?? 0) + wireBytes(body, type); }, () => {}));
+    });
+    const session = await context.newCDPSession(page);
+    await session.send('Network.enable');
+    await session.send('Network.setCacheDisabled', { cacheDisabled: true });
+    await session.send('Network.emulateNetworkConditions',
+      { offline: false, latency: 150, downloadThroughput: 200_000, uploadThroughput: 94_000 });
+    await page.addInitScript(observeShifts);
+    const response = await page.goto(base + route, { waitUntil: 'networkidle', timeout: 45_000 });
+    const status = response?.status() ?? 0;
+    if (status !== (route === NOT_FOUND ? 404 : 200)) errors.push(`status ${status}`);
+    await page.waitForTimeout(300);
+    await Promise.all(pending);
+    loading = false;
+    let lab = await readLab(page);
+    try {
+      await exerciseControls(page, route);
+      lab = await readLab(page);
+      await loadAgain(page);
+      const again = await readLab(page);
+      lab = { ...lab, shifts: [...lab.shifts, ...again.shifts.map((shift) => ({ ...shift, phase: 'second load' }))] };
+    } catch (error) {
+      errors.push(`controls: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`);
+    }
+    const total = Object.values(bytes).reduce((sum, value) => sum + value, 0);
+    const budget = route === '/dashboard/generator' ? GENERATOR_BUDGET : BUDGET;
+    if ((bytes['script'] ?? 0) > budget.script) errors.push(`${bytes['script']} bytes of script, over ${budget.script}`);
+    if (total > budget.total) errors.push(`${total} bytes in all, over ${budget.total}`);
+    return { path: route, width: viewport.width, status, requests, bytes, total, lcpMs: Math.round(lab.lcp), shifts: lab.shifts, errors };
+  } finally {
+    await context.close();
+  }
+}
+
+const server = Bun.spawn(['node', 'node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort', '--mode', 'staging'], {
+  stdout: 'ignore', stderr: 'inherit',
+  // A throwaway value: the build refuses to answer without one.
+  env: { ...process.env, IP_HASH_SECRET: 'local-page-lab-only-0123456789abcdef', CLOUDFLARE_INCLUDE_PROCESS_ENV: 'true' },
+});
+const results: PageResult[] = [];
+try {
+  for (let attempt = 0; ; attempt++) {
+    if (await fetch(`${base}/about`).then((response) => response.ok, () => false)) break;
+    if (attempt > 60) throw new Error('The preview server did not start.');
+    await Bun.sleep(500);
+  }
+  const draws = async (): Promise<number> => {
+    const health = await (await fetch(`${base}/api/health`)).json() as { database: { totalDraws: number } };
+    return health.database.totalDraws;
+  };
+  const health = await (await fetch(`${base}/api/health`)).json() as { scheduler?: { enabled: boolean } };
+  if (health.scheduler?.enabled !== false) throw new Error('This is not the staging build: run `bun run build:cloudflare` first.');
+  const drawsBefore = await draws();
+  const browser = await chromium.launch();
+  const queue = paths.flatMap((route) => VIEWPORTS.map((viewport) => ({ route, viewport })));
+  await Promise.all(Array.from({ length: JOBS }, async () => {
+    for (let job = queue.shift(); job; job = queue.shift()) results.push(await measure(browser, job.route, job.viewport));
+  }));
+  await browser.close();
+  const drawsAfter = await draws();
+  if (drawsBefore !== drawsAfter) throw new Error(`The data changed during the run: ${drawsBefore} to ${drawsAfter} draws.`);
+  console.log(`${drawsAfter} draws`);
+} finally {
+  server.kill();
+  await server.exited;
+}
+
+const isUnexpected = (shift: Shift): boolean => !shift.afterInput || !MOVES_ON_PURPOSE.test(shift.phase);
+const kb = (value = 0): string => (value / 1000).toFixed(1).padStart(6);
+results.sort((a, b) => paths.indexOf(a.path) - paths.indexOf(b.path) || a.width - b.width);
+console.log('path                      width  req  total   html     js    css   font    LCP    CLS');
+for (const row of results) {
+  const cls = row.shifts.filter(isUnexpected).reduce((sum, shift) => sum + shift.value, 0);
+  console.log(row.path.padEnd(24), String(row.width).padStart(6), String(row.requests).padStart(4), kb(row.total), kb(row.bytes['document']),
+    kb(row.bytes['script']), kb(row.bytes['stylesheet']), kb(row.bytes['font']), String(row.lcpMs).padStart(6),
+    cls.toFixed(4).padStart(7), row.errors.length ? `${row.errors.length} error(s)` : '');
+}
+let failed = false;
+for (const row of results) {
+  for (const shift of row.shifts.filter(isUnexpected)) {
+    failed = true;
+    console.log(`shift ${row.path} ${row.width} [${shift.phase}] ${shift.value.toFixed(4)} ${shift.moved.slice(0, 3).join(' | ')}`);
+  }
+  for (const error of new Set(row.errors)) {
+    failed = true;
+    console.log(`error ${row.path} ${row.width}: ${error}`);
+  }
+}
+const out = stringArg(args, '--out', '.scratch/lab.json');
+mkdirSync(path.dirname(out), { recursive: true });
+writeFileSync(out, JSON.stringify(results, null, 1));
+process.exit(failed ? 1 : 0);

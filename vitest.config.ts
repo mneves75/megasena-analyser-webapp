@@ -65,8 +65,6 @@ export default defineConfig({
         'docs/**',
         'scripts/**',
         'components/seo/**',
-        'components/loading-state.tsx',
-        'components/theme-toggle.tsx',
         'lib/seo/**',
         'lib/api/caixa-client.ts',
         'server.ts',

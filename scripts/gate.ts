@@ -24,6 +24,7 @@ const LANES: readonly (readonly Check[])[] = [
   // Slowest first, so a long check never starts last.
   [
     run('build:staging', 'bun', 'run', 'build:cloudflare'),
+    run('pages', 'bun', 'run', 'perf:pages'),
     run('build:production', 'bun', 'run', 'build:cloudflare:production'),
   ],
   [run('unit', 'bun', 'run', 'test', '--', '--run', '--coverage')],

@@ -1,5 +1,4 @@
 import { createFileRoute, notFound } from '@tanstack/react-router';
-import { createServerFn } from '@tanstack/react-start';
 import { MAX_CONTEST_NUMBER, type DrawPage } from '@/lib/api/archive-contract';
 import { PageJsonLd } from '@/components/seo/page-json-ld';
 import { buildPageMetadata } from '@/lib/seo/metadata';
@@ -19,7 +18,6 @@ import {
 import { resolveIntegerParam } from '@/src/lib/route-params';
 import {
   AnswerSummary,
-  ArchiveLink,
   Breadcrumbs,
   FactList,
   PageTitle,
@@ -37,21 +35,19 @@ import {
 import { EdgeCacheable } from '@/src/components/edge-cacheable';
 import { LatestDrawFigure } from '@/src/components/latest-draw-figure';
 
-const getDrawPageFn = createServerFn({ method: 'GET' })
-  .validator((raw: { numero: string }) => raw)
-  .handler(async ({ data }): Promise<DrawPage> => {
-    const contest = resolveIntegerParam(
-      data.numero,
-      1,
-      MAX_CONTEST_NUMBER,
-      (value) => `/concurso/${value}`
-    );
-    const page = await loadDrawPage(contest);
-    if (!page) {
-      throw notFound();
-    }
-    return page;
-  });
+async function resolveDrawPage(numero: string): Promise<DrawPage> {
+  const contest = resolveIntegerParam(
+    numero,
+    1,
+    MAX_CONTEST_NUMBER,
+    (value) => `/concurso/${value}`
+  );
+  const page = await loadDrawPage(contest);
+  if (!page) {
+    throw notFound();
+  }
+  return page;
+}
 
 function pageHeading({ draw, megaDaViradaEdition }: DrawPage): string {
   return megaDaViradaEdition === null
@@ -70,7 +66,7 @@ function breadcrumbsFor({ draw }: DrawPage): BreadcrumbItem[] {
 }
 
 export const Route = createFileRoute('/concurso/$numero/')({
-  loader: ({ params }) => getDrawPageFn({ data: { numero: params.numero } }),
+  loader: ({ params }) => resolveDrawPage(params.numero),
   head: ({ loaderData }) => {
     if (!loaderData) return { meta: [{ title: 'Concurso não encontrado' }], links: [] };
     const { draw, megaDaViradaEdition } = loaderData;
@@ -316,20 +312,20 @@ export function DrawResultPageView({ page }: { page: DrawPage }): React.JSX.Elem
               {numberHistory.map((entry) => (
                 <tr key={entry.number}>
                   <th scope="row" className={cellClass}>
-                    <ArchiveLink href={`/numeros/${entry.number}`} className={inlineLinkClass}>
+                    <a href={`/numeros/${entry.number}`} className={inlineLinkClass}>
                       {dezena(entry.number)}
-                    </ArchiveLink>
+                    </a>
                   </th>
                   <td className={`${cellClass} text-right`}>{formatNumber(entry.timesDrawn)}</td>
                   <td className={cellClass}>
                     {entry.previous ? (
                       <>
-                        <ArchiveLink
+                        <a
                           href={`/concurso/${entry.previous.contestNumber}`}
                           className={inlineLinkClass}
                         >
                           {entry.previous.contestNumber}
-                        </ArchiveLink>{' '}
+                        </a>{' '}
                         <span className="hidden text-muted-foreground sm:inline">
                           ({formatDate(entry.previous.drawDate)})
                         </span>
@@ -375,19 +371,19 @@ export function DrawResultPageView({ page }: { page: DrawPage }): React.JSX.Elem
 
       <nav aria-label="Mais resultados" className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
         {megaDaViradaEdition !== null ? (
-          <ArchiveLink href="/mega-da-virada" className={inlineLinkClass}>
+          <a href="/mega-da-virada" className={inlineLinkClass}>
             Todas as edições da Mega da Virada
-          </ArchiveLink>
+          </a>
         ) : null}
-        <ArchiveLink href={`/resultados/${year}`} className={inlineLinkClass}>
+        <a href={`/resultados/${year}`} className={inlineLinkClass}>
           Todos os concursos de {year}
-        </ArchiveLink>
-        <ArchiveLink href="/resultados" className={inlineLinkClass}>
+        </a>
+        <a href="/resultados" className={inlineLinkClass}>
           Arquivo de resultados
-        </ArchiveLink>
-        <ArchiveLink href="/numeros" className={inlineLinkClass}>
+        </a>
+        <a href="/numeros" className={inlineLinkClass}>
           Frequência de todos os números
-        </ArchiveLink>
+        </a>
       </nav>
 
       <RandomnessNote />

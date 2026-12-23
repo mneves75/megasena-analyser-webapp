@@ -1,16 +1,15 @@
 import type { ReactNode } from 'react';
 import {
   HeadContent,
-  Link,
   Outlet,
-  Scripts,
   createRootRoute,
+  useRouter,
+  useRouterState,
   type ErrorComponentProps,
 } from '@tanstack/react-router';
 import { Footer } from '@/components/footer';
 import { SiteHeader } from '@/components/site-header';
 import { StorageDisclosure } from '@/components/storage-disclosure';
-import { ThemeProvider } from '@/components/theme-provider';
 import { ThemeScript } from '@/components/theme-script';
 import { MultiJsonLd } from '@/components/seo/json-ld';
 import {
@@ -19,7 +18,7 @@ import {
   generateWebSiteSchema,
 } from '@/lib/seo/schemas';
 import { pt } from '@/lib/i18n';
-import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import { ErrorState } from '@/components/error-state';
 import { getRequestNonce } from '@/src/lib/csp-nonce';
 import appCss from '../styles/globals.css?url';
@@ -52,13 +51,6 @@ export const Route = createRootRoute({
       { name: 'description', content: pt.meta.home.description },
     ],
     links: [
-      {
-        rel: 'preload',
-        href: '/fonts/archivo-latin.woff2',
-        as: 'font',
-        type: 'font/woff2',
-        crossOrigin: 'anonymous',
-      },
       { rel: 'stylesheet', href: appCss },
       { rel: 'manifest', href: '/manifest.json' },
       { rel: 'icon', href: '/icon.png', type: 'image/png' },
@@ -78,7 +70,13 @@ function RootComponent() {
   );
 }
 
-export function PageErrorFallback({ error, reset }: ErrorComponentProps): React.JSX.Element {
+interface PageErrorProps {
+  error: unknown;
+  /** The address that failed: the retry link asks the server for it again. */
+  address: string;
+}
+
+export function PageErrorFallback({ error, address }: PageErrorProps): React.JSX.Element {
   return (
     <ErrorState
       title={pt.errors.generic.title}
@@ -86,12 +84,12 @@ export function PageErrorFallback({ error, reset }: ErrorComponentProps): React.
         import.meta.env.DEV && error instanceof Error ? error.message : pt.errors.generic.description
       }
     >
-      <Button type="button" onClick={reset}>
+      <a href={address} className={buttonVariants()}>
         {pt.errors.generic.action}
-      </Button>
-      <Button variant="outline" asChild>
-        <Link to="/">{pt.errors.notFound.action}</Link>
-      </Button>
+      </a>
+      <a href="/" className={buttonVariants({ variant: 'outline' })}>
+        {pt.errors.notFound.action}
+      </a>
     </ErrorState>
   );
 }
@@ -102,17 +100,19 @@ export function PageNotFoundFallback(): React.JSX.Element {
       title={pt.errors.notFound.title}
       description={pt.errors.notFound.description}
     >
-      <Button asChild>
-        <Link to="/">{pt.errors.notFound.action}</Link>
-      </Button>
+      <a href="/" className={buttonVariants()}>
+        {pt.errors.notFound.action}
+      </a>
     </ErrorState>
   );
 }
 
-function RootErrorComponent(props: ErrorComponentProps) {
+function RootErrorComponent({ error }: ErrorComponentProps) {
+  const href = useRouterState({ select: (state) => state.location.href });
   return (
     <RootDocument>
-      <PageErrorFallback {...props} />
+      {/* One leading slash: two would name another host. */}
+      <PageErrorFallback error={error} address={href.replace(/^\/+/, '/')} />
     </RootDocument>
   );
 }
@@ -125,7 +125,7 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
   const nonce = getRequestNonce();
 
   return (
-    <html lang="pt-BR" suppressHydrationWarning>
+    <html lang="pt-BR">
       <head>
         <HeadContent />
       </head>
@@ -138,20 +138,40 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
           Pular para o conteúdo principal
         </a>
         <MultiJsonLd schemas={ROOT_SCHEMAS} nonce={nonce} />
-        <ThemeProvider defaultTheme="system">
-          <SiteHeader />
-          <StorageDisclosure />
-          <main
-            id="main-content"
-            className="page flex-1 pb-16 pt-8 sm:pt-10 focus:outline-none"
-            tabIndex={-1}
-          >
-            {children}
-          </main>
-          <Footer />
-        </ThemeProvider>
-        <Scripts />
+        <SiteHeader />
+        <StorageDisclosure />
+        <main
+          id="main-content"
+          className="page flex-1 pb-16 pt-8 sm:pt-10 focus:outline-none"
+          tabIndex={-1}
+        >
+          {children}
+        </main>
+        <Footer />
+        <ClientScript nonce={nonce} />
       </body>
     </html>
+  );
+}
+
+/**
+ * `src/client.ts`, at the address the build gave it. Start's own `<Scripts>` is
+ * not used: it would also emit the state for a client router this site has not,
+ * and mark the script `async`, which runs it before a slow page has fully arrived.
+ */
+function ClientScript({ nonce }: { nonce: string | undefined }): React.JSX.Element {
+  const scripts = useRouter().ssr?.manifest?.routes['__root__']?.scripts ?? [];
+  return (
+    <>
+      {scripts.map(({ attrs, children }, index) => (
+        <script
+          key={index}
+          {...attrs}
+          async={false}
+          nonce={nonce}
+          {...(children ? { dangerouslySetInnerHTML: { __html: children } } : {})}
+        />
+      ))}
+    </>
   );
 }
