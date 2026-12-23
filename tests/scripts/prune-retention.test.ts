@@ -4,20 +4,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { logger } from '@/lib/logger';
-import { startRetentionScheduler } from '@/lib/retention';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 /**
  * Characterisation of audit/log retention: the two prune CLIs run under Bun
- * against a temporary database, and the Bun server's retention schedulers.
+ * against a temporary database.
  */
 
 type Table = 'audit_logs' | 'log_events';
-
-// Adapter: the only place that names the retention module's API.
-const startScheduler = (table: Table, retentionDays: number, intervalMs: number): (() => void) =>
-  startRetentionScheduler(table, retentionDays, intervalMs);
 
 const REPO = process.cwd();
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -168,35 +162,4 @@ describe('prune CLIs (bun run audit:prune / log:prune)', () => {
     expect(result.status, result.stderr).toBe(0);
     expect(seededIds(file, 'log_events')).toEqual(['recent']);
   }, 30_000);
-});
-
-describe('retention schedulers (Bun server)', () => {
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-  });
-
-  it.each([['audit_logs', 'audit'], ['log_events', 'log']] as const)(
-    '%s runs at startup and on each interval, and skips a tick while a run is in flight',
-    async (table, prefix) => {
-      vi.useFakeTimers();
-      const info = vi.spyOn(logger, 'info').mockImplementation(() => undefined);
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-      const stop = startScheduler(table, 30, 1000);
-
-      expect(info).toHaveBeenCalledWith(`${prefix}.retention_applied`, expect.objectContaining({ reason: 'startup', retentionDays: 30 }));
-      // The startup run has not settled yet, so this tick is skipped.
-      vi.advanceTimersByTime(1000);
-      expect(warn).toHaveBeenCalledWith(`${prefix}.retention_skipped`, { reason: 'in_flight', nextReason: 'interval' });
-      expect(info).not.toHaveBeenCalledWith(`${prefix}.retention_applied`, expect.objectContaining({ reason: 'interval' }));
-
-      await vi.advanceTimersByTimeAsync(1000);
-      expect(info).toHaveBeenCalledWith(`${prefix}.retention_applied`, expect.objectContaining({ reason: 'interval' }));
-
-      stop();
-      info.mockClear();
-      await vi.advanceTimersByTimeAsync(5000);
-      expect(info).not.toHaveBeenCalled();
-    }
-  );
 });

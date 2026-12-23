@@ -1,8 +1,7 @@
 import { z } from 'zod';
 
 /**
- * Contract for the public results archive served by the Bun API (server.ts) and
- * read by the programmatic SEO pages (/resultados, /concurso, /numeros,
+ * Contract for the public results archive served by the API and read by the programmatic SEO pages (/resultados, /concurso, /numeros,
  * /mega-da-virada).
  *
  * The API validates query parameters with the parsers below; the pages validate

@@ -67,7 +67,6 @@ export default defineConfig({
         'components/seo/**',
         'lib/seo/**',
         'lib/api/caixa-client.ts',
-        'server.ts',
         'lib/analytics/decade-analysis.ts',
         'lib/analytics/delay-analysis.ts',
         'lib/analytics/pair-analysis.ts',

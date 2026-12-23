@@ -1,7 +1,7 @@
 import { getDatabase } from './db';
 import { logger } from './logger';
 
-/** The two tables with a retention policy on the Bun path. */
+/** The two tables with a retention policy. */
 export type RetentionTable = 'audit_logs' | 'log_events';
 
 export interface RetentionResult {
@@ -23,7 +23,7 @@ export interface RetentionOptions {
 const policies = {
   audit_logs: {
     events: 'audit',
-    // 400 matches the deployed policy (server.ts, cloudflare.config.ts,
+    // 400 matches the deployed policy (cloudflare.config.ts,
     // docs/PRIVACY.md). A shorter library default silently deleted a month of
     // evidence whenever a caller omitted the argument.
     defaultDays: 400,
@@ -105,33 +105,4 @@ export async function runRetention(table: RetentionTable, options: RetentionOpti
     });
     throw error;
   }
-}
-
-export function startRetentionScheduler(table: RetentionTable, retentionDays: number, intervalMs: number): () => void {
-  const events = policies[table].events;
-  let inFlight = false;
-
-  const run = async (reason: string) => {
-    if (inFlight) {
-      logger.warn(`${events}.retention_skipped`, { reason: 'in_flight', nextReason: reason });
-      return;
-    }
-    inFlight = true;
-    try {
-      await runRetention(table, { retentionDays, reason });
-    } catch (error) {
-      logger.error(`${events}.retention_scheduler_failed`, error, { reason });
-    } finally {
-      inFlight = false;
-    }
-  };
-
-  void run('startup');
-  const timer = setInterval(() => {
-    void run('interval');
-  }, intervalMs);
-
-  return () => {
-    clearInterval(timer);
-  };
 }

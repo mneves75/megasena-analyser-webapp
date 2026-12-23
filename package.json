@@ -4,7 +4,6 @@
   "private": true,
   "scripts": {
     "dev": "vite dev --port 3000",
-    "dev:bun": "bun run scripts/dev.ts",
     "build": "vite build",
     "start": "vite preview",
     "gate": "bun run scripts/gate.ts",
