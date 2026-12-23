@@ -230,11 +230,24 @@ async function checkNarrowest(page: Page): Promise<void> {
   await page.setViewportSize({ width: 320, height: 844 });
   // Text a little wider than here, as other systems draw it.
   await page.evaluate(() => { document.documentElement.style.letterSpacing = '0.5px'; });
-  check(await fitsTheScreen(page), 'the page is wider than a 320 px screen');
-  // One pixel is rounding.
-  const cut = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('th, td')]
-    .filter((cell) => cell.offsetWidth > 0 && cell.scrollWidth > cell.clientWidth + 1).map((cell) => cell.textContent));
-  check(cut.length === 0, `cells cut at 320 px: ${[...new Set(cut)].slice(0, 12).join(' | ')}`);
+  // Also in the font of a visitor whose Archivo missed the first paint.
+  const headingWidth = () => page.evaluate(() => {
+    const range = document.createRange();
+    range.selectNodeContents(document.querySelector('h1')!);
+    return [...range.getClientRects()].map((line) => line.width).join();
+  });
+  const drawn = await headingWidth();
+  for (const name of ['Archivo', 'Archivo Fallback']) {
+    if (name !== 'Archivo') {
+      await page.evaluate((family) => { document.body.style.fontFamily = `'${family}'`; }, name);
+      check(await headingWidth() !== drawn, 'the fallback font was not drawn');
+    }
+    check(await fitsTheScreen(page), `the page is wider than a 320 px screen in ${name}`);
+    // One pixel is rounding.
+    const cut = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('th, td')]
+      .filter((cell) => cell.offsetWidth > 0 && cell.scrollWidth > cell.clientWidth + 1).map((cell) => cell.textContent));
+    check(cut.length === 0, `cells cut at 320 px in ${name}: ${[...new Set(cut)].slice(0, 12).join(' | ')}`);
+  }
 }
 
 /** From the edge cache where the page allows it; both choices must be remembered. */
@@ -287,7 +300,7 @@ async function measure(browser: Browser, route: string, viewport: { width: numbe
       await loadAgain(page);
       const again = await readLab(page);
       await checkNarrowest(page);
-      await page.evaluate(() => { document.documentElement.style.letterSpacing = ''; });
+      await page.evaluate(() => { document.documentElement.removeAttribute('style'); document.body.removeAttribute('style'); });
       await page.setViewportSize(viewport);
       // Last: it rewrites the page.
       for (const move of await movesWhileArriving(page)) errors.push(`moves while the page arrives: ${move}`);

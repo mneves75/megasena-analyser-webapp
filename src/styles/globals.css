@@ -15,6 +15,26 @@
   font-display: optional;
 }
 
+/* That page view gets a system font as wide as Archivo at each width the site uses. */
+@font-face {
+  font-family: 'Archivo Fallback';
+  font-stretch: 75%;
+  src: local('Arial'), local('Liberation Sans'), local('Roboto');
+  size-adjust: 78%;
+}
+@font-face {
+  font-family: 'Archivo Fallback';
+  font-stretch: 88%;
+  src: local('Arial'), local('Liberation Sans'), local('Roboto');
+  size-adjust: 88%;
+}
+@font-face {
+  font-family: 'Archivo Fallback';
+  font-stretch: 100%;
+  src: local('Arial'), local('Liberation Sans'), local('Roboto');
+  size-adjust: 98%;
+}
+
 /*
  * The site is set like a statistical yearbook: a cool white page, near-black
  * text and one printing ink (petrol teal) for rules, table heads and the drawn

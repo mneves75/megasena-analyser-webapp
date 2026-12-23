@@ -17,40 +17,40 @@ colors:
   destructive-foreground: "hsl(0 0% 100%)"
 typography:
   headline:
-    fontFamily: "Archivo, system-ui, -apple-system, sans-serif"
+    fontFamily: "Archivo, 'Archivo Fallback', system-ui, -apple-system, sans-serif"
     fontSize: "2.25rem"
     fontWeight: 600
     lineHeight: 1.11
     letterSpacing: "-0.01em"
   title:
-    fontFamily: "Archivo, system-ui, -apple-system, sans-serif"
+    fontFamily: "Archivo, 'Archivo Fallback', system-ui, -apple-system, sans-serif"
     fontSize: "1.5rem"
     fontWeight: 600
     lineHeight: 1.33
     letterSpacing: "-0.01em"
   subhead:
-    fontFamily: "Archivo, system-ui, -apple-system, sans-serif"
+    fontFamily: "Archivo, 'Archivo Fallback', system-ui, -apple-system, sans-serif"
     fontSize: "1.125rem"
     fontWeight: 600
     lineHeight: 1.56
     letterSpacing: "-0.01em"
   figure:
-    fontFamily: "Archivo, system-ui, -apple-system, sans-serif"
+    fontFamily: "Archivo, 'Archivo Fallback', system-ui, -apple-system, sans-serif"
     fontSize: "1.25rem"
     fontWeight: 600
     fontFeature: "\"tnum\" 1"
   body:
-    fontFamily: "Archivo, system-ui, -apple-system, sans-serif"
+    fontFamily: "Archivo, 'Archivo Fallback', system-ui, -apple-system, sans-serif"
     fontSize: "1rem"
     fontWeight: 400
     lineHeight: 1.6
   label:
-    fontFamily: "Archivo, system-ui, -apple-system, sans-serif"
+    fontFamily: "Archivo, 'Archivo Fallback', system-ui, -apple-system, sans-serif"
     fontSize: "0.875rem"
     fontWeight: 600
     lineHeight: 1.43
   note:
-    fontFamily: "Archivo, system-ui, -apple-system, sans-serif"
+    fontFamily: "Archivo, 'Archivo Fallback', system-ui, -apple-system, sans-serif"
     fontSize: "0.75rem"
     fontWeight: 400
     lineHeight: 1.33
@@ -191,7 +191,7 @@ A single cool-teal ink over cool neutrals; the ink carries meaning, the neutrals
 
 ## Typography
 
-**Display Font:** Archivo (variable, `wdth` axis), with system-ui fallback
+**Display Font:** Archivo (variable, `wdth` axis), with a system font sized to the same widths as fallback
 **Body Font:** Archivo
 **Label/Mono Font:** none; numerals are Archivo condensed with tabular figures
 
