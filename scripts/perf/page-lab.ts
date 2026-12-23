@@ -140,7 +140,8 @@ async function exerciseControls(page: Page, route: string): Promise<void> {
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await phase(page, 'copy bet', () => page.getByRole('button', { name: /copiar aposta 1$/i }).click());
     check((await page.evaluate(() => navigator.clipboard.readText())).split(' - ').length === 6, 'the bet was not copied');
-    await page.getByRole('radio', { name: /Otimizada/ }).click();
+    await page.getByRole('radio', { name: /Apenas Simples/ }).press('ArrowUp');
+    check(await page.getByRole('radio', { name: /Otimizada/ }).isChecked(), 'the arrow keys do not change the choice');
     await phase(page, 'generate', async () => {
       // The largest budget gives the longest rows: bets of ten numbers or more.
       await budget.fill('20000');

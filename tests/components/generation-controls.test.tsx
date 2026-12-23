@@ -20,11 +20,11 @@ function renderControls(overrides: Partial<Parameters<typeof GenerationControls>
   return { ...utils, onStrategyChange, onModeChange, onGenerate };
 }
 
-describe('GenerationControls radiogroups', () => {
+describe('GenerationControls', () => {
   it('exposes both groups with their labels and one checked radio each', () => {
     renderControls();
-    const strategyGroup = screen.getByRole('radiogroup', { name: generatorText.controls.strategyLabel });
-    const modeGroup = screen.getByRole('radiogroup', { name: generatorText.controls.modeLabel });
+    const strategyGroup = screen.getByRole('group', { name: generatorText.controls.strategyLabel });
+    const modeGroup = screen.getByRole('group', { name: generatorText.controls.modeLabel });
 
     expect(within(strategyGroup).getAllByRole('radio')).toHaveLength(generatorText.strategies.length);
     expect(within(modeGroup).getAllByRole('radio')).toHaveLength(generatorText.modes.length);
@@ -32,52 +32,12 @@ describe('GenerationControls radiogroups', () => {
     expect(within(modeGroup).getAllByRole('radio', { checked: true })).toHaveLength(1);
   });
 
-  it('keeps only the checked radio in the tab order (roving tabindex)', () => {
-    renderControls();
-    const modeGroup = screen.getByRole('radiogroup', { name: generatorText.controls.modeLabel });
-    for (const radio of within(modeGroup).getAllByRole('radio')) {
-      const checked = radio.getAttribute('aria-checked') === 'true';
-      expect(radio).toHaveAttribute('tabindex', checked ? '0' : '-1');
-    }
-  });
-
-  it('moves selection and focus with the arrow keys, wrapping at the ends', () => {
-    const { onModeChange } = renderControls();
-    const modeGroup = screen.getByRole('radiogroup', { name: generatorText.controls.modeLabel });
-    const radios = within(modeGroup).getAllByRole('radio');
-    const modes = generatorText.modes.map((m) => m.value);
-    const checkedIndex = radios.findIndex((r) => r.getAttribute('aria-checked') === 'true');
-
-    radios[checkedIndex]!.focus();
-    fireEvent.keyDown(radios[checkedIndex]!, { key: 'ArrowDown' });
-    const nextIndex = (checkedIndex + 1) % modes.length;
-    expect(onModeChange).toHaveBeenLastCalledWith(modes[nextIndex]);
-    expect(document.activeElement).toBe(radios[nextIndex]);
-
-    fireEvent.keyDown(radios[0]!, { key: 'ArrowUp' });
-    expect(onModeChange).toHaveBeenLastCalledWith(modes[modes.length - 1]);
-    expect(document.activeElement).toBe(radios[modes.length - 1]);
-
-    fireEvent.keyDown(radios[modes.length - 1]!, { key: 'Home' });
-    expect(onModeChange).toHaveBeenLastCalledWith(modes[0]);
-    fireEvent.keyDown(radios[0]!, { key: 'End' });
-    expect(onModeChange).toHaveBeenLastCalledWith(modes[modes.length - 1]);
-  });
-
-  it('ignores unrelated keys', () => {
-    const { onStrategyChange } = renderControls();
-    const group = screen.getByRole('radiogroup', { name: generatorText.controls.strategyLabel });
-    fireEvent.keyDown(within(group).getAllByRole('radio')[0]!, { key: 'Tab' });
-    expect(onStrategyChange).not.toHaveBeenCalled();
-  });
-
   it('disables only the generate button when disabled, so the mode can still change', () => {
     const { onModeChange } = renderControls({ disabled: true });
     expect(screen.getByRole('button', { name: generatorText.controls.generate })).toBeDisabled();
-    const modeGroup = screen.getByRole('radiogroup', { name: generatorText.controls.modeLabel });
+    const modeGroup = screen.getByRole('group', { name: generatorText.controls.modeLabel });
     const other = within(modeGroup)
-      .getAllByRole('radio')
-      .find((r) => r.getAttribute('aria-checked') !== 'true')!;
+      .getAllByRole('radio', { checked: false })[0]!;
     fireEvent.click(other);
     expect(onModeChange).toHaveBeenCalledTimes(1);
   });
