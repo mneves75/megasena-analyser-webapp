@@ -158,12 +158,7 @@ Pense em três camadas:
 - **Onde:** `lib/security/pseudonymize.ts` (`createHmac`, `createHash`, `timingSafeEqual`);
   `crypto.randomUUID()` em `server.ts` (requestId) e `bet-generator.ts` (id da aposta).
 
-### `server-only` (`^0.0.1`) — fronteira servidor
-
-- **Onde:** `lib/log-sink.server.ts`. Garante (em build) que o módulo nunca seja
-  importado no bundle do cliente.
-
-### Vitest (`5.1.0`) + coverage v8 + Testing Library + jsdom (`^31.0.0`) — testes unitários
+### Vitest (`5.1.2`) + coverage v8 + Testing Library + jsdom (`^31.3.0`) — testes unitários
 
 - **Onde:** `vitest.config.ts`, `tests/**`, `tests/setup.ts` (cleanup + `stopLogWriter`).
   A cobertura conta só `components/**` e `lib/**`. Os limites ficam em
@@ -250,7 +245,7 @@ grep -rl "date-fns" app components lib        # esperado: vazio
 - **Verificado no código:** versões e flags em `package.json`; `bun:sqlite` em
   `lib/db.ts`; Zod em `server.ts`; tokens em `globals.css`/`tailwind.config.cjs`;
   `Intl` em `lib/utils.ts`; ausência de imports de `framer-motion`/`date-fns` (grep);
-  `server-only` em `log-sink.server.ts`; ausência de `recharts` em `package.json`.
+  ausência de `recharts` em `package.json`.
 - **Inferido do código:** papel do Vite no Worker e no Vitest (deduzido de
   `vite.config.ts` e `vitest.config.ts`).
 - **Conhecimento externo:** descrições gerais de cada biblioteca e links oficiais.

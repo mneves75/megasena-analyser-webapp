@@ -119,12 +119,11 @@ Detalhes que pegam júniores:
   para o Bun. O `proxy.ts` (middleware) **não** intercepta `/api/*` (excluído no
   matcher), então a CSP de páginas não vaza para a API.
 
-### Edge vs servidor (logging)
+### Registro de logs
 
-Há dois registradores de sink de log: `lib/log-sink.server.ts` (com `import
-'server-only'` e guarda `Bun` + `NEXT_RUNTIME !== 'edge'`) e `lib/log-sink.runtime.ts`
-(sem guarda). O split evita que o sink baseado em SQLite seja carregado no runtime edge
-do Next, que não tem `bun:sqlite`.
+O sink de log local é registrado por `lib/log-sink.runtime.ts`. No Worker, o
+`MegaSenaData` abre um escritor por requisição (`createLogWriter`) e o descarrega antes
+de responder.
 
 ## Como verificar isso no código
 
