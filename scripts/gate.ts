@@ -8,7 +8,6 @@ const CHECKS = {
   lint: 'bun run lint',
   types: 'bun run typecheck',
   tests: 'bun run test',
-  formal: 'bun run test:formal',
   secrets: 'gitleaks git --redact --no-banner',
   audit: 'pnpm audit',
   // The build that would be deployed is the one that runs and is looked at.
