@@ -82,7 +82,7 @@ export const pt = {
     },
   },
   home: {
-    heroTitle: 'Resultados e estatísticas da Mega-Sena desde 1996',
+    heroTitle: 'Resultados e estatísticas da Mega-Sena desde\u00a01996',
     disclaimer: {
       text: 'Esta ferramenta NÃO aumenta suas chances de ganhar. A Mega-Sena é puramente aleatória. Jogue com responsabilidade.',
       termsLinkLabel: 'Termos de uso',

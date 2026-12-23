@@ -40,7 +40,7 @@ export function BudgetSelector({
           {generatorText.budget.customValue}
         </label>
         <div className="relative">
-          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
+          <span className="absolute left-3 top-0 flex h-11 items-center text-muted-foreground">
             {generatorText.budget.currencyPrefix}
           </span>
           <input

@@ -141,7 +141,6 @@
     font-stretch: 88%;
     letter-spacing: -0.01em;
     line-height: 1.15;
-    text-wrap: balance;
   }
 
   p,
@@ -187,10 +186,6 @@
 }
 
 @layer utilities {
-  .text-balance {
-    text-wrap: balance;
-  }
-
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }

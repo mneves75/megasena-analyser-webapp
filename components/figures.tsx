@@ -126,7 +126,7 @@ export function Columns({
         </ol>
       ) : null}
       {reference ? (
-        <figcaption className="flex items-center gap-2 text-xs text-muted-foreground">
+        <figcaption className="flex min-h-4 items-center gap-2 text-xs text-muted-foreground">
           <svg
             aria-hidden="true"
             viewBox="0 0 24 2"

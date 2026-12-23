@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
+import { DisclosureChevron } from '@/components/ui/disclosure-chevron';
 import { Bar, Columns, n } from '@/components/figures';
 import { PageJsonLd } from '@/components/seo/page-json-ld';
 import { cn, formatCurrency, formatDate, formatDecimal, formatNumber } from '@/lib/utils';
@@ -93,12 +94,9 @@ function Disclosure({
         id ? SECTION_SCROLL_MARGIN : undefined
       )}
     >
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 py-4 font-semibold focus-ring-inset [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-11 cursor-pointer list-none items-start gap-4 py-4 font-semibold focus-ring-inset [&::-webkit-details-marker]:hidden">
+        <DisclosureChevron className="mt-1" />
         {label}
-        <span
-          aria-hidden="true"
-          className="disclosure-chevron text-primary transition-transform duration-200 ease-out-quint group-open:rotate-180"
-        />
       </summary>
       <div className="space-y-4 pb-5">{children}</div>
     </details>

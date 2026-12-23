@@ -73,7 +73,7 @@ function keepName(children: ReactNode): ReactNode {
 }
 
 export function PageTitle({ children }: { children: ReactNode }): React.JSX.Element {
-  return <h1 className="text-balance text-4xl font-semibold sm:text-5xl">{keepName(children)}</h1>;
+  return <h1 className="text-4xl font-semibold sm:text-5xl">{keepName(children)}</h1>;
 }
 
 /** The first paragraph answers the page's query in plain words. */
@@ -166,7 +166,7 @@ export function SectionHeading({
   children: ReactNode;
 }): React.JSX.Element {
   return (
-    <h2 id={id} className="text-balance text-2xl font-semibold sm:text-3xl">
+    <h2 id={id} className="text-2xl font-semibold sm:text-3xl">
       {keepName(children)}
     </h2>
   );
