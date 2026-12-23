@@ -16,7 +16,8 @@ control on it was used.
 
 1. **Text on load, every page (up to 0.140).** The font was a separate 90 KB file and arrived
    after the text was drawn. It is now 24 KB, inside the stylesheet the first paint already
-   waits for, and its decoding starts before the first layout.
+   waits for, and its decoding starts before the first layout. In 2 of 120 loads on Linux it still
+   finished one frame late, so `font-display: optional` now forbids a late swap: 0 of 300.
 2. **Opening the phone menu (0.341).** It pushed the page down. It is now a native popover over it.
 3. **"Copiar modelo" to "Modelo copiado".** The button changed width. Both labels share one cell.
 4. **Table columns, up to 92 px, now and then.** The browser sized columns from the rows that had

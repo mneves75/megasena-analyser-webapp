@@ -11,6 +11,8 @@
   font-weight: 400 600;
   font-stretch: 75% 100%;
   src: url('./archivo.woff2?inline') format('woff2');
+  /* Late for the first paint, it stays out: text is never laid out twice. */
+  font-display: optional;
 }
 
 /*
