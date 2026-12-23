@@ -39,7 +39,7 @@ Deployment acceptance requires current private evidence for identity, Argent UI,
 ## Full Command Catalog (verified against `package.json`)
 
 ```bash
-pnpm install --frozen-lockfile   # install pinned deps (corepack enable; pnpm@11)
+pnpm install --frozen-lockfile   # install pinned deps (corepack enable; pnpm@12)
 bun run dev                  # local dev server on localhost:3000 + Bun API
 bun run dev:cloudflare       # Worker local dev server via cf
 bun run lint                 # eslint --max-warnings=0

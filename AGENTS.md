@@ -21,7 +21,7 @@ Statistical analysis app for Mega-Sena draws (official CAIXA data -> SQLite -> f
 ## Runtime, Package Manager & Pre-commit
 
 - **Bun (`>=1.4.2`)** runs CLIs/local API (`bun:sqlite` does not run on Node). Node (`.nvmrc`) runs Vite/`cf build`; `bunfig.toml` sets `run.noOrphans`.
-- **Use `pnpm@11` exclusively** (`pnpm install --frozen-lockfile`; commit `pnpm-lock.yaml`; never `npm`/`yarn`/`bun install`). Supply-chain overrides, `minimumReleaseAge`, and `trustPolicy: no-downgrade` live in `pnpm-workspace.yaml` (remove overrides only when `pnpm audit` stays clean).
+- **Use `pnpm@12` exclusively** (`pnpm install --frozen-lockfile`; commit `pnpm-lock.yaml`; never `npm`/`yarn`/`bun install`). Supply-chain overrides, `minimumReleaseAge`, and `trustPolicy: no-downgrade` live in `pnpm-workspace.yaml` (remove overrides only when `pnpm audit` stays clean).
 - **Pre-commit hook:** `.githooks/pre-commit` runs staged `gitleaks`, blocking `ast-grep`, and lockfile `react-doctor` (`--blocking error`). Activate once per clone: `git config core.hooksPath .githooks` (only one `hooksPath` allowed).
 
 ## Commands & Acceptance Gate

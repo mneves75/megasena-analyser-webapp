@@ -5,7 +5,7 @@ description: Build, dev, lint, and test command quick reference
 ## Commands Quick Reference
 
 Bun is the local/VPS runtime (`>=1.4.2`), with `bun:sqlite`; pnpm is the dependency
-manager (`pnpm@11`). Production and staging Workers use TanStack Start (`@tanstack/react-start`
+manager (`pnpm@12`). Production and staging Workers use TanStack Start (`@tanstack/react-start`
 over `@cloudflare/vite-plugin`) and SQLite Durable Object storage.
 
 - Install deps: `pnpm install` (run `corepack enable` first) — never `bun install` or `npm install`

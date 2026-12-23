@@ -9,11 +9,6 @@ nodeLinker: hoisted
 # estiver maduro o suficiente para o cutoff de 7 dias).
 minimumReleaseAge: 1440
 trustPolicy: no-downgrade
-# Exceções para downgrades de confiança: o lockfile atual contém entradas cuja
-# provenance/attestation mudou no registry; são pacotes amplamente auditados e
-# mantidos. Reavalie a cada atualização major de dependências.
-trustPolicyExclude:
-  - 'semver@6.3.1'
 allowBuilds:
   '@ast-grep/cli': true
   esbuild: true
@@ -30,6 +25,11 @@ overrides:
   # GHSA-mrhx-c7xc-m3w5 (<4.6.6). @cloudflare/config still pins 4.4.3 through the
   # build tooling; the app itself already depends on the patched line.
   'zod@4': '>=4.6.7 <5'
+  # GHSA-rfgr-cjwv-66j6: ReDoS em ranges (<6.3.2 e >=7.0.0 <7.8.6).
+  'semver@6': '>=6.3.2 <7'
+  'semver@7': '>=7.8.6 <8'
+  # GHSA-wp8c-jm64-5g84 (<8.1.1), via @types/jsdom.
+  parse5: '>=8.1.1 <9'
   'fflate@0.7': '>=0.7.5 <0.8'
   # libvips CVEs herdadas (GHSA-f88m-g3jw-g9cj), GHSA-rgj7-g3m4-5g8c (<0.35.4) e GHSA-wq5f-xc86-pv6w (<0.35.5).
   sharp: '>=0.35.5'

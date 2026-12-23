@@ -7,6 +7,7 @@
     "dev:bun": "bun run scripts/dev.ts",
     "build": "vite build",
     "start": "vite preview",
+    "gate": "bun run scripts/gate.ts",
     "lint": "eslint . --max-warnings=0",
     "lint:ast": "ast-grep scan --config sgconfig.yml",
     "typecheck": "tsc --noEmit",
@@ -92,7 +93,7 @@
     "node": ">=26.0.0 <27.0.0"
   },
   "runtime": "bun",
-  "packageManager": "pnpm@11.13.0+sha512.88d94724d8f2e6c186744a5584c6e59ecac869ec7ba15e9cb4cd628e8dc7066820b2481d8ee3b51ea8da323a7378068aa58c556a3720d32b7c20a051d088363a",
+  "packageManager": "pnpm@12.30.1+sha512.d097715d3b7b03933428fe0674dbcebd8feba73d08a05d9e0280138846b4aefecf56d8bf809fca0cd7e7362f28e16cb5fdd5fcd9effd5b44269da9895d4ac7a9",
   "workspaces": [
     "."
   ],

@@ -46,7 +46,7 @@ Use `bun run dev:cloudflare` para desenvolvimento Worker; `bun run build:cloudfl
 ### Pré-requisitos
 
 - **Bun >=1.4.2** (runtime obrigatório para SQLite nativo)
-- **pnpm >=11** (gerenciador de dependências; ative com `corepack enable`)
+- **pnpm >=12** (gerenciador de dependências; ative com `corepack enable`)
 
 ### Instalação
 
