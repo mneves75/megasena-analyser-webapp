@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import", "promise", "jsx-a11y"],
+  "categories": { "correctness": "error", "suspicious": "error", "perf": "error" },
+  "options": { "typeAware": true },
+  "rules": {
+    "import/default": "off",
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "oxc/no-async-endpoint-handlers": "off",
+    "oxc/no-map-spread": "off",
+    "typescript/no-unsafe-type-assertion": "off"
+  },
+  "ignorePatterns": [".cloudflare", ".scratch", "coverage"]
+}

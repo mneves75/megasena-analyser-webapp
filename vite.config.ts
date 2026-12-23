@@ -1,34 +1,26 @@
-import { defineConfig } from "vite";
-import viteReact from "@vitejs/plugin-react";
-import { tanstackStart } from "@tanstack/react-start/plugin/vite";
-import { cloudflare } from "@cloudflare/vite-plugin";
-import path from 'node:path';
+import { cloudflare } from '@cloudflare/vite-plugin';
+import { build, defineConfig, type Plugin } from 'vite';
 
-process.env['CLOUDFLARE_WORKER'] = '1';
-const root = import.meta.dirname;
+/** `import code from './site.ts?script'` gives that browser script as text, bundled and minified. */
+const script: Plugin = {
+  name: 'script',
+  enforce: 'pre',
+  async load(id) {
+    if (!id.endsWith('?script')) return null;
+    const result = await build({
+      configFile: false,
+      logLevel: 'silent',
+      build: { write: false, rolldownOptions: { input: id.replace('?script', ''), output: { format: 'iife' } } },
+    });
+    if (!('output' in result)) throw new Error(`${id} did not build`);
+    const [chunk] = result.output;
+    for (const file of chunk.moduleIds) this.addWatchFile(file);
+    return `export default ${JSON.stringify(chunk.code.trim())}`;
+  },
+};
 
 export default defineConfig({
-  resolve: {
-    alias: {
-      '@': root,
-    },
-  },
-  plugins: [
-    {
-      name: 'megasena-worker-runtime',
-      enforce: 'pre',
-      async resolveId(source, importer) {
-        if (this.environment.name === 'client' || !importer) return null;
-        const resolved = await this.resolve(source, importer, { skipSelf: true });
-        return resolved?.id === path.join(root, 'lib/db.ts') ? path.join(root, 'lib/cloudflare/database.ts') : null;
-      },
-    },
-    cloudflare({
-      viteEnvironment: {
-        name: "ssr",
-      },
-    }),
-    tanstackStart(),
-    viteReact(),
-  ],
+  plugins: [script, cloudflare()],
+  // The styles use what browsers have today, so nothing is rewritten for older ones.
+  build: { target: 'esnext', cssMinify: true },
 });

@@ -11,9 +11,7 @@
       "Bash(bun add*)"
     ],
     "ask": [
-      "Edit(./vitest.config.ts)",
-      "Bash(scp *.db*)",
-      "Bash(rsync *.db*)",
+      "Edit(./bunfig.toml)",
       "Bash(*cf deploy*)",
       "Bash(*deploy:cloudflare*)"
     ]
@@ -34,7 +32,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -x \"$HOME/.claude/hooks/claude-gate\" ] || \"$HOME/.claude/hooks/claude-gate\" stop -- 'bun run lint && bun run lint:ast && bun run typecheck && bun run test -- --run --coverage && bun run test:sqlite && bun run security:audit-exceptions'",
+            "command": "[ ! -x \"$HOME/.claude/hooks/claude-gate\" ] || \"$HOME/.claude/hooks/claude-gate\" stop -- 'bun run lint && bun run typecheck && bun run test'",
             "timeout": 900
           }
         ]

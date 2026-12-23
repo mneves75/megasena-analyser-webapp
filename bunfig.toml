@@ -1,2 +1,6 @@
 [run]
 noOrphans = true
+
+# The archive is imported as text, as Vite does with `?raw`.
+[loader]
+".csv" = "text"
