@@ -17,6 +17,13 @@ export function formatBrl(value: number): string {
   })).format(value);
 }
 
+/** Reads an amount typed the Brazilian way ("1.234,56", with or without "R$"); anything else is 0. */
+export function parseBrl(input: string): number {
+  const value = input.trim().replace(/^R\$\s*/, '');
+  if (!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{0,2})?$/.test(value)) return 0;
+  return Number(value.replace(/\./g, '').replace(',', '.'));
+}
+
 export function formatNumberPtBr(value: number): string {
   return (numberFormatter ??= new Intl.NumberFormat('pt-BR')).format(value);
 }

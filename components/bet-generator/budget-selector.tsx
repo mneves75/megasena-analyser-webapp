@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { BET_GENERATION_LIMITS, BUDGET_PRESETS } from '@/lib/constants';
+import { parseBrl } from '@/lib/format';
 import { cn, formatCurrency } from '@/lib/utils';
 import { generatorText } from '@/lib/i18n-generator';
 
@@ -14,14 +15,6 @@ interface BudgetSelectorProps {
   className?: string;
 }
 
-function parseBudget(input: string): number {
-  const value = input.trim().replace(/^R\$\s*/, '');
-  if (!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{0,2})?$/.test(value)) {
-    return 0;
-  }
-  return Number(value.replace(/\./g, '').replace(',', '.'));
-}
-
 export function BudgetSelector({
   value,
   onChange,
@@ -31,7 +24,7 @@ export function BudgetSelector({
   className,
 }: BudgetSelectorProps) {
   const [inputValue, setInputValue] = useState(() => value.toString().replace('.', ','));
-  const numericInputValue = parseBudget(inputValue);
+  const numericInputValue = parseBrl(inputValue);
   // An empty or unparseable field reads as 0, so it shows the minimum message:
   // the generate button is disabled for the same reason, and the user sees it.
   const isBelowMin = numericInputValue < min;
@@ -42,7 +35,7 @@ export function BudgetSelector({
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
     setInputValue(val);
-    onChange(parseBudget(val));
+    onChange(parseBrl(val));
   };
 
   const handlePresetClick = (preset: number) => {
