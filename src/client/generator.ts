@@ -59,20 +59,28 @@ function generate(): void {
   if (valid) show(generateBets({ budget: cents, strategy, mode }, ranking), cents);
 }
 
+/** Gives the last button that was pressed its name back. One answer ends before the next begins. */
+let endAnswer = () => {};
+let answerTimer = 0;
+
 async function copy(button: HTMLButtonElement): Promise<void> {
   const from = button.closest('li') ?? list;
-  // The answer is shorter than the name, and the button keeps its size.
-  button.style.width = getComputedStyle(button).width;
+  let answer = 'Copiado';
   try {
     await navigator.clipboard.writeText([...from.querySelectorAll('.six')].map((numbers) => numbers.textContent).join('\n'));
-    button.textContent = 'Copiado';
   } catch {
-    button.textContent = 'Não copiado';
+    answer = 'Não copiado';
   }
-  setTimeout(() => {
+  clearTimeout(answerTimer);
+  endAnswer();
+  // The answer is shorter than the name, and the button keeps its size.
+  button.style.width = getComputedStyle(button).width;
+  button.textContent = answer;
+  endAnswer = () => {
     button.textContent = button.dataset['copy']!;
     button.style.width = '';
-  }, 2000);
+  };
+  answerTimer = window.setTimeout(endAnswer, 2000);
 }
 
 form.addEventListener('input', generate);
