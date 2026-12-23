@@ -111,8 +111,7 @@ const lettersMissing = (page: Page) => page.evaluate(async () => {
 /**
  * A page is painted while it arrives, cut wherever a packet ended. This takes the finished page apart
  * from its end, and names what was not yet where the whole page has it. Words inside a line are left
- * out, as their paragraph may still wrap, and so are the two pixels a small label rises by when the
- * larger value beside it arrives. The generator's tool only shows up whole.
+ * out, as their paragraph may still wrap. The generator's tool only shows up whole.
  */
 const movesWhileArriving = (page: Page) => page.evaluate(() => {
   const place = (element: Element) => {
@@ -128,7 +127,7 @@ const movesWhileArriving = (page: Page) => page.evaluate(() => {
       if (!visible || !element.isConnected) continue;
       const then = place(element);
       const distance = Math.max(Math.abs(then.left - left), Math.abs(then.top - top));
-      if (then.visible && distance > 2) moved.set(name, Math.max(distance, moved.get(name) ?? 0));
+      if (then.visible && distance > 1) moved.set(name, Math.max(distance, moved.get(name) ?? 0));
     }
   };
   const every = Math.ceil(whole.length / 60);

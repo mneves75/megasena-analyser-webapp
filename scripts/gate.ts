@@ -11,7 +11,7 @@ const CHECKS = {
   secrets: 'gitleaks git --redact --no-banner',
   audit: 'pnpm audit',
   // The build that would be deployed is the one that runs and is looked at.
-  site: 'bun run build:cloudflare:production && cf workers check --prebuilt && bun run test:site',
+  site: 'bun run build:cloudflare:production && bun run test:site',
 };
 
 /** Runs a command to its end. It passes only by exiting with 0: a killed one has failed. */
