@@ -264,11 +264,10 @@ label:has(:invalid) + #limits { color: var(--bad); }
 /* Motion says that a press was felt, and nothing else. */
 
 @media (prefers-reduced-motion: no-preference) {
-  html { scroll-behavior: smooth; }
-  .button { transition: scale 120ms ease-out; }
+  .button { transition: scale 160ms cubic-bezier(0.23, 1, 0.32, 1); }
   .button:active { scale: 0.97; }
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   a:hover { text-decoration: underline; }
   .button:hover { text-decoration: none; background: color-mix(in oklab, var(--brand) 88%, var(--ink)); }
   .quiet:hover { background: var(--tint); }
