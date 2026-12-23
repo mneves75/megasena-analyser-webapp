@@ -34,6 +34,8 @@ html {
   text-size-adjust: 100%;
   -webkit-text-size-adjust: 100%;
   scroll-padding-top: 4rem;
+  /* The scrollbar has its place before the page outgrows the screen. */
+  overflow-y: scroll;
 }
 
 body {

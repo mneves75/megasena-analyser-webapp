@@ -28,7 +28,7 @@ const NO_PAGE = '/nada';
 
 const server = serve();
 const base = (await server.ready).href.slice(0, -1);
-const browser = await chromium.launch(process.env['CI'] ? { channel: 'chrome' } : {});
+const browser = await chromium.launch({ ...process.env['CI'] && { channel: 'chrome' }, ignoreDefaultArgs: ['--hide-scrollbars'] });
 afterAll(() => Promise.all([browser.close(), server.dispose()]));
 
 /** What a page saw of itself. It is kept on `window`, where the tests read it. */
@@ -36,7 +36,11 @@ interface Seen { shifts: string[]; paper: string; copied: string }
 type Watched = typeof window & { seen: Seen };
 
 /** Runs in every page before anything else. */
-function watch(): void {
+function watch(device: Device): void {
+  // On most computers a scrollbar takes room from the page.
+  const scrollbar = new CSSStyleSheet();
+  scrollbar.replaceSync('::-webkit-scrollbar { width: 15px }');
+  if (device === 'desktop') document.adoptedStyleSheets = [scrollbar];
   const seen: Seen = { shifts: [], paper: '', copied: '' };
   Object.assign(window, { seen });
   const name = (node: Node | null) => {
@@ -60,7 +64,7 @@ function watch(): void {
 /** A new visitor. `trouble` is all that went wrong until it is asked for: errors, requests to other sites, and things that moved. */
 async function arrive(device: Device, { slow = false, ...options }: BrowserContextOptions & { slow?: boolean } = {}) {
   const context = await browser.newContext({ ...DEVICES[device], locale: 'pt-BR', reducedMotion: 'reduce', ...options });
-  await context.addInitScript(watch);
+  await context.addInitScript(watch, device);
   const page = await context.newPage();
   const complaints: string[] = [];
   page.on('console', (message) => {
