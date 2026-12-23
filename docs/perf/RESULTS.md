@@ -1,3 +1,5 @@
+> Registro da medição de outubro de 2026. Os scripts citados podem ser lidos na tag `v2.0.0`.
+
 # Resultados — 1.19.3
 
 Candidato: versão 1.19.3 medida, atingida com `Cloudflare-Workers-Version-Overrides`

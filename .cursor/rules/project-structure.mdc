@@ -4,47 +4,37 @@ description: Project structure and where things live
 ---
 ## Project Structure Guide
 
-- `src/`: TanStack Start application — `src/routes/` holds routes (`index.tsx`,
-  `dashboard/` with `statistics` and `generator`, `resultados/`, `concurso/$numero/`,
-  `numeros/`, `mega-da-virada`, `about`, `privacy/`, `terms`, plus endpoint routes
-  `sitemap[.]xml.ts`, `robots[.]txt.ts`, `llms[.]txt.ts`, `indexnow-key[.]txt.ts`, and
-  `concurso/$numero/opengraph-image.ts`), `src/components/` holds shared archive UI,
-  generator form, latest-draw figure, and completeness marker; `src/lib/` holds server
-  functions (`*.server.ts` dynamically imported inside `.handler()`), archive loader
-  adapters, and CSP nonce utilities; `src/start.ts` & `src/router.tsx` configure
-  TanStack Start & Router; `src/styles/globals.css` holds design tokens.
-  Pages are finished HTML with no hydration: `src/server.tsx` renders them,
-  `src/client.ts` and `src/lib/site-controls.ts` run the site-wide controls
-  (`data-action`), and only the generator form is a React island. Links are plain
-  `<a href>` with no prefetch, so a visit does not spend the API rate limit.
-- `lib/api/handler.ts`: shared API contract; `server.ts` is its local Bun adapter (port 3201).
-- `cloudflare/worker.ts`: production and staging TanStack Start Worker with API calls
-  through private `DATA` binding to `MegaSenaData` SQLite in `cloudflare/data-object.ts`.
-  Fast 404 scanner probe guard (`lib/security/scanner-guard.ts`) and static `ASSETS` PNG
-  routes with zero-WASM fallback run before SSR/DO. `cloudflare/worker.ts` mints the
-  per-request CSP nonce (`src/lib/csp-nonce.ts`) and applies page security headers;
-  the API handler uses `buildApiSecurityHeaders`.
-  `lib/draw-ingestion.ts` owns validated draw append and CAIXA refresh (`refreshDraws`),
-  `lib/retention.ts` owns audit/log retention; `vite.config.ts` selects Worker
-  database/transport adapters. `cloudflare.config.ts` owns bindings; `MegaSenaData`
-  owns the persisted daily alarm and bounded retries.
-  New endpoints belong in `lib/api/handler.ts` as one `apiRoutes` record (methods, audit event, handler).
-- `components/`: reusable UI using Tailwind semantic tokens. `figures.tsx` renders the
-  SVG figures on the server (no `style` attribute, no client JavaScript, no chart
-  library); `components/ui/` holds only a hand-written `Button` (no shadcn/ui).
+- `cloudflare/`: `worker.ts` (entrypoint of the whole site), `data-object.ts` (`MegaSenaData`:
+  SQLite, API, daily refresh, retention) and `staging-off/` (staging teardown).
+  `cloudflare.config.ts` owns the bindings.
+- `src/`: the TanStack Start application.
+  - `src/routes/`: pages (`index`, `dashboard/`, `resultados/`, `concurso/$numero/`, `numeros/`,
+    `mega-da-virada`, `about`, `privacy/`, `terms`) and endpoints (`sitemap[.]xml.ts`,
+    `robots[.]txt.ts`, `llms[.]txt.ts`, `indexnow-key[.]txt.ts`, the draw's social images).
+  - `src/server.tsx` and `src/lib/render-page.tsx` render finished HTML with no hydration.
+  - `src/client.ts` and `src/lib/site-controls.ts` run the site-wide controls (`data-action`);
+    `src/generator-island.tsx` is the only React island. Links are plain `<a href>`.
+  - `src/lib/archive.ts` and `src/lib/page-loaders.server.ts` load page data.
+  - `src/styles/globals.css` holds the design tokens.
+- `components/`: reusable UI with semantic tokens. `figures.tsx` renders SVG figures on the server;
+  `components/ui/` holds only a hand-written `Button`.
 - `lib/`:
+  - `lib/api/`: the API (`handler.ts`; a new endpoint is one record in its `routes`), archive
+    contract, CAIXA client, response cache
+  - `lib/cloudflare/`: page access to the API, Durable Object database adapter, edge cache
   - `lib/analytics/`: statistics engines, `bet-generator.ts` and the shared `DrawSnapshot`
-  - `lib/state-machines/`: explicit pure state machines (formal tests in `tests/formal/`)
-  - `lib/og/`: pure-TypeScript zero-WASM contest Open Graph PNG renderer (`contest-png.ts`)
-  - `lib/api/`: CAIXA API client, shared API handler, archive loader, and response cache
-  - `lib/security/`: CSP, HTTP guards, IP pseudonymization, scanner probe guard
-  - `lib/db.ts`: `bun:sqlite` layer; `lib/constants.ts`: shared config (incl. `BASE_URL`)
-- `db/`: SQLite database plus `db/migrations/*.sql`; each migration also enters the
-  Worker list in `cloudflare/data-object.ts` (`tests/cloudflare/migration-list.test.ts`).
-- `scripts/`: Bun CLIs such as `scripts/pull-draws.ts` for ingest/seeding.
-- `tests/`: Vitest (`tests/lib`, `tests/components`, `tests/routes`, `tests/scripts`, `tests/formal`, `tests/properties`, `tests/cloudflare`).
-- `docs/`: DEPLOY, SECURITY, PRIVACY, LGPD-COMPLIANCE, TERMS, INCIDENT-RESPONSE, `docs/formal/`, `docs/perf/`.
-  Update `docs/PRIVACY.md` and `docs/LGPD-COMPLIANCE.md` whenever data collection,
+  - `lib/state-machines/`: pure state machines (tests in `tests/formal/`)
+  - `lib/og/`: contest Open Graph PNG renderer in pure TypeScript
+  - `lib/security/`: CSP and headers, HTTP guards, IP pseudonymization, scanner guard
+  - `lib/draw-ingestion.ts`, `lib/retention.ts`, `lib/rate-limit.ts`, `lib/row-writer.ts`
+  - `lib/db.ts`: `bun:sqlite` for the scripts (`vite.config.ts` swaps it in the Worker);
+    `lib/constants.ts`: shared config (incl. `BASE_URL`)
+- `db/`: `migrations/*.sql` and the public seed. Each migration also enters the Worker list in
+  `cloudflare/data-object.ts` (`tests/cloudflare/migration-list.test.ts`).
+- `scripts/`: Bun CLIs, such as `scripts/pull-draws.ts`; `scripts/gate.ts` runs every check.
+- `tests/`: Vitest suites that mirror the source, plus `workerd` suites in `tests/cloudflare/`.
+- `docs/`: DEPLOY, SECURITY, PRIVACY, LGPD-COMPLIANCE, TERMS, INCIDENT-RESPONSE, `docs/formal/`,
+  `docs/perf/`. Update `docs/PRIVACY.md` and `docs/LGPD-COMPLIANCE.md` whenever data collection,
   retention, or purpose changes.
 
 Constraints:

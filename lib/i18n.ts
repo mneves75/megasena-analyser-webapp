@@ -321,7 +321,7 @@ export const pt = {
           'Apenas dois valores funcionais ficam no localStorage do seu navegador. A aplicação não usa cookies HTTP, não usa JWT, não usa MFA e não usa autenticação, porque não há cadastro de usuário.',
         ],
         items: [
-          'Chave: megasena-theme — valor light, dark ou system (preferência de aparência)',
+          'Chave: megasena-theme — valor light ou dark (preferência de aparência)',
           'Chave: megasena-privacy-ack — versão do aviso de privacidade já visualizado (ex.: 2026-05-20)',
         ],
         note: 'Esses dados nunca saem do seu dispositivo. Para apagar, limpe os dados do site nas configurações do navegador.',
@@ -382,9 +382,9 @@ export const pt = {
           'CSP nonce-based em produção; CSP deny-by-default em respostas JSON da API',
           'Sanitização recursiva de metadados antes da gravação',
           'Rate limit por identificador pseudonimizado (100 req/min)',
-          'Validação Zod em rotas mutáveis; SQL parametrizado',
+          'Validação dos parâmetros recebidos pela API antes do uso; SQL parametrizado',
           'Cabeçalhos defensivos: X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy, COOP/CORP',
-          'Permissões 0640 no arquivo SQLite no servidor; secret scanning periódico no histórico Git',
+          'Banco SQLite em Durable Object privado, sem rota pública de administração; varredura de segredos no código a cada mudança',
         ],
       },
       {

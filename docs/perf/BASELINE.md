@@ -1,3 +1,5 @@
+> Registro da medição de outubro de 2026. Os scripts citados podem ser lidos na tag `v2.0.0`.
+
 # Baseline — 2026-10-31
 
 Produção `https://megasena-analyzer.com.br`, versão pública 1.19.2 (`/api/health`),

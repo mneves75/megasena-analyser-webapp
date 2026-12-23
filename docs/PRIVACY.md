@@ -44,7 +44,7 @@ Apenas dois valores funcionais ficam no `localStorage` do seu navegador:
 
 | Chave | Conteúdo | Finalidade |
 |-------|----------|------------|
-| `megasena-theme` | `light` \| `dark` \| `system` | Memorizar a aparência escolhida |
+| `megasena-theme` | `light` \| `dark` | Memorizar a aparência escolhida |
 | `megasena-privacy-ack` | Versão do aviso de privacidade (ex.: `2026-05-20`) | Lembrar que você já visualizou o aviso de privacidade para não exibi-lo novamente |
 
 Esses dados ficam apenas no seu dispositivo, jamais são transmitidos ao servidor, e você pode apagá-los a qualquer momento limpando os dados do site no seu navegador. A aplicação **não usa cookies HTTP**, **não usa JWT**, **não usa MFA**, **não usa autenticação** — porque não há cadastro de usuário.
@@ -59,7 +59,7 @@ Para operar a API com segurança, gravamos telemetria técnica mínima:
 |-------|----------|------------------|
 | Pseudônimo do cliente | HMAC-SHA256 do IP com salt rotativo (janela de 30 dias) | Sim — `IP_HASH_SECRET` é segredo do servidor; sem ele, o hash não é reversível por dicionário |
 | User-agent | Texto truncado em 120 caracteres, sem caracteres de controle | Sim — sem parser de fingerprint |
-| Rota, método HTTP, status, duração | Texto simples (rotas inexistentes normalizadas como `/api/*` ou `(non-api)`) | Não aplicável |
+| Rota, método HTTP, status, duração | Texto simples (rotas inexistentes da API normalizadas como `/api/*`) | Não aplicável |
 | Identificador da requisição | UUID v4 gerado no servidor | Não correlaciona com identidade do titular |
 | Metadata estruturada | Objeto JSON sanitizado recursivamente. Em `/api/generate-bets`, a auditoria (400 dias) inclui `budget`, `mode`, `strategy`, `betsCount`, `totalCost` e `totalNumbers`; os logs da aplicação (30 dias) registram ainda `remainingBudget` e `budgetUtilization` — nunca as dezenas escolhidas ou geradas | Chaves sensíveis são redigidas; vinculada apenas ao pseudônimo rotativo, sujeita a acesso e eliminação (Art. 18) |
 
@@ -82,11 +82,11 @@ Esses dados são usados para:
 | Auditoria (`audit_logs`) | 400 dias |
 | Recuperação do provedor (PITR do Durable Object) | Até 30 dias após a alteração ou eliminação |
 | Backups do caminho VPS de recuperação | 7 dias rolantes |
-| Contador de rate limit (SQLite do Durable Object; memória no caminho VPS) | Janela de 60 segundos |
+| Contador de rate limit (SQLite do Durable Object) | Janela de 60 segundos |
 
 O banco SQLite do Durable Object permite à operação restaurá-lo a qualquer ponto dos últimos 30 dias. Por isso, um registro eliminado pela rotina de retenção continua recuperável por esse mecanismo do provedor por até 30 dias e só então deixa de existir.
 
-Retenção é executada por agendadores diários (`runRetention`, um por tabela). Você pode solicitar redução antecipada por meio do canal de privacidade.
+Em produção, a retenção é executada todos os dias, antes da consulta à CAIXA (`lib/retention.ts`). Você pode solicitar redução antecipada por meio do canal de privacidade.
 
 ---
 
@@ -139,15 +139,15 @@ Confirmamos recebimento em até 72 horas e respondemos em até 15 dias corridos,
 
 Aplicamos camadas técnicas e organizacionais para proteger os dados pseudonimizados:
 
-- TLS obrigatório em produção (HSTS preload no edge)
+- TLS obrigatório em produção, com HSTS em todas as respostas
 - HMAC-SHA256 com salt rotativo para pseudonimizar IP
 - CSP nonce-based em produção; CSP deny-by-default em respostas JSON da API
 - Sanitização recursiva de metadados antes da gravação
 - Rate limit por identificador pseudonimizado (100 req/min)
-- Validação de input com Zod em todas as rotas mutáveis
+- Validação dos parâmetros recebidos pela API antes do uso
 - SQL parametrizado (sem concatenação)
 - Cabeçalhos defensivos: X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy, COOP/CORP
-- Permissões `0640` no arquivo SQLite no servidor
+- Banco SQLite em Durable Object privado, sem rota HTTP pública de administração
 - Auditoria periódica de segredos no histórico Git (`bun run security:secrets:history`)
 
 Detalhamento técnico está em `docs/SECURITY.md` e `docs/LGPD-COMPLIANCE.md`.

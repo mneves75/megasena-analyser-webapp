@@ -5,7 +5,7 @@ description: Workspace formatting, markdown, and code citation rules
 ## Formatting and Code Citation Rules
 
 - Prefer concise, skimmable communication with headings and bullet points. Use `###`/`##` headings, never `#`.
-- Use backticks for file, directory, class, and function names (for example, `app/components/Card.tsx`).
+- Use backticks for file, directory, class, and function names (for example, `components/number-field.tsx`).
 - When citing existing code, use CODE REFERENCES with exact syntax:
 
 ```12:34:path/to/file.ext

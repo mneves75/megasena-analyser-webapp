@@ -1,3 +1,5 @@
+> Registro da medição de outubro de 2026. Os scripts citados podem ser lidos na tag `v2.0.0`.
+
 # Revisão adversarial
 
 Revisor: GPT-6.1 Sol, raciocínio alto, `codex exec -s read-only`, numa worktree limpa, sem
