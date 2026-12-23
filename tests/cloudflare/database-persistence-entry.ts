@@ -14,7 +14,7 @@ const worker = {
     if (pathname === '/initialize') {
       const last = seed.at(-1)!;
       // Synthetic contest exists only in this isolated persistence fixture.
-      await object.importDraws([{ ...last, contest: last.contest + 1, date: '2026-10-02' }]);
+      await object.importDraws([{ ...last, contest: last.contest + 1, date: new Date(Date.parse(last.date) + 86_400_000).toISOString().slice(0, 10) }]);
       return Response.json(await object.status());
     }
     if (pathname === '/status') return Response.json(await object.status());

@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import '../lib/log-context.runtime';
 import { createDurableDatabase, runWithDatabase } from '@/lib/cloudflare/database';
 import { withDatabaseTransaction, type DatabaseLike } from '@/lib/db-transaction';
-import { createApiHandler, type ApiPeer } from '@/lib/api/handler';
+import { createApiHandler, type ApiPeer, type LastRefresh } from '@/lib/api/handler';
 import { getDrawsVersion } from '@/lib/api/response-cache';
 import { createAuditWriter } from '@/lib/audit';
 import { createLogWriter } from '@/lib/log-store';
@@ -57,6 +57,7 @@ export function applyMigrations(database: DatabaseLike, entries: readonly (reado
 export interface DataEnvironment {
   IP_HASH_SECRET?: string;
   APP_VERSION?: string;
+  BUILD_ID?: string;
   ALLOWED_ORIGINS?: string;
   BOOTSTRAP_PUBLIC_SEED?: string;
   AUDIT_RETENTION_DAYS?: string;
@@ -105,16 +106,35 @@ export class MegaSenaData extends DurableObject<DataEnvironment> {
       schedulerStatus: async () => ({
         enabled: this.dailyRefreshEnabled,
         nextAlarmAt: await ctx.storage.getAlarm(),
+        lastRefresh: (this.database.prepare(`SELECT status, attempted_at AS attemptedAt, completed_at AS completedAt
+          FROM ingestion_status WHERE id = 1`).get() ?? null) as LastRefresh | null,
       }),
     });
     void ctx.blockConcurrencyWhile(async () => {
-      if (env.BOOTSTRAP_PUBLIC_SEED === '1' && !this.database.prepare('SELECT 1 FROM draws LIMIT 1').get()) {
-        const { default: publicSeed } = await import('../db/seed/draws.json');
-        runWithDatabase(this.database, () => appendDraws(parseSeedDraws(publicSeed)));
-      }
+      if (env.BOOTSTRAP_PUBLIC_SEED === '1') await this.addMissingSeedDraws(env.BUILD_ID ?? 'unknown');
       if (this.dailyRefreshEnabled) await this.initializeSchedule();
       else await ctx.storage.deleteAlarm();
     });
+  }
+
+  /**
+   * Fills an empty database from the published seed. Once per build it also adds
+   * the seed's newer draws to an existing one, because CAIXA can refuse the daily
+   * refresh for weeks. With that refresh off (staging, a restore), existing data
+   * is left alone.
+   */
+  private async addMissingSeedDraws(build: string): Promise<void> {
+    const { last } = this.database.prepare('SELECT COALESCE(MAX(contest_number), 0) AS last FROM draws').get() as { last: number };
+    if (last > 0 && (!this.dailyRefreshEnabled || await this.ctx.storage.get('seed-build') === build)) return;
+    const { default: publicSeed } = await import('../db/seed/draws.json');
+    try {
+      runWithDatabase(this.database, () => appendDraws(parseSeedDraws(publicSeed.slice(last))));
+    } catch (error) {
+      // Without draws there is no site; with older ones there still is.
+      if (last === 0) throw error;
+      logger.error('ingestion.seed_failed', error);
+    }
+    await this.ctx.storage.put('seed-build', build);
   }
 
   private schedule(): PersistedSchedule | undefined {

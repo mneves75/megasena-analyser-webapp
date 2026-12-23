@@ -14,6 +14,7 @@ type HealthPayload = {
     lastDrawDate?: unknown;
     dataReady?: unknown;
   };
+  scheduler?: { lastRefresh?: { status?: unknown; attemptedAt?: unknown; completedAt?: unknown } | null };
 };
 
 type CheckOptions = {
@@ -30,6 +31,7 @@ type CheckResult = {
   totalDraws: number | null;
   lastContestNumber: number | null;
   lastDrawDate: string | null;
+  refreshWarning: string | null;
 };
 
 export const DEFAULT_BASE_URL = `https://${siteDomains.primaryDomain}`;
@@ -104,7 +106,11 @@ export function validateHealthPayload(
     );
   }
 
+  const refresh = payload.scheduler?.lastRefresh;
   return {
+    refreshWarning: refresh?.status === 'failed'
+      ? `A atualização diária falhou em ${String(refresh.attemptedAt)} UTC; última concluída: ${refresh.completedAt ? `${String(refresh.completedAt)} UTC` : 'nenhuma'}.`
+      : null,
     healthUrl: '',
     observedVersion: payload.version,
     totalDraws,
@@ -179,6 +185,7 @@ async function main(): Promise<void> {
 
   console.log(`Produção atualizada: ${result.observedVersion}`);
   console.log(`Health check: ${result.healthUrl}`);
+  if (result.refreshWarning) console.warn(`Atenção: ${result.refreshWarning}`);
   if (result.totalDraws !== null) {
     console.log(`Concursos no banco: ${result.totalDraws}`);
   }

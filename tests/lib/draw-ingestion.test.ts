@@ -211,11 +211,11 @@ afterEach(() => {
 
 describe('Worker ingestion core', () => {
   it('imports the public seed into an empty database exactly as published', () => {
-    expect(importSeed(seed)).toBe(3065);
+    expect(importSeed(seed)).toBe(seed.length);
     expect(storedRows().map(asSeed)).toEqual(seed);
     const frequency = getDatabase().prepare('SELECT SUM(frequency) AS total FROM number_frequency').get() as { total: number };
     const pairs = getDatabase().prepare('SELECT COUNT(*) AS total FROM number_pair_frequency').get() as { total: number };
-    expect(frequency.total).toBe(18390);
+    expect(frequency.total).toBe(seed.length * 6);
     expect(pairs.total).toBe(1770);
     const revision = drawsRevision();
     expect(importSeed(seed)).toBe(0);

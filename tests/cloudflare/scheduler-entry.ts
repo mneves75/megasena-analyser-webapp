@@ -36,6 +36,13 @@ export class ScheduledData extends MegaSenaData {
     };
   }
 
+  /** Drops the newest draws, as if this database had missed them. */
+  loseDraws(count: number, lastDate?: string) {
+    const { last } = this.ctx.storage.sql.exec('SELECT MAX(contest_number) - ? AS last FROM draws', count).one() as { last: number };
+    this.ctx.storage.sql.exec('DELETE FROM draws WHERE contest_number > ?', last);
+    if (lastDate) this.ctx.storage.sql.exec('UPDATE draws SET draw_date = ? WHERE contest_number = ?', lastDate, last);
+  }
+
   async clearAlarm() {
     await this.ctx.storage.deleteAlarm();
   }
@@ -64,6 +71,7 @@ const worker = {
         return new Response(null, { status: 204 });
       }
       if (url.pathname === '/clear-alarm') await object.clearAlarm();
+      if (url.pathname === '/lose-draws') await object.loseDraws(3, url.searchParams.get('date') ?? undefined);
       if (url.pathname === '/due') await object.makeDue(now);
       if (url.pathname === '/run') await object.run(now);
       // Like the platform: delivering the native alarm uses it up.

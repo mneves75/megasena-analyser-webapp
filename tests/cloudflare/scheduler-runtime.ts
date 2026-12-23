@@ -31,21 +31,23 @@ let badPayload = false;
 let networkGate: Promise<void> | undefined;
 let reportNetworkStart: (() => void) | undefined;
 const runtimeLogs: string[] = [];
-const options = (dailyRefreshEnabled = '1') => ({ ...convertV4MiniflareOptions({ workers: [{
+/** The day after the seed's newest draw: later than it, and never in the future. */
+const nextDrawDate = new Date(Date.parse(seed.at(-1)!.date) + 86_400_000).toISOString().slice(0, 10).split('-').reverse().join('/');
+const options = (dailyRefreshEnabled = '1', build = 'build-1') => ({ ...convertV4MiniflareOptions({ workers: [{
   name: 'scheduler-test', modules: true, script: compiled.outputFiles[0]!.text,
   compatibilityDate: '2026-10-02', compatibilityFlags: ['nodejs_compat'],
   bindings: { IP_HASH_SECRET: 'public-scheduler-test-only-secret-0123456789',
-    BOOTSTRAP_PUBLIC_SEED: '1', DAILY_REFRESH_ENABLED: dailyRefreshEnabled },
+    BOOTSTRAP_PUBLIC_SEED: '1', DAILY_REFRESH_ENABLED: dailyRefreshEnabled, BUILD_ID: build },
   durableObjects: { DATA: { className: 'ScheduledData', useSQLite: true } },
   outboundService: async () => {
     sourceCalls++;
     reportNetworkStart?.();
     if (networkGate) await networkGate;
     // Accepted by the CAIXA response validator but not storable: fractional Sena winners.
-    if (badPayload) return Response.json({ numero: seed.length + 1, dataApuracao: '02/10/2026',
+    if (badPayload) return Response.json({ numero: seed.length + 1, dataApuracao: nextDrawDate,
       listaDezenas: ['01', '02', '03', '04', '05', '06'], listaRateioPremio: [{ faixa: 1, numeroDeGanhadores: 1.5, valorPremio: 10 }] });
     return failSource ? new Response('Controlled CAIXA outage', { status: 400 }) : Response.json({
-      numero: seed.length + 1, dataApuracao: '02/10/2026', listaDezenas: ['01', '02', '03', '04', '05', '06'],
+      numero: seed.length + 1, dataApuracao: nextDrawDate, listaDezenas: ['01', '02', '03', '04', '05', '06'],
     });
   },
 }] }), resourcePersistencePath: path.join(directory, 'storage'),
@@ -64,11 +66,12 @@ function assertDaily(value: State, now = Date.now()) {
 }
 async function assertHealthScheduler(enabled: boolean, nextAlarmAt: number | null, query = '') {
   const response = await runtime.dispatchFetch('https://example.com/api/health' + query);
-  const body = await response.json() as { status: string; scheduler?: { enabled: boolean; nextAlarmAt: number | null } };
+  const body = await response.json() as { status: string; scheduler?: { enabled: boolean; nextAlarmAt: number | null; lastRefresh: Record<string, unknown> | null } };
   assert(response.status === 200 && body.status === 'healthy', 'scheduler diagnostic must preserve healthy draw status');
   assert(response.headers.get('Cache-Control') === 'no-store', 'scheduler diagnostic must not be cached');
   assert(body.scheduler?.enabled === enabled && body.scheduler.nextAlarmAt === nextAlarmAt
-    && Object.keys(body.scheduler).length === 2, 'health must expose exactly the enabled state and current native alarm');
+    && Object.keys(body.scheduler).length === 3, 'health must expose exactly the enabled state, current native alarm and last refresh');
+  return body.scheduler.lastRefresh;
 }
 try {
   const initial = await state();
@@ -78,7 +81,8 @@ try {
   const success = await state();
   assert(sourceCalls === 1 && success.draws === seed.length + 1 && success.ingestion?.status === 'success', 'real alarm must fetch and append without incoming traffic');
   assertDaily(success);
-  await assertHealthScheduler(true, success.alarm);
+  const afterSuccess = await assertHealthScheduler(true, success.alarm);
+  assert(afterSuccess?.status === 'success' && afterSuccess.completedAt !== null, 'health must report a finished refresh');
   const healthFixture = await state('/due?object=health-diagnostic');
   assert(healthFixture.alarm !== null, 'diagnostic fixture must have a native alarm');
   await assertHealthScheduler(true, healthFixture.alarm, '?object=health-diagnostic');
@@ -220,7 +224,24 @@ try {
   assert(overlapped.alarm !== null, 'an alarm that fires during a failing refresh must leave a next alarm armed');
   failSource = false;
   assertDaily(await state('/run?object=overlap'));
-  const evidence = { pass: true, overlapKeepsAlarm: true, badPayloadRetry: true, autonomousAlarm: true, dailyAfterSuccess: true, dailyAfterExhaustion: true,
+  // CAIXA refuses the Worker: health says so, and each new build brings the draws the database missed.
+  failSource = true;
+  await state('/due?object=behind');
+  const refused = await state('/run?object=behind');
+  const lastRefresh = await assertHealthScheduler(true, refused.alarm, '?object=behind');
+  assert(lastRefresh?.status === 'failed' && lastRefresh.completedAt === null && !JSON.stringify(lastRefresh).includes('HTTP'),
+    `health must report the failed refresh without its message: ${JSON.stringify(lastRefresh)}`);
+  assert((await state('/lose-draws?object=behind')).draws === seed.length - 3, 'the database must be behind the seed');
+  await state('/lose-draws?object=conflict&date=2099-01-01');
+  const restart = async (...args: Parameters<typeof options>) => { await runtime.dispose(); runtime = new Miniflare(options(...args)); };
+  await restart();
+  assert((await state('/status?object=behind')).draws === seed.length - 3, 'the same build adds the seed only once');
+  await restart('0', 'build-2');
+  assert((await state('/status?object=behind')).draws === seed.length - 3, 'with the refresh off, existing data is left alone');
+  await restart('1', 'build-2');
+  assert((await state('/status?object=behind')).draws === seed.length, 'a new build must add the draws the database lacks');
+  assert((await state('/status?object=conflict')).draws === seed.length - 3, 'a seed that conflicts must add nothing and keep the site up');
+  const evidence = { pass: true, seedCatchUp: true, overlapKeepsAlarm: true, badPayloadRetry: true, autonomousAlarm: true, dailyAfterSuccess: true, dailyAfterExhaustion: true,
     restartPreservesRetry: true, interruptedNetworkRecovery: true, duplicateControl: true,
     storageFailureRollback: true, sqliteFailureEscapes: true, utcDayBoundaries: true,
     disabledCancelsAlarm: true, disabledAlarmInert: true, disabledManualRefresh: true,

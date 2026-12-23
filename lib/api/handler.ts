@@ -98,11 +98,18 @@ export interface ApiPeer {
   secure?: boolean;
 }
 
+/** The last attempt to read new draws from CAIXA; `completedAt` is the last one that worked. Times are UTC. */
+export interface LastRefresh {
+  status: 'running' | 'success' | 'incomplete' | 'failed';
+  attemptedAt: string;
+  completedAt: string | null;
+}
+
 export interface ApiHandlerOptions {
   appVersion: string;
   ipHashSecret: string | undefined;
   allowedOrigins?: string | undefined;
-  schedulerStatus?: () => Promise<{ enabled: boolean; nextAlarmAt: number | null }>;
+  schedulerStatus?: () => Promise<{ enabled: boolean; nextAlarmAt: number | null; lastRefresh: LastRefresh | null }>;
   audit: (event: AuditEventInput) => void | Promise<void>;
   checkRateLimit: (clientId: string) => RateLimitDecision;
 }
@@ -186,7 +193,7 @@ export function createApiHandler(options: ApiHandlerOptions) {
               connected: true, totalDraws, minTotalDraws: MIN_HEALTH_TOTAL_DRAWS, lastContestNumber, lastDrawDate, dataReady,
             },
             version: appVersion,
-            ...(scheduler && { scheduler: { enabled: scheduler.enabled, nextAlarmAt: scheduler.nextAlarmAt } }),
+            ...(scheduler && { scheduler: { enabled: scheduler.enabled, nextAlarmAt: scheduler.nextAlarmAt, lastRefresh: scheduler.lastRefresh } }),
           }, dataReady ? 200 : 503);
         } catch (error) {
           const { event, message } = routes['/api/health']!.failure;

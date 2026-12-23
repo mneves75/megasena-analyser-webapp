@@ -315,7 +315,7 @@ const worker = {
       const versionedKey = await versioned.drawsVersion();
       const revision = versionedKey?.split(':')[1];
       assert(versionedKey === `9.9.9-test:${revision}` && unversionedKey === `unknown:${revision}`, `drawsVersion carries the object build: ${versionedKey} / ${unversionedKey}`);
-      assert(await versioned.importDraws([{ ...seed[seed.length - 1]!, contest: seed.length + 1, date: '2026-10-04' }]) === 1, 'versioned append');
+      assert(await versioned.importDraws([{ ...seed[seed.length - 1]!, contest: seed.length + 1, date: new Date(Date.parse(seed.at(-1)!.date) + 86_400_000).toISOString().slice(0, 10) }]) === 1, 'versioned append');
       const nextKey = await versioned.drawsVersion();
       assert(nextKey !== versionedKey && nextKey?.startsWith('9.9.9-test:'), `drawsVersion changes with the revision: ${versionedKey} -> ${nextKey}`);
       // Only the first rejection per window per subject is written; every one still answers 429.

@@ -111,8 +111,9 @@ describe('runtime-neutral API handler', () => {
     closeDatabase();
     getDatabase().prepare(`INSERT INTO draws (contest_number, draw_date, number_1, number_2,
       number_3, number_4, number_5, number_6) VALUES (1, '2025-01-01', 1, 2, 3, 4, 5, 6)`).run();
+    const lastRefresh = { status: 'failed' as const, attemptedAt: '2026-12-23 06:35:00', completedAt: null };
     const handler = createTestApi({
-      schedulerStatus: async () => ({ enabled: true, nextAlarmAt: 1893477600000, extra: 'must stay private' }),
+      schedulerStatus: async () => ({ enabled: true, nextAlarmAt: 1893477600000, lastRefresh, extra: 'must stay private' }),
     });
 
     const response = await handler.fetch(new Request('https://example.com/api/health'), anonymous);
@@ -120,18 +121,18 @@ describe('runtime-neutral API handler', () => {
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     const body = await response.json();
     expect(body.status).toBe('healthy');
-    expect(body.scheduler).toStrictEqual({ enabled: true, nextAlarmAt: 1893477600000 });
+    expect(body.scheduler).toStrictEqual({ enabled: true, nextAlarmAt: 1893477600000, lastRefresh });
   });
   it('rereads scheduler snapshots even when disabled or when the native alarm is null', async () => {
     closeDatabase();
     getDatabase().prepare(`INSERT INTO draws (contest_number, draw_date, number_1, number_2,
       number_3, number_4, number_5, number_6) VALUES (1, '2025-01-01', 1, 2, 3, 4, 5, 6)`).run();
     const snapshots = [
-      { enabled: true, nextAlarmAt: 1893477600000 },
-      { enabled: true, nextAlarmAt: 1893564000000 },
-      { enabled: false, nextAlarmAt: 1893564000000 },
-      { enabled: true, nextAlarmAt: null },
-      { enabled: false, nextAlarmAt: null },
+      { enabled: true, nextAlarmAt: 1893477600000, lastRefresh: null },
+      { enabled: true, nextAlarmAt: 1893564000000, lastRefresh: null },
+      { enabled: false, nextAlarmAt: 1893564000000, lastRefresh: null },
+      { enabled: true, nextAlarmAt: null, lastRefresh: null },
+      { enabled: false, nextAlarmAt: null, lastRefresh: null },
     ];
     const schedulerStatus = vi.fn<() => Promise<(typeof snapshots)[number]>>();
     for (const snapshot of snapshots) schedulerStatus.mockResolvedValueOnce(snapshot);
@@ -163,7 +164,7 @@ describe('runtime-neutral API handler', () => {
       number_3, number_4, number_5, number_6) VALUES (1, '2025-01-01', 1, 2, 3, 4, 5, 6)`).run();
     const audit = vi.fn();
     const schedulerStatus = vi.fn()
-      .mockResolvedValueOnce({ enabled: true, nextAlarmAt: 1893477600000 })
+      .mockResolvedValueOnce({ enabled: true, nextAlarmAt: 1893477600000, lastRefresh: null })
       .mockRejectedValueOnce(new Error('Injected native alarm read failure'));
     const handler = createTestApi({ audit, schedulerStatus });
     expect((await handler.fetch(new Request('https://example.com/api/health'), anonymous)).status).toBe(200);
@@ -209,7 +210,7 @@ describe('runtime-neutral API handler', () => {
     closeDatabase();
     getDatabase();
     const audit = vi.fn();
-    const schedulerStatus = vi.fn(async () => ({ enabled: false, nextAlarmAt: null }));
+    const schedulerStatus = vi.fn(async () => ({ enabled: false, nextAlarmAt: null, lastRefresh: null }));
     const handler = createTestApi({ audit, schedulerStatus });
     const clientIp = '198.51.100.77';
     for (let i = 0; i < 100; i++) {
