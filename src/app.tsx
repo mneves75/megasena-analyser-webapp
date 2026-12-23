@@ -152,10 +152,10 @@ export function createApp(inline: Inline) {
   app.get('/concurso/:contest/opengraph-image', async (c) => {
     const page = drawPage(draws, from(c, 'contest', 1, draws.length));
     if (!page) return c.notFound();
-    const atlas = await c.env.ASSETS.fetch(new Request(new URL('/og-atlas.bin', c.req.url)));
+    const atlas = await c.env.ASSETS.fetch(new Request(new URL('/og-atlas.png', c.req.url)));
     c.header('Cache-Control', 'public, max-age=604800, no-transform');
     c.header('Content-Type', 'image/png');
-    return c.body(contestCard(new Uint8Array(await atlas.arrayBuffer()), page));
+    return c.body(contestCard(new Uint8Array(await atlas.arrayBuffer()), page.draw));
   });
 
   app.get('/robots.txt', (c) => c.text(isProduction(c)
