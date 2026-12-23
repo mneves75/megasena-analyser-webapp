@@ -210,11 +210,13 @@ async function exerciseControls(page: Page, route: string): Promise<void> {
 /** The narrowest phone: nothing sticks out and no table value loses its end. */
 async function checkNarrowest(page: Page): Promise<void> {
   await page.setViewportSize({ width: 320, height: 844 });
+  // Linux and some phones round every letter up to a whole pixel: half a pixel more, at worst.
+  await page.evaluate(() => { document.documentElement.style.letterSpacing = '0.5px'; });
   check(await fitsTheScreen(page), 'the page is wider than a 320 px screen');
   // One pixel is rounding.
   const cut = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('th, td')]
     .filter((cell) => cell.offsetWidth > 0 && cell.scrollWidth > cell.clientWidth + 1).map((cell) => cell.textContent));
-  check(cut.length === 0, `cells cut at 320 px: ${cut.slice(0, 3).join(' | ')}`);
+  check(cut.length === 0, `cells cut at 320 px: ${[...new Set(cut)].slice(0, 12).join(' | ')}`);
 }
 
 /** From the edge cache where the page allows it; both choices must be remembered. */
@@ -267,6 +269,7 @@ async function measure(browser: Browser, route: string, viewport: { width: numbe
       await loadAgain(page);
       const again = await readLab(page);
       await checkNarrowest(page);
+      await page.evaluate(() => { document.documentElement.style.letterSpacing = ''; });
       await page.setViewportSize(viewport);
       // Last: it rewrites the page.
       for (const move of await movesWhileArriving(page)) errors.push(`moves while the page arrives: ${move}`);

@@ -150,7 +150,7 @@ function PairsTable({
     <TableFrame label={caption}>
       <table className={tableClass}>
         <caption className="sr-only">{caption}</caption>
-        <TableColumns widths={['w-[21%] sm:w-[15%]', 'w-[19%] sm:w-[15%]', 'w-[18%] sm:w-[19%]', 'w-[15%] sm:w-[33%]', 'w-[27%] sm:w-[18%]']} />
+        <TableColumns widths={['w-[23%] sm:w-[15%]', 'w-[26%] sm:w-[15%]', 'w-[22%] sm:w-[19%]', 'hidden sm:table-column w-[33%]', 'w-[29%] sm:w-[18%]']} />
         <thead>
           <tr>
             <th scope="col" className={thClass}>
@@ -162,7 +162,7 @@ function PairsTable({
             <th scope="col" className={cn(thClass, 'text-right')}>
               Vezes juntos
             </th>
-            <td aria-hidden className={thClass} />
+            <td aria-hidden className={cn(thClass, wideCellClass)} />
             <th scope="col" className={cn(thClass, 'text-right')}>
               {pt.statistics.pairs.correlationLabel}
             </th>
@@ -178,7 +178,7 @@ function PairsTable({
                 <DezenaLink number={pair.pair[1]} />
               </th>
               <td className={cn(cellClass, 'text-right')}>{formatNumber(pair.frequency)}</td>
-              <td aria-hidden className={cn(cellClass, 'align-middle!')}>
+              <td aria-hidden className={cn(cellClass, wideCellClass, 'align-middle!')}>
                 <Bar value={pair.frequency} max={max} />
               </td>
               <td className={cn(cellClass, 'text-right')}>{fixedDecimal(pair.correlation, 2)}</td>
