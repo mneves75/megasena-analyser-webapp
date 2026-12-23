@@ -39,8 +39,12 @@ const MOVED = new Map([
   ['/apple-icon', '/apple-icon.png'],
 ]);
 
-/** One address for each page: lower case, no slash at the end, no leading zeros. */
-const tidy = (path: string) => path.toLowerCase().replace(/(?<=.)\/+$/, '').replace(/\/0+(?=\d+$)/, '/');
+/**
+ * One address for each page: lower case, no empty parts, no leading zeros. It goes part by part:
+ * a single expression over the whole address could take seconds on one made to be slow.
+ */
+const tidy = (path: string) => `/${path.toLowerCase().split('/').filter(Boolean)
+  .map((part) => (/^\d+$/.test(part) ? part.replace(/^0+(?=\d)/, '') : part)).join('/')}`;
 
 const isProduction = (c: Context<AppEnv>) => c.env.DEPLOYMENT_STAGE === 'production';
 

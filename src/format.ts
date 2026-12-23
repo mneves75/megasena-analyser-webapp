@@ -21,6 +21,8 @@ export const percent = (part: number, whole: number, digits: 0 | 1 | 2 = 1) => `
 export const date = (iso: string) => iso.split('-').toReversed().join('/');
 /** "terça-feira" */
 export const weekday = (iso: string) => weekdays.format(new Date(iso));
+/** Whether a text is a day that exists, written like "2026-12-15". */
+export const isDay = (text: string) => new Date(text).toJSON()?.slice(0, 10) === text;
 
 /** Mega-Sena numbers always have two digits. */
 export const dezena = (value: number) => String(value).padStart(2, '0');

@@ -4,3 +4,9 @@ noOrphans = true
 # The archive is imported as text, as Vite does with `?raw`.
 [loader]
 ".csv" = "text"
+
+[test]
+# For each file. The cards are drawn in the browser check, and of the scripts only the parts
+# that decide something are tested here.
+coverageThreshold = { lines = 0.9, functions = 0.85 }
+coveragePathIgnorePatterns = ["src/og.ts", "scripts/**", "tests/**"]

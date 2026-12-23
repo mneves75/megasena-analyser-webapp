@@ -4,3 +4,6 @@ minimumReleaseAge: 1440
 trustPolicy: no-downgrade
 allowBuilds:
   workerd: true
+  # They only offer to install an agent skill; the model checker works without it.
+  everystate: false
+  skills: false

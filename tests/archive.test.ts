@@ -1,0 +1,115 @@
+/** The shipped draws, and what the pages say about any archive, against counts a person could make by hand. */
+import { expect, test } from 'bun:test';
+import * as fc from 'fast-check';
+import { renderToString } from 'hono/jsx/dom/server';
+import csv from '../data/draws.csv?raw';
+import { drawPage, draws, megaDaViradaEdition, numberPage, years, type Archive, type Draw } from '../src/archive';
+import { isDay } from '../src/format';
+import type { Page } from '../src/page';
+import { contestPage } from '../src/pages/contest';
+import { numberPage as numberHtml } from '../src/pages/number';
+import { viradaPage } from '../src/pages/virada';
+import { yearPage } from '../src/pages/year';
+import { delays, pairs, streaks } from '../src/stats';
+import { sitemapXml } from '../src/text';
+import { archives, NUMBERS } from './arbitrary';
+
+const count = <T>(items: readonly T[], matches: (item: T) => boolean) => items.filter(matches).length;
+const has = (number: number) => (draw: Draw) => draw.numbers.includes(number);
+const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
+
+test('the shipped archive has every contest once, in order and complete', () => {
+  expect(csv).toEndWith('\n');
+  draws.forEach((draw, position) => {
+    const { sena, quina, quadra, numbers } = draw;
+    const sound = draw.contestNumber === position + 1
+      && isDay(draw.drawDate) && draw.drawDate > (draws[position - 1]?.drawDate ?? '')
+      && numbers.length === 6 && numbers.every((number, index) => number > (numbers[index - 1] ?? 0) && number <= 60)
+      && [sena, quina, quadra].every(({ winners, prize }) => Number.isInteger(winners) && winners >= 0 && prize >= 0 && (winners > 0) === (prize > 0))
+      && quadra.winners > 0
+      && (megaDaViradaEdition(draw) === null || !draw.accumulated)
+      && [draw.accumulatedValue, draw.nextEstimatedPrize, draw.totalCollection].every((amount) => amount === null || amount > 0);
+    if (!sound) throw new Error(`Contest ${position + 1} is wrong: ${JSON.stringify(draw)}`);
+  });
+});
+
+test('each number is counted as a person would count it', async () => {
+  await fc.assert(fc.property(archives, fc.constantFrom(...NUMBERS), (archive, number) => {
+    const history = archive.map((draw) => (has(number)(draw) ? 'x' : '-')).join('');
+    const together = NUMBERS.filter((other) => other !== number)
+      .map((other) => ({ number: other, count: count(archive, (draw) => has(number)(draw) && has(other)(draw)) }));
+    const page = numberPage(archive, number)!;
+
+    expect(page.frequency).toBe(count(archive, has(number)));
+    expect(page.rank).toBe(1 + count(NUMBERS, (other) => count(archive, has(other)) > page.frequency));
+    expect(page.lastAppearance.drawsSince).toBe(history.length - 1 - history.lastIndexOf('x'));
+    expect(page.longestGap).toBe(Math.max(...history.split('x').map((wait) => wait.length)));
+    expect(page.averageInterval).toBeCloseTo((history.lastIndexOf('x') - history.indexOf('x')) / (page.frequency - 1), 9);
+    expect(page.companions).toEqual(together.filter((other) => other.count > 0).toSorted((a, b) => b.count - a.count).slice(0, 6));
+
+    const { delayDraws, delayCategory } = delays(archive).find((entry) => entry.number === number)!;
+    const usual = archive.length / page.frequency;
+    expect(delayDraws).toBe(page.lastAppearance.drawsSince);
+    expect(delayCategory).toBe(delayDraws <= 5 ? 'recent' : (['normal', 'overdue', 'critical'] as const)[count([1, 1.5], (limit) => delayDraws > usual * limit)]!);
+  }), { numRuns: 50 });
+});
+
+test('pairs are compared with chance, and the coldest numbers come first', async () => {
+  await fc.assert(fc.property(archives, (archive) => {
+    for (const { pair: [low, high], frequency, expectedFrequency } of pairs(archive).slice(0, 5)) {
+      expect(frequency).toBe(count(archive, (draw) => has(low)(draw) && has(high)(draw)));
+      // Of the 60 × 59 ordered pairs a draw has 6 × 5, here tilted by how often each number came up.
+      const uniform = archive.length * ((6 * 5) / (60 * 59));
+      const tilt = (count(archive, has(low)) * count(archive, has(high))) / (archive.length / 10) ** 2;
+      expect(expectedFrequency).toBeCloseTo(uniform * tilt, 1);
+    }
+    const intensities = streaks(archive).coldNumbers.map(({ streakIntensity }) => streakIntensity);
+    expect(intensities).toEqual(intensities.toSorted((a, b) => a - b));
+  }), { numRuns: 20 });
+});
+
+const text = ({ title, description, content }: Page) => `${title}\n${description}\n${renderToString(content)}`;
+
+test('a contest is described by its own numbers and by what came before it', async () => {
+  await fc.assert(fc.property(archives, fc.nat(), (archive, seed) => {
+    const position = seed % archive.length;
+    const { numbers } = archive[position]!;
+    const before = archive.slice(0, position);
+    const { numberHistory, sumContext } = drawPage(archive, position + 1)!;
+
+    expect(sumContext).toEqual({ earlierDraws: position, lowerSum: count(before, (draw) => sum(draw.numbers) < sum(numbers)) });
+    for (const { number, timesDrawn, previous } of numberHistory) {
+      const last = before.findLastIndex(has(number));
+      expect(timesDrawn).toBe(1 + count(before, has(number)));
+      expect(previous?.contestNumber).toBe(last === -1 ? undefined : last + 1);
+      expect(previous?.drawsBetween).toBe(last === -1 ? undefined : position - last - 1);
+    }
+    // Once the next contest is known, the page never changes again.
+    expect(text(contestPage(archive, position + 1)!)).toBe(text(contestPage(archive.slice(0, position + 2), position + 1)!));
+  }), { numRuns: 30 });
+});
+
+/** Every page that has a date of its own in the sitemap. */
+function datedPages(archive: Archive) {
+  const virada = viradaPage(archive);
+  return new Map([
+    ...archive.map(({ contestNumber }): [string, string] => [`/concurso/${contestNumber}`, text(contestPage(archive, contestNumber)!)]),
+    ...years(archive).map(({ year }): [string, string] => [`/resultados/${year}`, text(yearPage(archive, year)!)]),
+    ...(virada ? [['/mega-da-virada', text(virada)] as const] : []),
+  ]);
+}
+
+const lastModified = (archive: Archive) => new Map([...sitemapXml(archive).matchAll(/<loc>https:\/\/[^/]+(.+?)<\/loc><lastmod>(.+?)<\/lastmod>/g)]
+  .map(([, path, day]): [string, string] => [path!, day!]));
+
+test('a page that a new draw changes says so in the sitemap, and none shows a missing value', async () => {
+  await fc.assert(fc.property(fc.limitShrink(archives, 20), (archive) => {
+    const earlier = archive.slice(0, -1);
+    const [before, after] = [datedPages(earlier), datedPages(archive)];
+    const [then, now] = [lastModified(earlier), lastModified(archive)];
+    const silent = [...after].filter(([path, html]) => before.has(path) && before.get(path) !== html && then.get(path) === now.get(path));
+    expect(silent.map(([path]) => path)).toEqual([]);
+    const everything = [...after.values(), text(numberHtml(archive, 1 + (archive.length % 60))!)].join('\n');
+    expect(/.{0,80}(?:NaN|undefined|null|Infinity|Invalid|\[object|R\$\s0,00).{0,20}/.exec(everything)?.[0]).toBeUndefined();
+  }), { numRuns: 8 });
+});
