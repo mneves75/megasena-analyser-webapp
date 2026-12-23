@@ -21,8 +21,8 @@
     "runtime:worker": "pass"
   },
   "review": {
-    "security-gate": "pending",
-    "code-review": "pending"
+    "security-gate": "no vulnerability found; two owner decisions open",
+    "code-review": "pass"
   },
   "production": {
     "deploy:verify": "pending",
