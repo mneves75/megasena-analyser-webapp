@@ -119,9 +119,10 @@ export function FactList({ facts }: { facts: readonly Fact[] }): React.JSX.Eleme
         <div
           key={fact.term}
           // A figure too wide to sit beside its term takes the next line, still at the right.
-          className="flex flex-wrap items-baseline gap-x-4 py-3"
+          className="flex flex-wrap items-start gap-x-4 py-3"
         >
-          <dt className="flex-1 basis-28 text-sm text-muted-foreground">
+          {/* The padding puts the term on the figure's baseline before the figure arrives. */}
+          <dt className="flex-1 basis-28 pt-1.75 text-sm text-muted-foreground">
             {fact.term}
             {fact.hint ? <span className="mt-0.5 block text-xs">{fact.hint}</span> : null}
           </dt>
@@ -197,7 +198,21 @@ export function TableFrame({
   );
 }
 
-export const tableClass = 'w-full border-collapse text-left text-sm';
+/**
+ * The share of the width each column takes. Every table declares it: sized from
+ * their content, columns would move while the rows are still arriving.
+ */
+export function TableColumns({ widths }: { widths: readonly string[] }): React.JSX.Element {
+  return (
+    <colgroup>
+      {widths.map((width, index) => (
+        <col key={index} className={width} />
+      ))}
+    </colgroup>
+  );
+}
+
+export const tableClass = 'w-full table-fixed border-collapse text-left text-sm';
 /**
  * A column phones hide: shown from `sm`. Put it on the head cell and every body
  * cell, and repeat each value in the same row with phoneLineClass.
@@ -210,9 +225,9 @@ export const wideCellClass = 'hidden sm:table-cell';
 export const phoneLineClass =
   'block whitespace-normal text-xs font-normal tabular-nums text-muted-foreground sm:hidden';
 /** Head cells sit on the tinted band, set in the condensed width. */
-export const thClass = 'bg-tint px-2 py-2.5 sm:px-4 font-condensed text-sm font-semibold text-foreground';
+export const thClass = 'bg-tint px-2 py-2.5 align-top sm:px-4 font-condensed text-sm font-semibold text-foreground';
 /** Body cells, including row headers (`<th scope="row">`). */
-export const cellClass = 'border-t border-border px-2 py-2.5 sm:px-4 tabular-nums';
+export const cellClass = 'border-t border-border px-2 py-2.5 align-top sm:px-4 tabular-nums';
 
 /** Dezenas in dense tables: plain figures in fixed slots, the yearbook way. */
 export function DezenaChips({
@@ -250,6 +265,7 @@ export function DrawsTable({
       <TableFrame label={caption}>
         <table className={tableClass}>
           <caption className="sr-only">{caption}</caption>
+          <TableColumns widths={['w-[29%] sm:w-[16%]', 'hidden sm:table-column w-[20%]', 'w-[71%] sm:w-[42%]', 'hidden sm:table-column w-[22%]']} />
           <thead>
             <tr>
               <th scope="col" className={thClass}>

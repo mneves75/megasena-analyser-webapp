@@ -24,6 +24,7 @@ import {
   Pager,
   RandomnessNote,
   SectionHeading,
+  TableColumns,
   TableFrame,
   inlineLinkClass,
   phoneLineClass,
@@ -237,6 +238,7 @@ export function DrawResultPageView({ page }: { page: DrawPage }): React.JSX.Elem
         <TableFrame label={`Premiação do concurso ${contest}`}>
           <table className={tableClass}>
             <caption className="sr-only">Premiação do concurso {contest}</caption>
+            <TableColumns widths={['w-[23%] sm:w-[36%]', 'w-[40%] sm:w-[33%]', 'w-[37%] sm:w-[31%]']} />
             <thead>
               <tr>
                 <th scope="col" className={thClass}>
@@ -292,6 +294,7 @@ export function DrawResultPageView({ page }: { page: DrawPage }): React.JSX.Elem
         <TableFrame label={`Histórico das dezenas até o concurso ${contest}`}>
           <table className={tableClass}>
             <caption className="sr-only">Histórico das dezenas até o concurso {contest}</caption>
+            <TableColumns widths={['w-[19%] sm:w-[15%]', 'w-[24%]', 'w-[29%] sm:w-[32%]', 'w-[28%] sm:w-[29%]']} />
             <thead>
               <tr>
                 <th scope="col" className={thClass}>

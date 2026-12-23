@@ -1,7 +1,6 @@
 packages:
   - '.'
-# Layout achatado (npm-like): necessário porque o runtime é Bun, o ESLint do Next
-# resolve peers implícitos e o Dockerfile copia node_modules entre stages.
+# Layout achatado (npm-like): Bun, Vite e os plugins do ESLint resolvem peers implícitos.
 nodeLinker: hoisted
 # Atrasar instalação de versões recém-publicadas e rejeitar downgrades de
 # confiança (provenance/assinatura) na árvore de dependências. 1440 min = 1 dia

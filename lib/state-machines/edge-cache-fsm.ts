@@ -75,8 +75,7 @@ export function classifyCacheRequest(input: {
     return { action: 'bypass', reason: 'framework_or_conditional' };
   }
   if (input.hasRscParam) return { action: 'bypass', reason: 'rsc_param' };
-  // vinext streams metadata into the body when the User-Agent is empty, even
-  // with htmlLimitedBots matching everything, so that variant must not be shared.
+  // No browser or crawler omits the User-Agent; whatever does gets its own render.
   if (isHtml && !input.hasUserAgent) return { action: 'bypass', reason: 'missing_ua' };
 
   if (routeClass === 'static_html') {

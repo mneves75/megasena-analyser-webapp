@@ -20,6 +20,7 @@ import {
   RandomnessNote,
   RankedList,
   SectionHeading,
+  TableColumns,
   TableFrame,
   cellClass,
   inlineLinkClass,
@@ -149,6 +150,7 @@ function PairsTable({
     <TableFrame label={caption}>
       <table className={tableClass}>
         <caption className="sr-only">{caption}</caption>
+        <TableColumns widths={['w-[19%] sm:w-[15%]', 'w-[22%] sm:w-[15%]', 'w-[17%] sm:w-[19%]', 'w-[15%] sm:w-[33%]', 'w-[27%] sm:w-[18%]']} />
         <thead>
           <tr>
             <th scope="col" className={thClass}>
@@ -176,7 +178,7 @@ function PairsTable({
                 <DezenaLink number={pair.pair[1]} />
               </th>
               <td className={cn(cellClass, 'text-right')}>{formatNumber(pair.frequency)}</td>
-              <td aria-hidden className={cn(cellClass, 'w-1/3')}>
+              <td aria-hidden className={cn(cellClass, 'align-middle')}>
                 <Bar value={pair.frequency} max={max} />
               </td>
               <td className={cn(cellClass, 'text-right')}>{fixedDecimal(pair.correlation, 2)}</td>
@@ -244,6 +246,7 @@ function StreakTable({
   return (
     <TableFrame labelledBy={labelId}>
       <table aria-labelledby={labelId} className={tableClass}>
+        <TableColumns widths={['w-[19%] sm:w-[16%]', 'w-[31%] sm:w-[33%]', 'w-[29%] sm:w-[31%]', 'w-[21%] sm:w-[20%]']} />
         <thead>
           <tr>
             <th scope="col" className={thClass}>
@@ -300,6 +303,7 @@ function PrizeTable({
   return (
     <TableFrame labelledBy={labelId}>
       <table aria-labelledby={labelId} className={tableClass}>
+        <TableColumns widths={['w-[22%] sm:w-[23%]', 'w-[49%] sm:w-[48%]', 'w-[29%]']} />
         <thead>
           <tr>
             <th scope="col" className={thClass}>
@@ -556,6 +560,7 @@ export function StatisticsPageView({ data, fresh }: StatisticsLoaderData): React
               <TableFrame label={pt.statistics.decades.title}>
                 <table className={tableClass}>
                   <caption className="sr-only">{pt.statistics.decades.title}</caption>
+                  <TableColumns widths={['w-[15%] sm:w-[12%]', 'hidden sm:table-column w-[16%]', 'w-[29%] sm:w-[19%]', 'w-[20%] sm:w-[16%]', 'w-[36%] sm:w-[37%]']} />
                   <thead>
                     <tr>
                       <th scope="col" className={thClass}>
@@ -594,7 +599,7 @@ export function StatisticsPageView({ data, fresh }: StatisticsLoaderData): React
                           {signedPoints(decade.deviation)}
                         </td>
                         <td className={cellClass}>
-                          <span className="flex flex-wrap gap-x-3 gap-y-1">
+                          <span className="grid gap-x-3 gap-y-1 sm:flex">
                             {decade.topNumbers.slice(0, 3).map((top) => (
                               <span key={top.number} className="whitespace-nowrap">
                                 <DezenaLink number={top.number} />{' '}
@@ -667,6 +672,7 @@ export function StatisticsPageView({ data, fresh }: StatisticsLoaderData): React
               <TableFrame label={pt.statistics.parity.title}>
                 <table className={tableClass}>
                   <caption className="sr-only">{pt.statistics.parity.title}</caption>
+                  <TableColumns widths={['w-[35%]', 'w-[27%]', 'w-[38%]']} />
                   <thead>
                     <tr>
                       <th scope="col" className={thClass}>
@@ -756,6 +762,7 @@ export function StatisticsPageView({ data, fresh }: StatisticsLoaderData): React
               <TableFrame label={pt.statistics.primes.distributionTitle}>
                 <table className={tableClass}>
                   <caption className="sr-only">{pt.statistics.primes.distributionTitle}</caption>
+                  <TableColumns widths={['w-[38%]', 'w-[26%]', 'w-[36%]']} />
                   <thead>
                     <tr>
                       <th scope="col" className={thClass}>
@@ -819,6 +826,7 @@ export function StatisticsPageView({ data, fresh }: StatisticsLoaderData): React
               <TableFrame label="Percentis da soma das seis dezenas">
                 <table className={tableClass}>
                   <caption className="sr-only">Percentis da soma das seis dezenas</caption>
+                  <TableColumns widths={['w-[40%]', 'w-[60%]']} />
                   <thead>
                     <tr>
                       <th scope="col" className={thClass}>
@@ -905,6 +913,7 @@ export function StatisticsPageView({ data, fresh }: StatisticsLoaderData): React
               <TableFrame label={pt.statistics.patterns.title}>
                 <table className={tableClass}>
                   <caption className="sr-only">{pt.statistics.patterns.title}</caption>
+                  <TableColumns widths={['w-[46%] sm:w-[54%]', 'w-[24%] sm:w-[19%]', 'w-[30%] sm:w-[27%]']} />
                   <thead>
                     <tr>
                       <th scope="col" className={thClass}>

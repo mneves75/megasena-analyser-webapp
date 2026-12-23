@@ -137,7 +137,7 @@ export function HomePageView({ latestDraw, lastContestNumber, fresh }: HomeSnaps
 
 function HomeActions(): React.JSX.Element {
   return (
-    <div className="flex flex-wrap gap-3 max-sm:[&>a]:grow max-sm:[&>a]:px-4">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3 max-sm:[&>a]:px-4 sm:flex">
       <a href="/dashboard" className={buttonVariants({ size: 'lg' })}>
         {pt.nav.accessDashboard}
       </a>

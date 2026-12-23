@@ -43,8 +43,8 @@ it('every statistic equals a direct count over the draws', () =>
 
           const all = Array.from({ length: 60 }, (_, index) => index + 1);
           const byNumber = <T extends { number: number }>(rows: T[]) => [...rows].sort((a, b) => a.number - b.number);
-          expect(byNumber(new StatisticsEngine().getNumberFrequencies()).map((row) => [row.number, row.frequency, row.lastDrawnContest]))
-            .toEqual(all.map((number) => [number, times(number), last(number) + 1 || null]));
+          expect(byNumber(new StatisticsEngine().getNumberFrequencies()).map((row) => [row.number, row.frequency, row.lastDrawnContest, row.lastDrawnDate]))
+            .toEqual(all.map((number) => [number, times(number), last(number) + 1 || null, last(number) < 0 ? null : day(last(number))]));
           expect(byNumber(new DelayAnalysisEngine().getNumberDelays()).map((row) => [row.number, row.delayDraws, row.lastDrawnDate]))
             .toEqual(all.map((number) => [number, total - 1 - last(number), last(number) < 0 ? null : day(last(number))]));
 

@@ -57,10 +57,6 @@ export class ContestResponseCache {
     }
   }
 
-  get size(): number {
-    return this.entries.size;
-  }
-
   getOrCompute(
     key: string,
     version: string | number | null,

@@ -11,7 +11,8 @@
  * lab runs. Exits 1 on any error, on a control that does nothing, on a second
  * (cached) load that breaks, on a page over its byte budget, and on any layout
  * shift except from opening a disclosure or dismissing the notice, whose purpose
- * is to move what follows.
+ * is to move what follows. Shifts that depend on where a packet ends are looked for
+ * on every run (movesWhileArriving), not left to chance.
  * The preview server does not compress, so text is counted after Brotli level 5.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -86,6 +87,36 @@ const readLab = (page: Page): Promise<Lab> => page.evaluate(() => (window as unk
 /** Wide tables scroll inside their own frame; the page itself never does. */
 const fitsTheScreen = (page: Page): Promise<boolean> =>
   page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+
+/**
+ * A slow page is painted in pieces, cut wherever a packet ended. Lays out the
+ * page cut after its blocks, up to 300 cuts, and names whatever is not yet where
+ * the finished page puts it: a shift some visitors would see.
+ */
+const movesWhileArriving = (page: Page): Promise<string[]> => page.evaluate(() => {
+  const { body } = document;
+  const html = body.innerHTML;
+  const boxes = () => [...body.querySelectorAll('*')].map((element) => element.getBoundingClientRect());
+  // Written back first, so both sides are measured without what scripts added.
+  body.innerHTML = html;
+  const names = [...body.querySelectorAll('*')].map((element) =>
+    `${element.tagName.toLowerCase()} "${(element.textContent ?? '').trim().slice(0, 30)}"`);
+  const complete = boxes();
+  const cuts = [...html.matchAll(/<\/(?:a|button|summary|details|nav|header|svg|td|th|tr|li|dt|dd|p|h2|h3|div|section)>/g)].map((match) => match.index + match[0].length);
+  const moved = new Map<string, number>();
+  for (let index = 0; index < cuts.length; index += Math.ceil(cuts.length / 300)) {
+    body.innerHTML = html.slice(0, cuts[index]);
+    boxes().forEach((box, position) => {
+      const end = complete[position];
+      // One pixel or less: text only for screen readers.
+      if (!end || box.width <= 1 || end.width <= 1 || box.height === 0) return;
+      const distance = Math.max(Math.abs(box.left - end.left), Math.abs(box.top - end.top));
+      if (distance >= 3) moved.set(names[position]!, Math.max(distance, moved.get(names[position]!) ?? 0));
+    });
+  }
+  body.innerHTML = html;
+  return [...moved].slice(0, 3).map(([name, distance]) => `${name} by ${Math.round(distance)}px`);
+});
 
 async function phase(page: Page, name: string, action: () => Promise<unknown>): Promise<void> {
   await page.evaluate((value) => { (window as unknown as { lab: Lab }).lab.phase = value; }, name);
@@ -221,6 +252,8 @@ async function measure(browser: Browser, route: string, viewport: { width: numbe
       lab = await readLab(page);
       await loadAgain(page);
       const again = await readLab(page);
+      // Last: it rewrites the page.
+      for (const move of await movesWhileArriving(page)) errors.push(`moves while the page arrives: ${move}`);
       lab = { ...lab, shifts: [...lab.shifts, ...again.shifts.map((shift) => ({ ...shift, phase: 'second load' }))] };
     } catch (error) {
       errors.push(`controls: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`);

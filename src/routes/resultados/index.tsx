@@ -14,6 +14,7 @@ import {
   PageTitle,
   RandomnessNote,
   SectionHeading,
+  TableColumns,
   TableFrame,
   cellClass,
   inlineLinkClass,
@@ -154,6 +155,7 @@ function ResultsHubPage(): React.JSX.Element {
           <TableFrame label="Resultados da Mega-Sena por ano">
             <table className={tableClass}>
               <caption className="sr-only">Resultados da Mega-Sena por ano</caption>
+              <TableColumns widths={['w-[22%]', 'w-[30%]', 'w-[26%]', 'w-[22%]']} />
               <thead>
                 <tr>
                   <th scope="col" className={thClass}>

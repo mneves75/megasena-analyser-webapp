@@ -17,6 +17,7 @@ import {
   Pager,
   RandomnessNote,
   SectionHeading,
+  TableColumns,
   TableFrame,
   cellClass,
   inlineLinkClass,
@@ -172,6 +173,7 @@ function NumberPage(): React.JSX.Element {
           <TableFrame label={`Últimas vezes que o ${number} saiu`}>
             <table className={tableClass}>
               <caption className="sr-only">Últimas vezes que o {number} saiu</caption>
+              <TableColumns widths={['w-[44%]', 'w-[56%]']} />
               <thead>
                 <tr>
                   <th scope="col" className={thClass}>

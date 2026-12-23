@@ -15,6 +15,7 @@ import {
   PageTitle,
   RandomnessNote,
   SectionHeading,
+  TableColumns,
   TableFrame,
   cellClass,
   frequencyShadeClass,
@@ -223,10 +224,11 @@ export function MegaDaViradaPageView({
         <section aria-labelledby="edicoes" className="space-y-4">
           <SectionHeading id="edicoes">Resultados de todas as edições</SectionHeading>
           <TableFrame label="Resultados de todas as edições da Mega da Virada">
-            <table className={tableClass}>
+            <table className={cn(tableClass, 'sm:min-w-2xl')}>
               <caption className="sr-only">
                 Resultados de todas as edições da Mega da Virada
               </caption>
+              <TableColumns widths={['w-[17%] sm:w-[11%]', 'w-[21%] sm:w-[11%]', 'hidden sm:table-column w-[14%]', 'w-[62%] sm:w-[29%]', 'hidden sm:table-column w-[14%]', 'hidden sm:table-column w-[21%]']} />
               <thead>
                 <tr>
                   <th scope="col" className={thClass}>
@@ -310,7 +312,7 @@ export function MegaDaViradaPageView({
                   {dezena(number)}
                 </a>
                 <span aria-hidden className="text-xs tabular-nums">
-                  {count}×
+                  {`${count}×`}
                 </span>
               </li>
             ))}

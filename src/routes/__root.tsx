@@ -135,7 +135,7 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
       <head>
         <HeadContent />
       </head>
-      <body className="antialiased flex min-h-svh flex-col font-sans">
+      <body className="antialiased font-sans">
         <ThemeScript nonce={nonce} />
         <a
           href="#main-content"
@@ -148,7 +148,7 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
         <StorageDisclosure />
         <main
           id="main-content"
-          className="page flex-1 pb-16 pt-8 sm:pt-10 focus:outline-none"
+          className="page min-h-[calc(100svh-var(--app-header-height))] pb-16 pt-8 sm:pt-10 focus:outline-none"
           tabIndex={-1}
         >
           {children}

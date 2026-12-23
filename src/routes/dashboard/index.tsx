@@ -18,6 +18,7 @@ import {
   RankedList,
   SectionHeading,
   SourceLine,
+  TableColumns,
   TableFrame,
   cellClass,
   inlineLinkClass,
@@ -165,6 +166,7 @@ export function DashboardPageView({
               <caption className="px-4 py-3 text-left text-sm text-muted-foreground">
                 {pt.dashboard.hotNumbersCaption}
               </caption>
+              <TableColumns widths={['w-[20%]', 'w-[41%]', 'w-[39%]']} />
               <thead>
                 <tr>
                   <th scope="col" className={thClass}>
@@ -206,6 +208,7 @@ export function DashboardPageView({
         <TableFrame label={pt.dashboard.recentDraws}>
           <table className={tableClass}>
             <caption className="sr-only">{pt.dashboard.recentDraws}</caption>
+            <TableColumns widths={['w-[29%] sm:w-[16%]', 'hidden sm:table-column w-[20%]', 'w-[71%] sm:w-[42%]', 'hidden sm:table-column w-[22%]']} />
             <thead>
               <tr>
                 <th scope="col" className={thClass}>

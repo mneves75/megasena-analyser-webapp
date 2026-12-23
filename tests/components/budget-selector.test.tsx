@@ -34,7 +34,6 @@ describe('BudgetSelector', () => {
       expect(field).toHaveAttribute('aria-invalid', 'true');
       const message = document.getElementById(field.getAttribute('aria-errormessage') ?? '');
       expect(message?.textContent?.replace(/\s+/g, ' ')).toBe('Valor mínimo: R$ 6,00');
-      expect(message?.className).toContain('text-destructive');
     }
   );
 

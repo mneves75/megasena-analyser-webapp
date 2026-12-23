@@ -51,14 +51,4 @@ export class TimeSeriesEngine {
 
     return [...byPeriod.values()].sort((a, b) => a.period.localeCompare(b.period));
   }
-
-  getAvailablePeriods(period: TimePeriod = 'yearly'): string[] {
-    const snap = getDrawSnapshot(this.db);
-    const periods = new Set<string>();
-    for (let i = 0; i < snap.count; i++) {
-      const bucket = extractPeriod(snap.dates[i]!, period);
-      if (bucket !== null) periods.add(bucket);
-    }
-    return [...periods].sort();
-  }
 }

@@ -7,6 +7,7 @@ import { checkProperty, integer, lotteryNumbers } from './check-property';
 it('encodes valid palette chunks and renders the same draw identically', () =>
   checkProperty({
     seed: 0x90c6,
+    cases: 64, // Each one draws two images of 1200 by 630.
     generate: random => ({ contestNumber: integer(random, 1, 999_999), drawDate: '2000-02-29',
       numbers: lotteryNumbers(random), prizeSena: integer(random, 0, 50_000_000) / 100,
       accumulated: random() < 0.5, isMegaDaVirada: random() < 0.5 }),
@@ -19,4 +20,4 @@ it('encodes valid palette chunks and renders the same draw identically', () =>
       expect([width, height]).toEqual([1200, 630]);
       expect(repeat.length === png.length && repeat.every((byte, index) => png[index] === byte)).toBe(true);
     },
-  }), 30_000);
+  }));

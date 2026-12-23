@@ -17,6 +17,7 @@ import {
   RankedList,
   rankBy,
   SectionHeading,
+  TableColumns,
   TableFrame,
   cellClass,
   inlineLinkClass,
@@ -150,12 +151,13 @@ export function NumbersHubPageView({ archive, numbers }: NumbersIndex): React.JS
         <TableFrame label="Frequência e atraso dos números de 1 a 60">
           <table className={tableClass}>
             <caption className="sr-only">Frequência e atraso dos números de 1 a 60</caption>
+            <TableColumns widths={['w-[22%] sm:w-[12%]', 'w-[40%]', 'hidden sm:table-column w-[15%]', 'hidden sm:table-column w-[12%]', 'w-[38%] sm:w-[10%]', 'hidden sm:table-column w-[11%]']} />
             <thead>
               <tr>
                 <th scope="col" className={thClass}>
                   Número
                 </th>
-                <th scope="col" className={cn(thClass, 'w-2/5 text-right')}>
+                <th scope="col" className={cn(thClass, 'text-right')}>
                   Vezes
                 </th>
                 <th scope="col" className={cn(thClass, wideCellClass, 'text-right')}>
@@ -181,7 +183,7 @@ export function NumbersHubPageView({ archive, numbers }: NumbersIndex): React.JS
                     </a>
                   </th>
                   <td className={cellClass}>
-                    <span className="grid grid-cols-[minmax(2rem,1fr)_4ch] items-center gap-3">
+                    <span className="grid min-h-5 grid-cols-[minmax(2rem,1fr)_4ch] items-center gap-3">
                       <Bar value={summary.frequency} max={maxFrequency} />
                       <span className="text-right">{formatNumber(summary.frequency)}</span>
                     </span>

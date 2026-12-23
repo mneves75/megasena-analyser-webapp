@@ -310,17 +310,12 @@ export class CaixaAPIClient {
     let attempt = 0;
 
     while (attempt < maxRetries) {
-      let timeoutId: ReturnType<typeof setTimeout> | undefined;
-      const controller = new AbortController();
+      const deadline = AbortSignal.timeout(this.timeout);
       let outcome: CaixaAttemptOutcome;
       let capturedError: Error | null = null;
       let okResponse: Response | null = null;
 
       try {
-        timeoutId = setTimeout(() => {
-          controller.abort();
-        }, this.timeout);
-
         const headers: HeadersInit = {
           'Accept': 'application/json, text/plain, */*',
           'Accept-Language': 'pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7',
@@ -338,7 +333,7 @@ export class CaixaAPIClient {
         // The API answers directly; a redirect would steer the request to another host.
         // `manual` hands the 3xx back unfollowed, and it fails below as a non-retryable
         // HTTP error. workerd rejects `redirect: 'error'` outright.
-        const response = await fetch(url, { signal: controller.signal, headers, redirect: 'manual' });
+        const response = await fetch(url, { signal: deadline, headers, redirect: 'manual' });
 
         if (response.status === 304) {
           outcome = { kind: 'http_304', hasCachedBody: this.cache.has(url) };
@@ -362,15 +357,13 @@ export class CaixaAPIClient {
           outcome = { kind: 'http_ok' };
         }
       } catch (error) {
-        if (controller.signal.aborted) {
+        if (deadline.aborted) {
           capturedError = new Error(`Request timeout after ${this.timeout}ms`);
           outcome = { kind: 'timeout' };
         } else {
           capturedError = error instanceof Error ? error : new Error(String(error));
           outcome = { kind: 'network_error' };
         }
-      } finally {
-        if (typeof timeoutId !== 'undefined') clearTimeout(timeoutId);
       }
 
       const step = stepCaixaFetch({

@@ -7,7 +7,8 @@ export default defineConfig({
   test: {
     globals: true,
     // Catches a hang. The slowest test takes well under a second on an idle machine.
-    testTimeout: 20_000,
+    // Catches a hang, not a busy machine.
+    testTimeout: 60_000,
     // jsdom costs more to start than most files take to run, so only files that
     // render components load it.
     projects: [

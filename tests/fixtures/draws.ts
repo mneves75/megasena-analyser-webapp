@@ -54,38 +54,40 @@ const draws: SeedDraw[] = [
   { contest: 3006, date: '2026-05-12', numbers: [2, 10, 18, 26, 34, 52], accumulated: 1 },
 ];
 
+/** Stores one draw; `columns` sets the rest of its row by column name. */
+export function insertDraw(
+  contest: number, date: string, numbers: readonly number[], columns: Record<string, string | number | null> = {}
+): void {
+  const row = {
+    contest_number: contest,
+    draw_date: date,
+    ...Object.fromEntries(numbers.map((number, index) => [`number_${index + 1}`, number])),
+    ...columns,
+  };
+  const names = Object.keys(row);
+  getDatabase()
+    .prepare(`INSERT INTO draws (${names.join(', ')}) VALUES (${names.map(() => '?').join(', ')})`)
+    .run(...Object.values(row));
+}
+
 /** Fills an empty, migrated database with the draws above. */
 export function seedFixtureDraws(): void {
-  const db = getDatabase();
-  const insertDraw = db.prepare(`
-    INSERT INTO draws (
-      contest_number, draw_date,
-      number_1, number_2, number_3, number_4, number_5, number_6,
-      prize_sena, winners_sena, prize_quina, winners_quina, prize_quadra, winners_quadra,
-      total_collection, accumulated, accumulated_value, next_estimated_prize, special_draw,
-      created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
-
   for (const draw of draws) {
-    insertDraw.run(
-      draw.contest,
-      draw.date,
-      ...draw.numbers,
-      draw.sena?.prize ?? 2_000_000,
-      draw.sena?.winners ?? (draw.accumulated ? 0 : 1),
-      45_000,
-      80,
-      900,
-      6_000,
-      40_000_000,
-      draw.accumulated,
-      draw.accumulated ? 5_000_000 : 0,
-      10_000_000,
-      draw.special ?? 0,
-      loadedAt(draw.date),
-      draw.contest === CORRECTED_CONTEST ? CORRECTED_AT : loadedAt(draw.date)
-    );
+    insertDraw(draw.contest, draw.date, draw.numbers, {
+      prize_sena: draw.sena?.prize ?? 2_000_000,
+      winners_sena: draw.sena?.winners ?? (draw.accumulated ? 0 : 1),
+      prize_quina: 45_000,
+      winners_quina: 80,
+      prize_quadra: 900,
+      winners_quadra: 6_000,
+      total_collection: 40_000_000,
+      accumulated: draw.accumulated,
+      accumulated_value: draw.accumulated ? 5_000_000 : 0,
+      next_estimated_prize: 10_000_000,
+      special_draw: draw.special ?? 0,
+      created_at: loadedAt(draw.date),
+      updated_at: draw.contest === CORRECTED_CONTEST ? CORRECTED_AT : loadedAt(draw.date),
+    });
   }
 
   new StatisticsEngine().updateNumberFrequencies();

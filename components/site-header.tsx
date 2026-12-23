@@ -21,7 +21,7 @@ const NAV_LINKS: readonly NavLink[] = [
   { href: '/about', label: 'Sobre' },
 ];
 
-export function isActivePath(pathname: string, href: string): boolean {
+function isActivePath(pathname: string, href: string): boolean {
   if (href === '/dashboard') {
     return pathname === '/dashboard';
   }
@@ -37,7 +37,7 @@ export function SiteHeader(): React.JSX.Element {
 
   return (
     <header className="group/header sticky top-0 z-40 border-b border-border bg-background">
-      <div className="page flex h-14 items-center justify-between gap-4">
+      <div className="page flex h-14 items-center gap-8">
         <a
           href="/"
           className="touch-area flex items-center gap-2.5 rounded-sm text-lg font-semibold leading-tight text-foreground transition-colors hover:text-primary focus-ring [font-stretch:88%]"
@@ -72,7 +72,8 @@ export function SiteHeader(): React.JSX.Element {
           })}
         </nav>
 
-        <div className="flex items-center gap-1">
+        {/* As wide as its two buttons, so the first stays put when the second arrives. */}
+        <div className="ml-auto flex min-w-23 items-center gap-1 lg:min-w-0">
           <ThemeToggle />
           <button
             type="button"

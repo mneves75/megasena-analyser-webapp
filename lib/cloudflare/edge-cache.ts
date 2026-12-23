@@ -7,7 +7,6 @@
  */
 import {
   classifyCacheRequest,
-  classifyRoute,
   evaluateStoreEligibility,
   evaluateVersionFreshness,
   mergeDrawsVersion,
@@ -77,10 +76,6 @@ export function resetDrawsVersionIsolateCache(): void {
   isolateDrawsVersions.clear();
   revalidations.clear();
   coloWrites.clear();
-}
-
-export function isDeterministicRoute(url: URL): boolean {
-  return classifyRoute(url.pathname) === 'draws_deterministic';
 }
 
 function isHtmlResponse(response: Response): boolean {

@@ -128,8 +128,10 @@ describe('metadata', () => {
     expect(description.length, description).toBeLessThanOrEqual(160);
     expect(page.document.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(address(path));
     expect(page.meta('meta[property="og:url"]')).toBe(address(path));
-    expect(page.meta('meta[property="og:image"]')).toMatch(/^https:\/\//);
+    for (const image of ['meta[property="og:image"]', 'meta[name="twitter:image"]']) expect(page.meta(image)).toMatch(/^https:\/\//);
     expect(page.meta('meta[name="robots"]')).not.toContain('noindex');
+    // The CSP has no style-src-attr exception.
+    expect(page.document.querySelector('[style]')).toBeNull();
     expect(page.document.querySelectorAll('h1').length).toBe(1);
     const levels = [...page.document.querySelectorAll('h1, h2, h3, h4, h5, h6')].map(({ tagName }) => Number(tagName[1]));
     expect(levels.every((level, index) => index === 0 || level <= levels[index - 1]! + 1), levels.join()).toBe(true);
@@ -198,7 +200,8 @@ describe('contest pages', () => {
     for (const href of [...[7, 15, 24, 33, 42, 60].map((n) => `/numeros/${n}`), '/concurso/3004', '/concurso/3006', '/resultados/2026']) {
       expect(page.links(href), href).toBeGreaterThan(0);
     }
-    expect(page.meta('meta[property="og:image"]')).toContain('/concurso/3005/');
+    expect(page.meta('meta[property="og:image"]')).toBe(`${SITE}/concurso/3005/opengraph-image`);
+    expect(page.meta('meta[name="twitter:image"]')).toBe(`${SITE}/concurso/3005/twitter-image`);
     const trail = typed(page, 'BreadcrumbList')?.['itemListElement'] as Array<Record<string, unknown>>;
     expect(trail.map((item) => item['name'])).toEqual(['Início', 'Resultados', '2026', 'Concurso 3005']);
     expect(trail.at(-1)?.['item']).toBe(`${SITE}/concurso/3005`);
@@ -305,9 +308,48 @@ it('the home page, dashboard and every header and footer lead into the archive',
   const footer = home.document.querySelector('footer');
   expect(footer?.querySelector('a[href="/mega-da-virada"]')).not.toBeNull();
   expect(footer?.querySelector('a[href^="https://www.gov.br/fazenda/"]')).not.toBeNull();
-  expect(home.text(footer)).toContain('proibidas para menores de 18 anos');
   const dashboard = await open('/dashboard');
   for (const href of ['/concurso/3005', '/numeros/18']) expect(dashboard.links(href), href).toBeGreaterThan(0);
+});
+
+it.each([
+  '/', '/dashboard', '/dashboard/statistics', '/resultados', '/resultados/2026', '/concurso/3005', '/numeros', '/numeros/18', '/mega-da-virada',
+])('%s states its source once and may be stored by the edge cache', async (path) => {
+  const page = await open(path);
+  expect(page.text(page.document.querySelector('main')).match(/Fonte: CAIXA/g)).toHaveLength(1);
+  expect(page.document.querySelectorAll('[data-edge-cache="complete"]')).toHaveLength(1);
+});
+
+it.each([
+  ['/', []],
+  ['/dashboard', ['/dashboard']],
+  // Not Dashboard too, whose address starts this one.
+  ['/dashboard/statistics', ['/dashboard/statistics']],
+  ['/numeros/18', ['/numeros']],
+  ['/concurso/3005', ['/resultados']],
+])('the header of %s marks %j as the current section, in the bar and in the menu', async (path, current) => {
+  const { document } = await open(path);
+  const menu = document.getElementById(document.querySelector('header button[aria-label="Menu"]')?.getAttribute('popovertarget') ?? '');
+  expect(menu?.getAttribute('popover')).toBe('auto');
+  expect(menu?.querySelectorAll('a')).toHaveLength(6);
+  for (const nav of [document.querySelector('header nav:not([popover])'), menu]) {
+    expect([...(nav?.querySelectorAll('[aria-current="page"]') ?? [])].map((link) => link.getAttribute('href'))).toEqual(current);
+  }
+});
+
+it('the first link of a page skips to its content, which can take focus', async () => {
+  const { document } = await open('/');
+  expect(document.querySelector('body a')?.getAttribute('href')).toBe('#main-content');
+  expect(document.querySelector('main#main-content')?.getAttribute('tabindex')).toBe('-1');
+});
+
+it('the footer carries the legal pages and the help for gambling', async () => {
+  const page = await open('/about');
+  const footer = page.document.querySelector('footer');
+  for (const href of ['/terms', '/privacy', 'https://www.jogadoresanonimos.com.br']) {
+    expect(footer?.querySelector(`a[href="${href}"]`), href).not.toBeNull();
+  }
+  for (const part of ['proibidas para menores de 18 anos', 'CVV: 188', 'educacional e recreativa']) expect(page.text(footer)).toContain(part);
 });
 
 it('the theme is chosen before the page paints', async () => {

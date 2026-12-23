@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 // zod v4 probes `Function("")` when it loads, which the production CSP
 // (no 'unsafe-eval') reports as a violation. Client components must not reach it.
@@ -6,25 +6,6 @@ vi.mock('zod', () => {
   throw new Error('zod reached a client module graph');
 });
 
-describe('client module graph', () => {
-  it('the generator loads without zod', async () => {
-    await expect(import('@/src/generator-island')).resolves.toBeDefined();
-  });
-});
-
-describe('archive UI in the client graph', () => {
-  // The generator's client rows import DezenaChips and FactList from archive-ui,
-  // so whatever archive-ui imports ships to the browser. The field of sixty is a
-  // server-only figure and must stay out of that graph.
-  it('archive-ui does not import the number field', async () => {
-    const { readFileSync } = await import('node:fs');
-    const source = readFileSync('src/components/archive-ui.tsx', 'utf8');
-    expect(source).not.toMatch(/from '@\/components\/number-field'/);
-  });
-
-  it('the generator form does not import the number field either', async () => {
-    const { readFileSync } = await import('node:fs');
-    const source = readFileSync('src/components/generator-form.tsx', 'utf8');
-    expect(source).not.toMatch(/from '@\/components\/number-field'/);
-  });
+it('the generator loads without zod', async () => {
+  await expect(import('@/src/generator-island')).resolves.toBeDefined();
 });

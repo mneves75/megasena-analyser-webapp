@@ -34,12 +34,12 @@ type CheckResult = {
   refreshWarning: string | null;
 };
 
-export const DEFAULT_BASE_URL = `https://${siteDomains.primaryDomain}`;
+const DEFAULT_BASE_URL = `https://${siteDomains.primaryDomain}`;
 const DEFAULT_TIMEOUT_MS = 10000;
 const DEFAULT_MIN_TOTAL_DRAWS = 3000;
 const DEFAULT_MAX_DRAW_AGE_DAYS = 21;
 
-export function buildHealthUrl(baseUrl: string): string {
+function buildHealthUrl(baseUrl: string): string {
   const url = new URL(baseUrl);
   url.pathname = '/api/health';
   url.search = '';

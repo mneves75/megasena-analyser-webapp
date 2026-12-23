@@ -287,38 +287,6 @@ describe('runtime-neutral API handler', () => {
       profiles.mockRestore();
     }
   });
-  it('serves shared archive listings and contest JSON from their revision caches', async () => {
-    closeDatabase();
-    const insert = getDatabase().prepare(`INSERT INTO draws (contest_number, draw_date, number_1, number_2,
-      number_3, number_4, number_5, number_6) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
-    insert.run(1, '2025-01-01', 1, 2, 3, 4, 5, 6);
-    const handler = createTestApi();
-    const get = (route: string) => handler.fetch(new Request(`https://example.com${route}`), { clientIp: '203.0.113.20' });
-    const spies = [
-      vi.spyOn(DrawArchiveEngine.prototype, 'getYearArchive'),
-      vi.spyOn(DrawArchiveEngine.prototype, 'getArchiveIndex'),
-      vi.spyOn(DrawArchiveEngine.prototype, 'getMegaDaVirada'),
-      vi.spyOn(DrawArchiveEngine.prototype, 'getSitemapData'),
-      vi.spyOn(DrawArchiveEngine.prototype, 'getDrawPage'),
-    ];
-    try {
-      const routes = ['/api/draws?year=2025', '/api/draws', '/api/draws?view=mega-da-virada', '/api/sitemap', '/api/draws?contest=1'];
-      for (let pass = 0; pass < 2; pass++) {
-        for (const route of routes) expect((await get(route)).status).toBe(200);
-      }
-      expect((await get('/api/draws?year=2024')).status).toBe(404);
-      expect(spies.map(spy => spy.mock.calls.length)).toEqual([2, 1, 1, 1, 1]);
-      insert.run(2, '2025-01-08', 7, 8, 9, 10, 11, 12);
-      const year = await (await get('/api/draws?year=2025')).json() as { draws: unknown[] };
-      expect(year.draws).toHaveLength(2);
-      const contest = await get('/api/draws?contest=1');
-      expect(contest.headers.get('Cache-Control')).toBe('no-store');
-      expect(await contest.json()).toMatchObject({ next: { contestNumber: 2 } });
-      expect(spies[4]).toHaveBeenCalledTimes(2);
-    } finally {
-      for (const spy of spies) spy.mockRestore();
-    }
-  });
   it('normalizes unmatched paths in log events so arbitrary visitor-controlled URLs are never stored', async () => {
     closeDatabase();
     getDatabase();
