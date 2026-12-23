@@ -61,13 +61,18 @@ function generate(): void {
 
 async function copy(button: HTMLButtonElement): Promise<void> {
   const from = button.closest('li') ?? list;
+  // The answer is shorter than the name, and the button keeps its size.
+  button.style.width = getComputedStyle(button).width;
   try {
     await navigator.clipboard.writeText([...from.querySelectorAll('.six')].map((numbers) => numbers.textContent).join('\n'));
     button.textContent = 'Copiado';
   } catch {
     button.textContent = 'Não copiado';
   }
-  setTimeout(() => { button.textContent = button.dataset['copy']!; }, 2000);
+  setTimeout(() => {
+    button.textContent = button.dataset['copy']!;
+    button.style.width = '';
+  }, 2000);
 }
 
 form.addEventListener('input', generate);
