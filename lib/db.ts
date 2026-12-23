@@ -3,37 +3,10 @@ import fs from 'fs';
 import { logger } from './logger';
 import { resolveDatabasePath } from './db-path';
 
-const REPO_DB_DIR = path.join(process.cwd(), 'db');
 const DB_PATH = resolveDatabasePath();
-const DB_DIR = path.dirname(DB_PATH);
+const MIGRATIONS_DIR = path.join(process.cwd(), 'db', 'migrations');
 // SQLite exposes application_id as a signed 32-bit integer.
 const APPLICATION_ID = 0xA17E6D42 | 0;
-
-// Primary migrations location (may be overwritten by Docker volume mount)
-const PRIMARY_MIGRATIONS_DIR = path.join(REPO_DB_DIR, 'migrations');
-// Backup migrations location (in Docker, survives volume mount)
-const BACKUP_MIGRATIONS_DIR = path.join(process.cwd(), 'migrations-source');
-
-// In Docker the image-owned backup is canonical because /app/db may be a stale
-// persistent volume containing an older migration set.
-function resolveMigrationsDir(): string {
-  if (fs.existsSync(BACKUP_MIGRATIONS_DIR)) {
-    const files = fs.readdirSync(BACKUP_MIGRATIONS_DIR).filter(f => f.endsWith('.sql'));
-    if (files.length > 0) {
-      logger.info('db.using_backup_migrations', { path: BACKUP_MIGRATIONS_DIR });
-      return BACKUP_MIGRATIONS_DIR;
-    }
-  }
-  if (fs.existsSync(PRIMARY_MIGRATIONS_DIR)) {
-    const files = fs.readdirSync(PRIMARY_MIGRATIONS_DIR).filter(f => f.endsWith('.sql'));
-    if (files.length > 0) {
-      return PRIMARY_MIGRATIONS_DIR;
-    }
-  }
-  return PRIMARY_MIGRATIONS_DIR; // Fallback for error handling
-}
-
-const MIGRATIONS_DIR = resolveMigrationsDir();
 
 // Type for Bun's Database
 type PreparedStatement = {
@@ -47,12 +20,6 @@ type BunDatabase = {
   prepare(sql: string): PreparedStatement;
   close(): void;
 };
-
-function ensureDirectory(directory: string): void {
-  if (!fs.existsSync(directory)) {
-    fs.mkdirSync(directory, { recursive: true });
-  }
-}
 
 function verifyAuditSchema(database: BunDatabase): void {
   const auditColumns = database
@@ -98,13 +65,7 @@ let db: BunDatabase | null = null;
 // Vitest runs on Node: each database is a fresh in-memory SQLite carrying the real migrations.
 const useMemoryDb = Boolean(process.env['VITEST']) && process.env['VITEST_FORCE_FILE_DB'] !== '1';
 
-// Ensure db directory exists
-ensureDirectory(DB_DIR);
-
-/**
- * Get database instance (synchronous). Opens it lazily on first use to avoid
- * Next.js static analysis issues.
- */
+/** The local database, opened on first use. */
 export function getDatabase(): BunDatabase {
   if (!db) {
     db = initializeDatabase();
@@ -114,8 +75,6 @@ export function getDatabase(): BunDatabase {
 }
 
 function initializeDatabase(): BunDatabase {
-  // This application is designed to run with Bun runtime only
-  // If not running with Bun, the bun:sqlite import will fail appropriately
   let database: BunDatabase | undefined;
   try {
     if (useMemoryDb) {
@@ -124,6 +83,7 @@ function initializeDatabase(): BunDatabase {
     } else {
       // eslint-disable-next-line @typescript-eslint/no-require-imports -- Bun native sqlite loaded only when not using node:sqlite memory tests
       const { Database } = require('bun:sqlite');
+      fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
       database = new Database(DB_PATH) as BunDatabase;
     }
     database.exec('PRAGMA busy_timeout = 5000');

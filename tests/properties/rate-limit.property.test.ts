@@ -35,11 +35,12 @@ it('no visitor gets more than the quota in a window, and nobody spends the quota
             ? { count: current.count + 1, resetAt: current.resetAt }
             : { count: 1, resetAt: Date.now() + RATE_LIMIT_WINDOW_MS };
           windows.set(visitor, next);
-          expect(limiter(visitor)).toEqual({
-            ...next,
-            allowed: next.count <= RATE_LIMIT_MAX_REQUESTS,
-            remaining: Math.max(0, RATE_LIMIT_MAX_REQUESTS - next.count),
-          });
+          const { count, resetAt, allowed, remaining } = limiter(visitor);
+          // Compared by hand: one `expect` for each of 60,000 requests takes most of the test's time.
+          if (count !== next.count || resetAt !== next.resetAt || allowed !== (count <= RATE_LIMIT_MAX_REQUESTS)
+            || remaining !== Math.max(0, RATE_LIMIT_MAX_REQUESTS - count)) {
+            throw new Error(`Expected ${JSON.stringify(next)}, got ${JSON.stringify({ count, resetAt, allowed, remaining })}`);
+          }
         }
       }
     },

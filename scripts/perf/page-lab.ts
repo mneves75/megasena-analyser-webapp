@@ -19,7 +19,6 @@ import path from 'node:path';
 import { brotliCompressSync, constants } from 'node:zlib';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { RATE_LIMIT_MAX_REQUESTS } from '../../lib/rate-limit';
-import { stringArg } from './matrix';
 
 const NOT_FOUND = '/pagina-inexistente';
 const PATHS = ['/', '/dashboard', '/dashboard/statistics', '/dashboard/generator', '/resultados',
@@ -42,7 +41,13 @@ interface PageResult {
 interface Lab { phase: string; shifts: Shift[]; lcp: number }
 
 const args = process.argv.slice(2);
-const paths = args.includes('--paths') ? stringArg(args, '--paths', '').split(',') : PATHS;
+function stringArg(flag: string, fallback: string): string {
+  const index = args.indexOf(flag);
+  const value = index === -1 ? fallback : args[index + 1];
+  if (!value || value.startsWith('--')) throw new Error(`${flag} needs a value.`);
+  return value;
+}
+const paths = args.includes('--paths') ? stringArg('--paths', '').split(',') : PATHS;
 const base = `http://localhost:${PORT}`;
 
 function wireBytes(body: Buffer, type: string): number {
@@ -304,7 +309,7 @@ for (const row of results) {
     console.log(`error ${row.path} ${row.width}: ${error}`);
   }
 }
-const out = stringArg(args, '--out', '.scratch/lab.json');
+const out = stringArg('--out', '.scratch/lab.json');
 mkdirSync(path.dirname(out), { recursive: true });
 writeFileSync(out, JSON.stringify(results, null, 1));
 process.exit(failed ? 1 : 0);

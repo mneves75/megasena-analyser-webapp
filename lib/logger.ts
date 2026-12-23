@@ -29,7 +29,7 @@ function emitToSinks(entry: LogEntry): void {
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
-interface LogEntry {
+export interface LogEntry {
   event: string;
   level: LogLevel;
   timestamp: string;

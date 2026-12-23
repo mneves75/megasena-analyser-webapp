@@ -1,28 +1,9 @@
+import type { LogEntry } from './logger';
 import { createRowWriter, integerColumn, jsonColumn, textColumn, type RowWriter } from './row-writer';
 
-export type LogEventEntry = {
-  timestamp: string;
-  level: 'debug' | 'info' | 'warn' | 'error';
-  event: string;
-  requestId?: string;
-  sessionId?: string;
-  userId?: string;
-  route?: string;
-  userAgent?: string;
-  launchStage?: string;
-  durationMs?: number;
-  statusCode?: number;
-  metadata?: Record<string, unknown>;
-  error?: {
-    name: string;
-    message: string;
-    stack?: string;
-  };
-};
-
-export function createLogWriter(): RowWriter<LogEventEntry> {
+export function createLogWriter(): RowWriter<LogEntry> {
   let warnedFull = false;
-  return createRowWriter<LogEventEntry>({
+  return createRowWriter<LogEntry>({
     table: 'log_events',
     maxQueued: 2000,
     // These use the console: the logger would feed the queue that just failed.
