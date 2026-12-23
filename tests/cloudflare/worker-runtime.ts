@@ -64,8 +64,8 @@ try {
 const bundle = await build({
   entryPoints: ['cloudflare/worker.ts'], bundle: true, write: false, format: 'esm', platform: 'neutral',
   external: ['cloudflare:workers', 'node:*'],
-  alias: { '@tanstack/react-start/server-entry': path.resolve('tests/cloudflare/worker-runtime-app.ts') },
   plugins: [{ name: 'worker-boundary-data-fixture', setup(builder) {
+    builder.onResolve({ filter: /\/src\/server$/ }, () => ({ path: path.resolve('tests/cloudflare/worker-runtime-app.ts') }));
     builder.onResolve({ filter: /(?:^|\/)data-object(?:\.ts)?$/ }, args => {
       if (path.resolve(args.resolveDir, args.path).replace(/\.ts$/, '') === path.resolve('cloudflare/data-object')) {
         return { path: path.resolve('tests/cloudflare/worker-runtime-data.ts') };

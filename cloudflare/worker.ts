@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import handler from '@tanstack/react-start/server-entry';
+import pages from '../src/server';
 import type { MegaSenaData } from './data-object';
 import { buildCsp, buildSecurityHeaders, HSTS_HEADER_VALUE } from '../lib/security/csp';
 import { withDrawsEdgeCache, type EdgeCache } from '../lib/cloudflare/edge-cache';
@@ -133,7 +133,7 @@ async function renderPageWithSecurity(
   const cleanedHeaders = new Headers(request.headers);
   cleanedHeaders.delete('x-nonce');
   const forwarded = new Request(request, { headers: cleanedHeaders });
-  const response = await handler.fetch(forwarded, {
+  const response = await pages.fetch(forwarded, {
     context: { nonce },
   });
   const contentType = response.headers.get('Content-Type') ?? '';

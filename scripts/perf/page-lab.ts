@@ -18,6 +18,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { brotliCompressSync, constants } from 'node:zlib';
 import { chromium, type Browser, type Page } from '@playwright/test';
+import { RATE_LIMIT_MAX_REQUESTS } from '../../lib/rate-limit';
 import { stringArg } from './matrix';
 
 const NOT_FOUND = '/pagina-inexistente';
@@ -204,6 +205,7 @@ async function measure(browser: Browser, route: string, viewport: { width: numbe
     const response = await page.goto(base + route, { waitUntil: 'networkidle', timeout: 45_000 });
     const status = response?.status() ?? 0;
     if (status !== (route === NOT_FOUND ? 404 : 200)) errors.push(`status ${status}`);
+    if ((await response?.text())?.includes('$_TSR')) errors.push('the page repeats its data for a hydration that never happens');
     await page.waitForTimeout(300);
     await Promise.all(pending);
     loading = false;
@@ -227,12 +229,31 @@ async function measure(browser: Browser, route: string, viewport: { width: numbe
   }
 }
 
+/** One visitor's page views spend that visitor's quota; past it the page says to wait, and other visitors still get in. */
+async function checkVisitorQuota(): Promise<void> {
+  // New networks each run: the preview keeps its database, and with it the last run's counts.
+  const [visitor, stranger] = [1, 2].map((host) => '2001:db8:' + Math.floor(Math.random() * 0xffff).toString(16) + ':' + host + '::1') as [string, string];
+  const view = async (ip: string) => {
+    // The cookie keeps the edge cache out: a cached page costs no quota.
+    const response = await fetch(`${base}/numeros/7`, { headers: { 'cf-connecting-ip': ip, cookie: 'lab=1' } });
+    await response.text();
+    return { status: response.status, waits: Number(response.headers.get('Retry-After')) > 0 };
+  };
+  const quota = await Promise.all(Array.from({ length: RATE_LIMIT_MAX_REQUESTS }, () => view(visitor)));
+  check(quota.every(({ status }) => status === 200), 'A visitor within the quota was refused.');
+  const over = await view(visitor);
+  check(over.status === 429 && over.waits, `A visitor over the quota got ${over.status}${over.waits ? '' : ' without Retry-After'}.`);
+  const other = await view(stranger);
+  check(other.status === 200, `Another visitor got ${other.status}.`);
+}
+
 const server = Bun.spawn(['node', 'node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort', '--mode', 'staging'], {
   stdout: 'ignore', stderr: 'inherit',
   // A throwaway value: the build refuses to answer without one.
   env: { ...process.env, IP_HASH_SECRET: 'local-page-lab-only-0123456789abcdef', CLOUDFLARE_INCLUDE_PROCESS_ENV: 'true' },
 });
 const results: PageResult[] = [];
+const siteErrors: string[] = [];
 try {
   for (let attempt = 0; ; attempt++) {
     if (await fetch(`${base}/about`).then((response) => response.ok, () => false)) break;
@@ -252,6 +273,7 @@ try {
     for (let job = queue.shift(); job; job = queue.shift()) results.push(await measure(browser, job.route, job.viewport));
   }));
   await browser.close();
+  await checkVisitorQuota().catch((error: Error) => { siteErrors.push(error.message); });
   const drawsAfter = await draws();
   if (drawsBefore !== drawsAfter) throw new Error(`The data changed during the run: ${drawsBefore} to ${drawsAfter} draws.`);
   console.log(`${drawsAfter} draws`);
@@ -270,7 +292,8 @@ for (const row of results) {
     kb(row.bytes['script']), kb(row.bytes['stylesheet']), kb(row.bytes['font']), String(row.lcpMs).padStart(6),
     cls.toFixed(4).padStart(7), row.errors.length ? `${row.errors.length} error(s)` : '');
 }
-let failed = false;
+let failed = siteErrors.length > 0;
+for (const error of siteErrors) console.log(`error: ${error}`);
 for (const row of results) {
   for (const shift of row.shifts.filter(isUnexpected)) {
     failed = true;
