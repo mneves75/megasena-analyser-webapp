@@ -98,6 +98,8 @@ function Head({ page, inline }: { page: Page; inline: Inline }) {
       <meta name="description" content={page.description} />
       <meta name="robots" content="max-image-preview:large" />
       <meta name="format-detection" content="telephone=no" />
+      <meta name="theme-color" content="#fafbfc" media="(prefers-color-scheme:light)" />
+      <meta name="theme-color" content="#0e1316" media="(prefers-color-scheme:dark)" />
       <link rel="icon" href="/icon.png" type="image/png" />
       <link rel="apple-touch-icon" href="/apple-icon.png" />
       <link rel="manifest" href="/manifest.json" />

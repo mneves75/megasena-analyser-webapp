@@ -57,8 +57,10 @@ ol, ul { padding: 0; list-style: none; }
 
 a { color: var(--brand); text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
 nav a, table a, .ranking a, .tiles a, .heat a { text-decoration: none; }
-a:hover { text-decoration: underline; }
+/* A press shows at once, in the site's own way. */
 a, button, summary { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+:is(a, button, summary):active { opacity: 0.6; }
+button, summary { user-select: none; -webkit-user-select: none; }
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 0.25rem; }
 
 /* The frame */
@@ -222,7 +224,7 @@ meter::-moz-meter-bar { background: var(--brand); }
 .pager small { display: block; font-weight: 400; }
 .pager [rel="next"] { margin-left: auto; text-align: right; }
 
-.sections { position: sticky; top: 0; z-index: 1; display: flex; gap: 1.25rem; overflow-x: auto; scrollbar-width: none; background: var(--paper); border-bottom: 1px solid var(--line); scroll-target-group: auto; }
+.sections { position: sticky; top: 0; z-index: 1; display: flex; gap: 1.25rem; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; background: var(--paper); border-bottom: 1px solid var(--line); scroll-target-group: auto; }
 .sections a { padding-block: 0.75rem; white-space: nowrap; color: var(--ink); }
 .sections a:target-current { color: var(--brand); box-shadow: inset 0 -2px; }
 
@@ -253,7 +255,7 @@ label:has(:invalid) + #limits { color: var(--bad); }
   .brand::before { content: none; }
   .field { font-size: min(0.875rem, 5.4vw); }
   .heat { grid-template-columns: repeat(3, 1fr); }
-  .table { overflow-x: auto; }
+  .table { overflow-x: auto; overscroll-behavior-x: contain; }
   .presets { grid-template-columns: 1fr 1fr; }
   .bets li { grid-template-columns: 1fr; }
   .bets .button { grid-area: auto; justify-self: start; }
@@ -267,6 +269,7 @@ label:has(:invalid) + #limits { color: var(--bad); }
   .button:active { scale: 0.97; }
 }
 @media (hover: hover) {
+  a:hover { text-decoration: underline; }
   .button:hover { text-decoration: none; background: color-mix(in oklab, var(--brand) 88%, var(--ink)); }
   .quiet:hover { background: var(--tint); }
   .heat li:hover { box-shadow: inset 0 0 0 2px var(--brand); }

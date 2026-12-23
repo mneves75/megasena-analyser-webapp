@@ -48,7 +48,9 @@ function watch(device: Device): void {
     return element ? `${element.tagName.toLowerCase()} "${element.textContent.trim().slice(0, 30)}"` : 'something removed';
   };
   new PerformanceObserver((list) => {
-    for (const { value, sources } of list.getEntries() as (PerformanceEntry & { value: number; sources: { node: Node | null }[] })[]) {
+    for (const { value, sources } of list.getEntries() as (PerformanceEntry & { value: number; sources: { node: Node | null; previousRect: DOMRect; currentRect: DOMRect }[] })[]) {
+      // A text on the right side grows to the left when a packet ended inside it. Then the box is where it was.
+      if (sources.length > 0 && sources.every(({ previousRect, currentRect }) => JSON.stringify(previousRect) === JSON.stringify(currentRect))) continue;
       seen.shifts.push(`${value.toFixed(4)} ${sources.map(({ node }) => name(node)).join(', ')}`);
     }
   }).observe({ type: 'layout-shift', buffered: true });
@@ -232,13 +234,19 @@ test.concurrent('the pictures for messages and home screens are there, in their 
 });
 
 const paper = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+/** The colour asked of the browser's own bars. */
+const bars = (page: Page) => page.evaluate(() => {
+  const asked = [...document.querySelectorAll<HTMLMetaElement>('[name=theme-color]')].find(({ media }) => matchMedia(media).matches)!;
+  asked.style.color = asked.content;
+  return getComputedStyle(asked).color;
+});
 const LIGHT = 'rgb(250, 251, 252)';
 const DARK = 'rgb(14, 19, 22)';
 
 test.concurrent('the colours a visitor picks are there from the first frame of the next page, and in other tabs', async () => {
   await using visitor = await visit('phone', '/');
   const { page, trouble } = visitor;
-  expect(await paper(page)).toBe(LIGHT);
+  expect([await paper(page), await bars(page)]).toEqual([LIGHT, LIGHT]);
   await page.getByRole('button', { name: 'Alternar tema' }).click();
   expect(await paper(page)).toBe(DARK);
   expect(await trouble()).toEqual([]);
@@ -258,7 +266,7 @@ test.concurrent('the colours a visitor picks are there from the first frame of t
 test.concurrent('the colours follow the system until one is picked, even with storage turned off', async () => {
   await using visitor = await visit('phone', NO_PAGE, { colorScheme: 'dark' });
   const { page, trouble } = visitor;
-  expect(await paper(page)).toBe(DARK);
+  expect([await paper(page), await bars(page)]).toEqual([DARK, DARK]);
   await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get: () => { throw new DOMException('denied', 'SecurityError'); } }));
   await page.goto(`${base}/`);
   await page.getByRole('button', { name: 'Alternar tema' }).click();
@@ -386,6 +394,10 @@ test.concurrent.each(BOTH)('the generator answers every form with bets that add 
   };
 
   await check(5000);
+  await budget.click();
+  await page.waitForFunction(() => (document.activeElement as HTMLInputElement).selectionStart === 0);
+  await page.keyboard.type('70');
+  await check(7000);
   for (const preset of await page.getByRole('group', { name: 'Valores rápidos' }).getByRole('button').all()) {
     await preset.click();
     const reais = Number(await preset.getAttribute('value'));
@@ -435,7 +447,9 @@ test.concurrent('bets can be copied, one or all', async () => {
   await using visitor = await visit('phone', '/dashboard/generator');
   const { page } = visitor;
   const copied = () => page.evaluate(() => (window as Watched).seen.copied);
-  await page.clock.install();
+  // Only `runFor` moves this clock, however slow the machine is.
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(60_000);
   const bets = await page.locator('.bets .six').allTextContents();
   const all = page.locator('[data-copy="Copiar todas"]');
   const wide = (await all.boundingBox())!.width;
