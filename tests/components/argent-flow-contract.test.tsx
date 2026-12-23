@@ -49,7 +49,7 @@ function result(count: number) {
   return {
     bets: bets(count),
     totalCost: count * 6,
-    remainingBudget: 0,
+    remainingBudget: 2.5,
     budgetUtilization: 100,
     totalNumbers: 60,
     strategy: 'balanced',

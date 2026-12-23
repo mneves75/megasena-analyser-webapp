@@ -71,7 +71,7 @@ export function DashboardPageView({
     {
       term: pt.dashboard.accumulationRate,
       value: formatPercentage(statistics.accumulationRate),
-      hint: `${formatNumber(statistics.accumulatedCount)} concursos.`,
+      hint: `${countLabel(statistics.accumulatedCount, 'concurso', 'concursos')}.`,
     },
     {
       term: pt.dashboard.averagePrizeSena,

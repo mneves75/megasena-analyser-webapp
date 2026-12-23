@@ -77,6 +77,10 @@ function observeShifts(): void {
 
 const readLab = (page: Page): Promise<Lab> => page.evaluate(() => (window as unknown as { lab: Lab }).lab);
 
+/** Wide tables scroll inside their own frame; the page itself never does. */
+const fitsTheScreen = (page: Page): Promise<boolean> =>
+  page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+
 async function phase(page: Page, name: string, action: () => Promise<unknown>): Promise<void> {
   await page.evaluate((value) => { (window as unknown as { lab: Lab }).lab.phase = value; }, name);
   await action();
@@ -114,10 +118,35 @@ async function exerciseControls(page: Page, route: string): Promise<void> {
     await phase(page, `details ${index + 1}`, () => summaries.nth(index).click());
   }
   if (route === '/dashboard/generator') {
-    await phase(page, 'generate', async () => {
-      await page.getByRole('button', { name: /gerar/i }).first().click();
+    const budget = page.getByLabel('Valor Personalizado');
+    const generate = page.getByRole('button', { name: /gerar/i }).first();
+    for (const [name, value] of [['budget too low', '3'], ['budget too high', '99999']] as const) {
+      await phase(page, name, () => budget.fill(value));
+      check(await generate.isDisabled(), `${name}: the form accepts it`);
+    }
+    // R$ 200 of simple bets fill two pages of results.
+    await phase(page, 'simple bets', async () => {
+      await budget.fill('200');
+      await page.getByRole('radio', { name: /Apenas Simples/ }).click();
+      await generate.click();
       await page.locator('#bets-summary').waitFor({ timeout: 15_000 });
     });
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await phase(page, 'copy bet', () => page.getByRole('button', { name: /copiar aposta 1$/i }).click());
+    check((await page.evaluate(() => navigator.clipboard.readText())).split(' - ').length === 6, 'the bet was not copied');
+    await page.getByRole('radio', { name: /Otimizada/ }).click();
+    await phase(page, 'generate', async () => {
+      // The largest budget gives the longest rows: bets of ten numbers or more.
+      await budget.fill('20000');
+      await generate.click();
+      await page.getByText(/Múltipla \(1\d/).first().waitFor({ timeout: 15_000 });
+    });
+    const covered = await page.locator('ol[aria-labelledby="bets-summary"] > li').evaluateAll((rows) =>
+      rows.some((row) => {
+        const copy = row.querySelector('button')!.getBoundingClientRect();
+        return [...row.querySelectorAll('div > span > span')].some((digit) => digit.getBoundingClientRect().right > copy.left);
+      }));
+    check(!covered, 'the numbers of a bet run under its copy button');
   }
   if (route === '/dashboard/statistics') {
     const last = page.getByRole('navigation', { name: 'Seções da análise' }).getByRole('link').last();
@@ -129,6 +158,8 @@ async function exerciseControls(page: Page, route: string): Promise<void> {
     await phase(page, 'copy', () => page.getByRole('button', { name: /copiar/i }).click());
     check((await page.evaluate(() => navigator.clipboard.readText())).includes('LGPD'), 'nothing was copied');
   }
+
+  check(await fitsTheScreen(page), 'the page is wider than the screen');
 
   const accept = page.locator('[data-storage-disclosure] button');
   await phase(page, 'dismiss notice', () => accept.click());

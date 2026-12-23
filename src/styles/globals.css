@@ -88,6 +88,26 @@
 
   html {
     scroll-padding-top: calc(var(--app-header-height) + 1rem);
+    /* Every control answers a press itself (below and in ui/button.tsx). */
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  a,
+  button,
+  summary {
+    touch-action: manipulation;
+  }
+
+  /* Labels of controls, not content: a long press must not select them. */
+  button,
+  summary {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  a:active,
+  summary:active {
+    opacity: 0.6;
   }
 
   body {
@@ -180,8 +200,8 @@
 
   .transition-smooth {
     transition-property:
-      color, background-color, border-color, text-decoration-color, opacity, transform;
-    transition-duration: 180ms;
+      color, background-color, border-color, text-decoration-color, opacity, scale;
+    transition-duration: 160ms;
     transition-timing-function: var(--ease-out-quint);
   }
 }
@@ -191,7 +211,8 @@
   width: 100%;
   max-width: 72rem;
   margin-inline: auto;
-  padding-inline: 1rem;
+  /* On a phone held sideways, clear of the camera cut-out. */
+  padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
 }
 
 /* The one focus ring: 2px ink, offset from the page. `focus-ring-inset` draws it
@@ -233,12 +254,16 @@
 /* The number field's one authored moment: struck discs press in, already visible. */
 @keyframes number-field-strike {
   from {
-    transform: scale(0.72);
+    transform: scale(0.9);
   }
 }
 
-.number-field-strike {
-  animation: number-field-strike 320ms var(--ease-out-quint) both;
+/* Only where motion is welcome: with the blanket rule below, the delay between
+   discs would remain and each one would jump instead of moving. */
+@media (prefers-reduced-motion: no-preference) {
+  .number-field-strike {
+    animation: number-field-strike 240ms var(--ease-out-quint) both;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

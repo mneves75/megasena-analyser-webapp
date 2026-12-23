@@ -1,9 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { RightsRequestTemplate } from '@/components/privacy/rights-request-template';
 import { StorageDisclosure } from '@/components/storage-disclosure';
 import { ThemeScript } from '@/components/theme-script';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { THEME_COLOR } from '@/lib/client-storage';
 import { pt } from '@/lib/i18n';
 
 const THEME = 'megasena-theme';
@@ -138,4 +140,30 @@ it.each([true, false])('the copy button confirms only a copy that happened (%s)'
   await waitFor(() => expect(writeText).toHaveBeenCalledWith(body));
   await Promise.resolve();
   expect('copied' in button.dataset).toBe(allowed);
+});
+
+it('colours the browser\'s own bars like the chosen theme, not like the system\'s', () => {
+  const metas = '<meta name="theme-color"><meta name="theme-color">';
+  const bars = () => [...document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]')].map((meta) => meta.content);
+  document.head.innerHTML = metas;
+  render(<ThemeToggle />);
+  fireEvent.click(screen.getByRole('button'));
+  expect(bars()).toEqual([THEME_COLOR.dark, THEME_COLOR.dark]);
+  document.head.innerHTML = metas;
+  firstPaint();
+  expect(bars()).toEqual([THEME_COLOR.dark, THEME_COLOR.dark]);
+});
+
+it('the colour of those bars is the page background of each theme', () => {
+  const css = readFileSync('src/styles/globals.css', 'utf8');
+  const colours = [...css.matchAll(/--background: ([\d.]+) ([\d.]+)% ([\d.]+)%/g)].map(([, h, s, l]) => {
+    const [hue, light] = [Number(h), Number(l) / 100];
+    const spread = (Number(s) / 100) * Math.min(light, 1 - light);
+    const channel = (offset: number) => {
+      const k = (offset + hue / 30) % 12;
+      return Math.round(255 * (light - spread * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0');
+    };
+    return `#${channel(0)}${channel(8)}${channel(4)}`;
+  });
+  expect(colours).toEqual([THEME_COLOR.light, THEME_COLOR.dark]);
 });

@@ -258,7 +258,7 @@ export function DrawResultPageView({ page }: { page: DrawPage }): React.JSX.Elem
                     <span className="hidden font-normal text-muted-foreground sm:inline">
                       ({hits} acertos)
                     </span>
-                    <span className={phoneLineClass}>{hits} acertos</span>
+                    <span className={phoneLineClass}>{hits}&nbsp;acertos</span>
                   </th>
                   <td className={`${cellClass} text-right`}>
                     {tier.winners === 0 ? 'Nenhuma' : formatNumber(tier.winners)}

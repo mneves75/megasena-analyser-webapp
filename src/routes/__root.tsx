@@ -17,6 +17,7 @@ import {
   generateWebApplicationSchema,
   generateWebSiteSchema,
 } from '@/lib/seo/schemas';
+import { THEME_COLOR } from '@/lib/client-storage';
 import { pt } from '@/lib/i18n';
 import { buttonVariants } from '@/components/ui/button';
 import { ErrorState } from '@/components/error-state';
@@ -33,10 +34,10 @@ export const Route = createRootRoute({
   head: () => ({
     meta: [
       { charSet: 'utf-8' },
-      { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+      { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
       { name: 'color-scheme', content: 'light dark' },
-      { name: 'theme-color', media: '(prefers-color-scheme: light)', content: '#fbfdfe' },
-      { name: 'theme-color', media: '(prefers-color-scheme: dark)', content: '#0d0f12' },
+      { name: 'theme-color', media: '(prefers-color-scheme: light)', content: THEME_COLOR.light },
+      { name: 'theme-color', media: '(prefers-color-scheme: dark)', content: THEME_COLOR.dark },
       { name: 'format-detection', content: 'telephone=no' },
       {
         name: 'robots',
@@ -107,12 +108,17 @@ export function PageNotFoundFallback(): React.JSX.Element {
   );
 }
 
-function RootErrorComponent({ error }: ErrorComponentProps) {
+/** What any page shows when its data or rendering fails (`src/router.tsx`). */
+export function RouteErrorComponent({ error }: ErrorComponentProps): React.JSX.Element {
   const href = useRouterState({ select: (state) => state.location.href });
+  // One leading slash: two would name another host.
+  return <PageErrorFallback error={error} address={href.replace(/^\/+/, '/')} />;
+}
+
+function RootErrorComponent(props: ErrorComponentProps) {
   return (
     <RootDocument>
-      {/* One leading slash: two would name another host. */}
-      <PageErrorFallback error={error} address={href.replace(/^\/+/, '/')} />
+      <RouteErrorComponent {...props} />
     </RootDocument>
   );
 }
@@ -129,7 +135,7 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
       <head>
         <HeadContent />
       </head>
-      <body className="antialiased flex min-h-screen flex-col font-sans">
+      <body className="antialiased flex min-h-svh flex-col font-sans">
         <ThemeScript nonce={nonce} />
         <a
           href="#main-content"

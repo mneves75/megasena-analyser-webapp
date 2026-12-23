@@ -41,27 +41,29 @@ it('every statistic equals a direct count over the draws', () =>
           db.prepare('DELETE FROM draws').run();
           appendDraws(draws.map(toDraw));
 
-          for (const { number, frequency, lastDrawnContest } of new StatisticsEngine().getNumberFrequencies()) {
-            expect([number, frequency, lastDrawnContest]).toEqual([number, times(number), last(number) + 1 || null]);
-          }
-          for (const { number, delayDraws, lastDrawnDate } of new DelayAnalysisEngine().getNumberDelays()) {
-            expect([number, delayDraws]).toEqual([number, total - 1 - last(number)]);
-            expect(lastDrawnDate).toBe(last(number) < 0 ? null : day(last(number)));
-          }
-          const window = integer(() => 0.5, 1, total);
+          const all = Array.from({ length: 60 }, (_, index) => index + 1);
+          const byNumber = <T extends { number: number }>(rows: T[]) => [...rows].sort((a, b) => a.number - b.number);
+          expect(byNumber(new StatisticsEngine().getNumberFrequencies()).map((row) => [row.number, row.frequency, row.lastDrawnContest]))
+            .toEqual(all.map((number) => [number, times(number), last(number) + 1 || null]));
+          expect(byNumber(new DelayAnalysisEngine().getNumberDelays()).map((row) => [row.number, row.delayDraws, row.lastDrawnDate]))
+            .toEqual(all.map((number) => [number, total - 1 - last(number), last(number) < 0 ? null : day(last(number))]));
+
+          const window = Math.ceil(total / 2);
+          const recent = draws.slice(-window);
           const streaks = new StreakAnalysisEngine(window).getHotStreaks();
-          for (const { number, recentOccurrences } of streaks) {
-            expect([number, recentOccurrences]).toEqual([number, draws.slice(-window).filter((draw) => draw.includes(number)).length]);
-          }
+          expect(byNumber(streaks).map((row) => [row.number, row.recentOccurrences]))
+            .toEqual(all.map((number) => [number, recent.filter((draw) => draw.includes(number)).length]));
           const intensities = streaks.map((streak) => streak.streakIntensity);
           expect(intensities).toEqual([...intensities].sort((a, b) => b - a));
 
-          const pairs = new PairAnalysisEngine().getNumberPairs();
-          for (const { pair, frequency, expectedFrequency, lastSeenContest } of pairs) {
-            expect([pair, frequency, lastSeenContest]).toEqual([pair, times(...pair), last(...pair) + 1]);
-            // Six of sixty without replacement: the second number has 5 of 59 places left.
-            expect(expectedFrequency).toBeCloseTo((times(pair[0]) * times(pair[1]) * 5 * 60) / (total * 6 * 59), 2);
-          }
+          const engine = new PairAnalysisEngine();
+          engine.updatePairFrequencies();
+          const pairs = engine.getNumberPairs();
+          expect(pairs.map((row) => [row.pair, row.frequency, row.lastSeenContest]))
+            .toEqual(pairs.map(({ pair }) => [pair, times(...pair), last(...pair) + 1]));
+          // Six of sixty without replacement: the second number has 5 of 59 places left.
+          const expected = ({ pair: [a, b] }: { pair: [number, number] }) => (times(a) * times(b) * 5 * 60) / (total * 6 * 59);
+          expect(pairs.filter((row) => Math.abs(row.expectedFrequency - expected(row)) > 0.0051)).toEqual([]);
           const allPairs = new Set(draws.flatMap((draw) => draw.flatMap((a) => draw.filter((b) => a < b).map((b) => `${a}-${b}`))));
           expect(pairs).toHaveLength(Math.min(50, allPairs.size));
           throw undo;

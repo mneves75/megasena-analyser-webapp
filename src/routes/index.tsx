@@ -136,7 +136,7 @@ export function HomePageView({ latestDraw, lastContestNumber, fresh }: HomeSnaps
 
 function HomeActions(): React.JSX.Element {
   return (
-    <div className="grid grid-cols-2 gap-3 sm:flex">
+    <div className="flex flex-wrap gap-3 max-sm:[&>a]:grow max-sm:[&>a]:px-4">
       <a href="/dashboard" className={buttonVariants({ size: 'lg' })}>
         {pt.nav.accessDashboard}
       </a>
@@ -187,16 +187,10 @@ function HomeLatestDraw({
     </p>
   );
 
-  const [beforeName, afterName] = pt.home.heroTitle.split('Mega-Sena');
-
   return (
     <LatestDrawFigure
       heading={
-        <PageTitle>
-          {beforeName}
-          <span className="whitespace-nowrap">Mega-Sena</span>
-          {afterName}
-        </PageTitle>
+        <PageTitle>{pt.home.heroTitle}</PageTitle>
       }
       numbers={draw?.numbers ?? []}
       fieldLabel={

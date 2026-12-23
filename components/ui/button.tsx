@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 
 /** Links and script-handled buttons use these classes directly; React handlers use `Button`. */
 export const buttonVariants = cva(
-  'inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-sm font-semibold transition-smooth focus-ring disabled:pointer-events-none disabled:opacity-50',
+  'inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-sm font-semibold transition-smooth active:scale-[0.97] focus-ring disabled:pointer-events-none disabled:opacity-50',
   {
     variants: {
       variant: {

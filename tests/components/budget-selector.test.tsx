@@ -49,8 +49,6 @@ describe('BudgetSelector', () => {
       'R$ 200',
       'R$ 500',
     ]);
-    // One compact row of six.
-    expect(group.className).toContain('grid-cols-6');
     expect(
       [...container.querySelectorAll('label')].every((label) => label.htmlFor || label.control)
     ).toBe(true);

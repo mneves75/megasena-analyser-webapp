@@ -1,6 +1,7 @@
 import {
   PRIVACY_ACK_KEY,
   PRIVACY_ACK_VERSION,
+  THEME_COLOR,
   THEME_STORAGE_KEY,
 } from '@/lib/client-storage';
 
@@ -22,6 +23,8 @@ export function ThemeScript({ nonce }: { nonce?: string | null | undefined }): R
     `var s=localStorage.getItem(k);` +
     `var t=(s==='light'||s==='dark')?s:(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');` +
     `var e=document.documentElement;e.classList.remove('light','dark');e.classList.add(t);` +
+    // A saved theme that differs from the system's also colours the browser's bars.
+    `if(t===s){document.querySelectorAll('meta[name=theme-color]').forEach(function(m){m.content=${JSON.stringify(THEME_COLOR)}[t]});}` +
     `if(localStorage.getItem(${JSON.stringify(PRIVACY_ACK_KEY)})===${JSON.stringify(PRIVACY_ACK_VERSION)}){e.dataset.privacyAck='1';}` +
     `document.fonts.load('1em Archivo');` +
     `}catch(e){}})();`;

@@ -6,11 +6,9 @@ export const generatorText = {
     title: 'Orçamento',
     customValue: 'Valor Personalizado',
     quickValues: 'Valores Rápidos',
-    selectedBudget: 'Orçamento selecionado:',
     minValueLabel: 'Valor mínimo:',
     maxValueLabel: 'Valor máximo:',
-    optimizedLimitHint:
-      'No modo Otimizado o limite é de R$ 20.000. Para valores maiores, escolha outro modo de geração.',
+    optimizedLimitHint: 'no modo Otimizada',
     placeholder: '0,00',
     currencyPrefix: 'R$',
   },

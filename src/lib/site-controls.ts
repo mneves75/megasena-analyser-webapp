@@ -1,4 +1,4 @@
-import { PRIVACY_ACK_KEY, PRIVACY_ACK_VERSION, THEME_STORAGE_KEY } from '@/lib/client-storage';
+import { PRIVACY_ACK_KEY, PRIVACY_ACK_VERSION, THEME_COLOR, THEME_STORAGE_KEY } from '@/lib/client-storage';
 
 /**
  * Behaviour of the controls that appear in server-rendered markup. Buttons name
@@ -30,6 +30,7 @@ function applyTheme(theme: Theme): void {
   const { classList } = document.documentElement;
   classList.toggle('dark', theme === 'dark');
   classList.toggle('light', theme === 'light');
+  for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]')) meta.content = THEME_COLOR[theme];
 }
 
 function toggleTheme(): void {

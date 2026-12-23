@@ -28,7 +28,7 @@ describe('page shell', () => {
   it('defines one `page` utility: centred, full width, 72rem, 1rem gutter', () => {
     const block = read('src/styles/globals.css').match(/@utility page \{([^}]*)\}/)?.[1] ?? '';
     expect(block).toMatch(/max-width:\s*72rem/);
-    expect(block).toMatch(/padding-inline:\s*1rem/);
+    expect(block).toMatch(/padding-inline:\s*max\(1rem/);
     expect(block).toMatch(/margin-inline:\s*auto/);
     expect(block).toMatch(/width:\s*100%/);
   });

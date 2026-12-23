@@ -16,7 +16,7 @@ export function SectionNav({ sections }: { sections: StatisticsSection[] }): Rea
       data-section-nav=""
       className="sticky top-[var(--app-header-height,4rem)] z-30 -mx-4 border-b border-border bg-background px-4"
     >
-      <ul className="flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <ul className="flex gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {sections.map((section, index) => (
           <li key={section.id} className="shrink-0">
             <a

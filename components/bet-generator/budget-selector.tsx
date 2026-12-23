@@ -67,20 +67,18 @@ export function BudgetSelector({
             placeholder={generatorText.budget.placeholder}
           />
         </div>
-        {hasBudgetError && (
-          <p id={errorId} className="text-sm text-destructive">
-            {isAboveMax ? (
-              <>
-                {generatorText.budget.maxValueLabel} {formatCurrency(max)}
-                {isOptimizedMode ? ` — ${generatorText.budget.optimizedLimitHint}` : ''}
-              </>
-            ) : (
-              <>
-                {generatorText.budget.minValueLabel} {formatCurrency(min)}
-              </>
-            )}
-          </p>
-        )}
+        {/* One line that is always there: the error takes the place of the range, so
+            nothing below moves while the visitor types. */}
+        <p
+          id={errorId}
+          className={cn('text-sm', hasBudgetError ? 'text-destructive' : 'text-muted-foreground')}
+        >
+          {isAboveMax
+            ? `${generatorText.budget.maxValueLabel} ${formatCurrency(max)}${isOptimizedMode ? ` ${generatorText.budget.optimizedLimitHint}` : ''}`
+            : isBelowMin
+              ? `${generatorText.budget.minValueLabel} ${formatCurrency(min)}`
+              : `De ${formatCurrency(min)} a ${formatCurrency(max)}`}
+        </p>
       </div>
 
       {/* Presets */}
@@ -88,7 +86,7 @@ export function BudgetSelector({
         <p id="budget-presets-label" className="text-sm font-medium leading-none">
           {generatorText.budget.quickValues}
         </p>
-        <div role="group" aria-labelledby="budget-presets-label" className="grid grid-cols-6 gap-1.5">
+        <div role="group" aria-labelledby="budget-presets-label" className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
           {BUDGET_PRESETS.map((preset) => (
             <Button
               key={preset}
@@ -102,16 +100,6 @@ export function BudgetSelector({
           ))}
         </div>
       </div>
-
-      {/* Display Selected */}
-      {value >= min && (
-        <dl className="flex items-baseline justify-between border-y-2 border-y-primary py-3">
-          <dt className="text-sm text-muted-foreground">{generatorText.budget.selectedBudget}</dt>
-          <dd className="min-w-36 text-right font-condensed text-2xl font-semibold tabular-nums text-foreground">
-            {formatCurrency(value)}
-          </dd>
-        </dl>
-      )}
     </div>
   );
 }

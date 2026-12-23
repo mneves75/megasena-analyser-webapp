@@ -105,11 +105,11 @@ export function Columns({
         <ol aria-hidden="true" className="flex">
           {columns.map((column, index) => (
             <li key={index} className="min-w-0 flex-1 basis-0 text-center">
-              <span className="block font-condensed text-sm font-semibold tabular-nums">
+              <span className="flex justify-center font-condensed text-sm font-semibold tabular-nums">
                 {column.label}
               </span>
               {column.detail ? (
-                <span className="block text-xs tabular-nums text-muted-foreground">
+                <span className="block font-condensed text-xs tabular-nums text-muted-foreground">
                   {column.detail}
                 </span>
               ) : null}
