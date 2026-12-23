@@ -108,7 +108,7 @@ describe('controles de supply chain', () => {
       'actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0';
 
     expect(packageJson.scripts['build']).toBe('vite build');
-    expect(packageJson.scripts['build:cloudflare:production']).toBe('cf build --mode production');
+    expect(packageJson.scripts['build:cloudflare:production']).toBe('vite build --mode production');
 
     const pinnedNode = (await read('.nvmrc')).trim();
     for (const job of [qualityJob, testsJob, buildJob]) {

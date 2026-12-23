@@ -5,9 +5,29 @@ import path from 'path';
 export default defineConfig({
   plugins: [react()],
   test: {
-    environment: 'jsdom',
     globals: true,
-    setupFiles: ['./tests/setup.ts'],
+    // jsdom costs more to start than most files take to run, so only files that
+    // render components load it.
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'node',
+          environment: 'node',
+          include: ['tests/**/*.test.ts'],
+          setupFiles: ['./tests/setup.ts'],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'dom',
+          environment: 'jsdom',
+          include: ['tests/**/*.test.tsx'],
+          setupFiles: ['./tests/setup.ts', './tests/setup-dom.ts'],
+        },
+      },
+    ],
     exclude: [
       ...configDefaults.exclude,
       'tests/app/**',

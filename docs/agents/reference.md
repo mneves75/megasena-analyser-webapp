@@ -51,8 +51,8 @@ bun x vitest tests/lib/bet-generator.test.ts --run   # single test file
 bun run test:cloudflare      # workerd runtime verification for MegaSenaData + Worker routes
 bun run test:argent          # Argent Chromium mobile generator regression
 bun run build                # Vite TanStack Start build (`vite build`)
-bun run build:cloudflare     # Worker staging build via cf build --mode staging
-bun run build:cloudflare:production  # Worker production build via cf build --mode production
+bun run build:cloudflare     # Worker staging build via vite build --mode staging
+bun run build:cloudflare:production  # Worker production build via vite build --mode production
 bun run db:migrate           # apply SQLite migrations
 bun run db:pull              # pull historical draws from CAIXA
 bun run db:backfill-prizes   # re-hydrate prize columns on already-stored draws

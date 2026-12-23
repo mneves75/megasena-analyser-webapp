@@ -1,19 +1,19 @@
-import { Database } from 'bun:sqlite';
+import { DatabaseSync } from 'node:sqlite';
 import { mkdtemp, readFile, readdir, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { prepareRetainedData, verifyRetainedData, checkImportResults } from '../../scripts/cloudflare-retained-data';
+import { prepareRetainedData, verifyRetainedData, checkImportResults } from '../../scripts/cloudflare-retained-data.ts';
 import { build } from 'esbuild';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
 const directory = await realpath(await mkdtemp(path.join(tmpdir(), 'megasena-retained-test-')));
 const snapshot = path.join(directory, 'source.snapshot.sqlite');
-const source = new Database(snapshot);
+const source = new DatabaseSync(snapshot);
 for (const name of (await readdir('db/migrations')).filter(name => name.endsWith('.sql')).sort()) source.exec(await readFile(path.join('db/migrations', name), 'utf8'));
 source.exec("INSERT INTO audit_logs(id,timestamp,event,metadata_json) VALUES('audit-1','2026-10-02T00:00:00Z','api.test','{\"quote\":\"x''y\"}'); INSERT INTO log_events(id,timestamp,level,event,error_json) VALUES('log-1','2026-10-02T00:00:00Z','info','test',NULL); INSERT INTO user_bets(id,bet_numbers,notes) VALUES(1,'[1,2,3,4,5,6]','source bet')");
 source.close();
-const additional = new Database(snapshot);
+const additional = new DatabaseSync(snapshot);
 additional.exec("INSERT INTO audit_logs(id,timestamp,event) VALUES('audit-0','2026-10-02T00:00:00Z','api.test')");
 const extraAudit = additional.prepare('INSERT INTO audit_logs(id,timestamp,event) VALUES (?, ?, ?)');
 for (let index = 1; index <= 999; index++) extraAudit.run(`bulk-${String(index).padStart(4, '0')}`, '2026-10-02T00:00:00Z', 'test');
@@ -22,7 +22,7 @@ const bundle = path.join(directory, 'bundle');
 const prepared = await prepareRetainedData(snapshot, bundle, 1000);
 const manifest = JSON.parse(await readFile(path.join(bundle, 'manifest.json'), 'utf8'));
 assert(manifest.tables.user_bets.idMapping === 'target_id = -source_id', 'deterministic ID mapping');
-const target = new Database(':memory:');
+const target = new DatabaseSync(':memory:');
 for (const name of (await readdir('db/migrations')).filter(name => name.endsWith('.sql')).sort()) target.exec(await readFile(path.join('db/migrations', name), 'utf8'));
 target.exec("INSERT INTO user_bets(id,bet_numbers,notes) VALUES(1,'[7,8,9,10,11,12]','new target bet')");
 const files = manifest.imports as Array<{ file: string }>;

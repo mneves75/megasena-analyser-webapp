@@ -3,7 +3,7 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import seed from '../../db/seed/draws.json';
+import seed from '../../db/seed/draws.json' with { type: 'json' };
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
 interface State {

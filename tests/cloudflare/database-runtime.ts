@@ -2,22 +2,6 @@ import { build } from 'esbuild';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { Database } from 'bun:sqlite';
-import { withDatabaseTransaction } from '../../lib/db-transaction';
-
-const localDatabase = new Database(':memory:');
-try {
-  localDatabase.exec('CREATE TABLE test_transactions (id INTEGER PRIMARY KEY)');
-  withDatabaseTransaction(localDatabase, () => localDatabase.prepare('INSERT INTO test_transactions VALUES (1)').run());
-  if ((localDatabase.prepare('SELECT COUNT(*) AS count FROM test_transactions').get() as { count: number }).count !== 1) throw new Error('Native Bun transaction callback did not execute.');
-  try {
-    withDatabaseTransaction(localDatabase, () => {
-      withDatabaseTransaction(localDatabase, () => localDatabase.prepare('INSERT INTO test_transactions VALUES (2)').run());
-      throw new Error('outer failure');
-    });
-  } catch { /* Expected outer failure. */ }
-  if ((localDatabase.prepare('SELECT COUNT(*) AS count FROM test_transactions').get() as { count: number }).count !== 1) throw new Error('Native Bun nested transaction rollback failed.');
-} finally { localDatabase.close(); }
 
 const directory = path.resolve('.scratch/cloudflare-database');
 await mkdir(directory, { recursive: true });

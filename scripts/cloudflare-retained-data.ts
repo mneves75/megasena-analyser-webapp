@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { Database } from 'bun:sqlite';
+import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -61,7 +61,7 @@ export async function prepareRetainedData(snapshot: string, output: string, batc
     catch (error) { if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error; }
   }
   const sourceHash = hash(await readFile(snapshot));
-  const database = new Database(snapshot, { readonly: true });
+  const database = new DatabaseSync(snapshot, { readOnly: true });
   const data = {} as Record<Table, Value[][]>;
   try {
     const integrity = database.prepare('PRAGMA integrity_check').all() as Record<string, unknown>[];

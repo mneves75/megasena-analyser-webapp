@@ -110,7 +110,7 @@ CLOUDFLARE_ACCOUNT_ID=00000000000000000000000000000000 node ../../node_modules/v
 
 O Vite fixa a raiz nesta unidade, desabilita `publicDir` e usa somente o plugin
 instalado `@cloudflare/vite-plugin` com TanStack Start (sem vinext nem geração de tipos `.next`), cuja saída fica em
-`cloudflare/staging-off/.cloudflare/output/v0/`: conferir `config.json`,
+`cloudflare/staging-off/.cloudflare/output/v1/`: conferir `config.json`,
 `workers/default/worker.config.json` e `workers/default/bundle/index.js`.
 Outros modos e conta ausente/vazia são rejeitados.
 
@@ -142,7 +142,7 @@ Cada novo desligamento exige build, inventário, backup/restauração e gates no
 
 O workflow `Cloudflare Runtime` executa automaticamente os gates de código, auditoria, cobertura, SQLite Bun, seis runtimes workerd e builds Cloudflare staging/produção, sem credenciais de deploy. O runtime do agendador inclui interrupção durante uma chamada de rede e retomada em outro processo. Ele não publica automaticamente. Os builds devem rodar em sequência no diretório `.cloudflare/output/`. A verificação visual utiliza Argent Chromium (`test:argent` duas vezes e `qa-generator-ptbr-budget`). O workflow Docker legado foi aposentado na 2.0.0.
 
-Ao transportar um build pronto, preserve os bytes de `.cloudflare/output/v0` e
+Ao transportar um build pronto, preserve os bytes de `.cloudflare/output/v1` e
 verifique versão, ambiente, domínios e hash antes de `cf deploy --prebuilt`.
 No macOS, crie arquivos tar com `COPYFILE_DISABLE=1` para não gerar metadados
 AppleDouble `._*`. Esses metadados não são módulos JavaScript e devem ficar fora
@@ -218,7 +218,7 @@ Ao migrar zonas entre contas, confira a delegação no registrador e nos servido
 
 ## Pré-requisitos
 
-- Node.js `>= 26.0.0` na máquina que compila o Next.js (CI fixa `26.13.0`)
+- Node.js `>= 26.0.0` na máquina que compila o Next.js (CI fixa `26.15.0`)
 - Bun `>= 1.4.2` na máquina que gera o build (CI usa a versão exata em `.bun-ci-version`)
 - Docker no servidor; a imagem de runtime usa Bun 1.4.2 estável pinado por digest imutável
 - Acesso SSH gerenciado fora do repositório

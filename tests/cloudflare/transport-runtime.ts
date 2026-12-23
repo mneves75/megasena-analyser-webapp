@@ -9,6 +9,8 @@ const runtime = new Miniflare(convertV4MiniflareOptions({
 }));
 try {
   const response = await runtime.dispatchFetch('https://example.com/');
-  console.log(await response.text());
-  if (!response.ok) throw new Error(`RPC transport verification failed: ${response.status}`);
+  const body = await response.text();
+  console.log(body);
+  // The Worker's own reply, not just a 200: any website can answer 200.
+  if (!response.ok || JSON.parse(body).passed !== true) throw new Error(`RPC transport verification failed: ${response.status}`);
 } finally { await runtime.dispose(); }

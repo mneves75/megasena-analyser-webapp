@@ -3,7 +3,7 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import publicSeed from '../../db/seed/draws.json';
+import publicSeed from '../../db/seed/draws.json' with { type: 'json' };
 
 function assert(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
 const directory = await realpath(await mkdtemp(path.join(tmpdir(), 'megasena-persistence-test-')));

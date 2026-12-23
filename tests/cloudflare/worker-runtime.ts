@@ -2,7 +2,7 @@ import { build } from 'esbuild';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import config from '../../cloudflare.config';
+import config from '../../cloudflare.config.ts';
 
 const originVariables = ['CLOUDFLARE_STAGING_ALLOWED_ORIGINS', 'CLOUDFLARE_PRODUCTION_ALLOWED_ORIGINS'] as const;
 const originalOrigins = originVariables.map(name => process.env[name]);
@@ -96,8 +96,7 @@ try {
       const fixtureUrl = await runtime.ready;
       assert(fixtureUrl.hostname === '127.0.0.1', 'TLS fixture must remain on loopback');
       for (const route of ['/', '/api/health', '/missing', '/sitemap.xml', '/robots.txt']) {
-        // Trust only this process-owned loopback fixture's self-signed TLS certificate.
-        const response = await fetch(new URL(route, fixtureUrl), { tls: { rejectUnauthorized: false } });
+        const response = await runtime.dispatchFetch(new URL(route, fixtureUrl).href);
         const body = await response.text();
         const tag = response.headers.get('X-Robots-Tag');
         const expectedStatus = route === '/missing' ? 404 : 200;
@@ -116,17 +115,16 @@ try {
           assert(response.headers.get('Content-Security-Policy') !== null, 'preserve upstream CSP');
         }
       }
-      const probe = await fetch(new URL('/wp-login.php', fixtureUrl), { tls: { rejectUnauthorized: false } });
+      const probe = await runtime.dispatchFetch(new URL('/wp-login.php', fixtureUrl).href);
       assert(probe.status === 404 && probe.headers.get('Cache-Control') === 'no-store', `${stage ?? 'missing'} scanner probe returns fast 404`);
-      const ogImage = await fetch(new URL('/opengraph-image', fixtureUrl), { tls: { rejectUnauthorized: false } });
+      const ogImage = await runtime.dispatchFetch(new URL('/opengraph-image', fixtureUrl).href);
       assert(ogImage.status === 200 && ogImage.headers.get('Content-Type') === 'image/png', `${stage ?? 'missing'} default opengraph image serves PNG`);
       assert(ogImage.headers.get('X-Content-Type-Options') === 'nosniff', `${stage ?? 'missing'} default opengraph image emits nosniff`);
       assert(ogImage.headers.get('Content-Security-Policy')?.includes("frame-ancestors 'none'") === true, `${stage ?? 'missing'} default opengraph image emits frame-ancestors none`);
       const ogEtag = ogImage.headers.get('ETag');
       await ogImage.body?.cancel();
-      const ogConditional = await fetch(new URL('/opengraph-image', fixtureUrl), {
+      const ogConditional = await runtime.dispatchFetch(new URL('/opengraph-image', fixtureUrl).href, {
         headers: { 'If-None-Match': ogEtag ?? '"stale-etag"', Range: 'bytes=0-15' },
-        tls: { rejectUnauthorized: false },
       });
       assert(
         ogConditional.status === 200 &&

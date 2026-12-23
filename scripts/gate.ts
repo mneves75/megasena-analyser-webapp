@@ -17,7 +17,7 @@ interface Check {
 
 const run = (name: string, ...command: string[]): Check => ({ name, command });
 const runtime = (suite: string): readonly Check[] => [
-  run(`runtime:${suite}`, 'bun', 'run', `tests/cloudflare/${suite}-runtime.ts`),
+  run(`runtime:${suite}`, 'node', `tests/cloudflare/${suite}-runtime.ts`),
 ];
 
 const LANES: readonly (readonly Check[])[] = [
@@ -28,7 +28,6 @@ const LANES: readonly (readonly Check[])[] = [
   ],
   [run('unit', 'bun', 'run', 'test', '--', '--run', '--coverage')],
   runtime('worker'),
-  runtime('database'),
   runtime('scheduler'),
   runtime('transport'),
   runtime('retained-data'),
@@ -42,17 +41,19 @@ const LANES: readonly (readonly Check[])[] = [
   [run('ast', 'bun', 'run', 'lint:ast')],
 ];
 
+// Asserts a wall-clock limit, so it runs alone after everything else.
+const TIMED: readonly Check[] = runtime('database');
+
 const wanted = process.argv.slice(2);
-const known = new Set(LANES.flat().map((check) => check.name));
+const known = new Set([...LANES.flat(), ...TIMED].map((check) => check.name));
 const unknown = wanted.filter((name) => !known.has(name));
 if (unknown.length > 0) {
   console.error(`Unknown check: ${unknown.join(', ')}. Known: ${[...known].join(', ')}`);
   process.exit(2);
 }
 
-const lanes = LANES.map((lane) =>
-  lane.filter((check) => wanted.length === 0 || wanted.includes(check.name))
-).filter((lane) => lane.length > 0);
+const isWanted = (check: Check): boolean => wanted.length === 0 || wanted.includes(check.name);
+const lanes = LANES.map((lane) => lane.filter(isWanted)).filter((lane) => lane.length > 0);
 const jobs = Math.max(1, Number(process.env['GATE_JOBS']) || Math.min(6, Math.ceil(os.availableParallelism() / 3)));
 
 let failures = 0;
@@ -83,6 +84,7 @@ await Promise.all(
     for (let lane = queue.shift(); lane; lane = queue.shift()) await runLane(lane);
   })
 );
+await runLane(TIMED.filter(isWanted));
 console.log(
   `${executed - failures}/${executed} checks passed in ${((performance.now() - startedAt) / 1000).toFixed(1)}s (${jobs} at once)`
 );
