@@ -51,7 +51,7 @@ module.exports = {
         sm: 'calc(var(--radius) - 4px)',
       },
       fontFamily: {
-        sans: ['Archivo', 'system-ui', '-apple-system', 'sans-serif'],
+        sans: ['Archivo', 'Archivo Fallback', 'system-ui', '-apple-system', 'sans-serif'],
       },
       letterSpacing: {
         tighter: '-0.05em',
