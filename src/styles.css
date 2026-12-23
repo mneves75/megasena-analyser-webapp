@@ -265,7 +265,8 @@ label:has(:invalid) + #limits { color: var(--bad); }
 
 @media (prefers-reduced-motion: no-preference) {
   .button { transition: scale 160ms cubic-bezier(0.23, 1, 0.32, 1); }
-  .button:active { scale: 0.97; }
+  /* It shrinks too, so it fades less than a link: any paler and a filled one looks switched off. */
+  .button:active { scale: 0.97; opacity: 0.8; }
 }
 @media (hover: hover) and (pointer: fine) {
   a:hover { text-decoration: underline; }
