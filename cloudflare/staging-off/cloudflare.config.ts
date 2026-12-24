@@ -12,6 +12,8 @@ export default defineConfig(({ mode }) => {
       name: 'megasena-analyser-staging',
       domains: [`staging.${domains.primaryDomain}`],
       entrypoint: './worker.ts',
+      workersDev: false,
+      previewUrls: false,
       compatibilityDate: '2026-10-02',
       env: { IP_HASH_SECRET: bindings.secret() },
       exports: { MegaSenaData: exports.durableObject({ state: 'deleted' }) },

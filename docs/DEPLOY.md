@@ -100,7 +100,7 @@ A Cloudflare permite restaurar o banco a qualquer ponto dos últimos 30 dias. N�
 
 ## Domínios
 
-`src/domains.json` define o domínio principal e os cinco alternativos. Builds comuns não mexem neles. Com `CLOUDFLARE_BIND_CUSTOM_DOMAINS=1`, o build de produção declara os seis e o de staging, só `staging.megasena-analyzer.com.br`. Um conflito com um registro DNS existente pede inventário e cópia privada, não remoção às cegas.
+`src/domains.json` define o domínio principal e os cinco alternativos. Builds comuns não mexem neles. O endereço `workers.dev` e as prévias ficam desligados nos dois ambientes: sem isso escrito na configuração, a Cloudflare liga os dois a cada deploy, fora da proteção do domínio. Com `CLOUDFLARE_BIND_CUSTOM_DOMAINS=1`, o build de produção declara os seis e o de staging, só `staging.megasena-analyzer.com.br`. Um conflito com um registro DNS existente pede inventário e cópia privada, não remoção às cegas.
 
 ## Desligar staging
 
