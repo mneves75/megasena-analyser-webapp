@@ -55,8 +55,8 @@ export const privacyPage = (): Page => ({
       <h2>2. Dados armazenados no seu dispositivo</h2>
       <p>
         Só um valor, e só se você usar o botão de tema: a chave <code>megasena-theme</code> no <code>localStorage</code> do
-        navegador, com <code>light</code> ou <code>dark</code>. Ela nunca sai do seu dispositivo. Para apagar, limpe os dados do
-        site nas configurações do navegador.
+        navegador, com <code>light</code> ou <code>dark</code>. Ela nunca sai do seu dispositivo. Para apagar, volte com o mesmo
+        botão às cores do sistema ou limpe os dados do site nas configurações do navegador.
       </p>
       <p>
         Versões anteriores também gravavam <code>megasena-privacy-ack</code>, para lembrar que o aviso de privacidade tinha

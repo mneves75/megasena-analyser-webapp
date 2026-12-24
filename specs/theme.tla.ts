@@ -11,6 +11,7 @@ let shown = { one: { colorScheme: '' }, two: { colorScheme: '' } };
 let messages = { one: 0, two: 0 };
 let systemIsDark = false;
 let pressedInVain = false;
+let pinnedForNothing = false;
 
 const host = (tab: Tab) => ({
   localStorage: {
@@ -18,6 +19,10 @@ const host = (tab: Tab) => ({
     setItem: (_key: string, value: string) => {
       if (kept !== value) messages[tab === 'one' ? 'two' : 'one']++;
       kept = value;
+    },
+    removeItem: () => {
+      if (kept !== null) messages[tab === 'one' ? 'two' : 'one']++;
+      kept = null;
     },
   },
   matchMedia: () => ({ matches: systemIsDark }),
@@ -30,6 +35,7 @@ export const press = (tab: Tab) => {
   const before = seen(tab);
   toggle(shown[tab], host(tab));
   pressedInVain = seen(tab) === before;
+  pinnedForNothing = kept === (systemIsDark ? 'dark' : 'light');
 };
 
 export const receive = (tab: Tab) => {
@@ -48,6 +54,9 @@ export const systemChanges = () => {
 };
 
 export const everyPressIsSeen = () => !pressedInVain;
+
+/** Keeping the system's own colours would hide its next change, and no press could undo that. */
+export const aPressBackToTheSystemKeepsNothing = () => !pinnedForNothing;
 
 export const tabsAgreeOnceEveryMessageArrived = () =>
   messages.one + messages.two > 0 || (shown.one.colorScheme === (kept ?? '') && shown.two.colorScheme === (kept ?? ''));

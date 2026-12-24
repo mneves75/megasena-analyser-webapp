@@ -91,6 +91,7 @@ function Head({ page, inline }: { page: Page; inline: Inline }) {
     <head>
       <meta charset="utf-8" />
       <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+      <meta name="text-scale" content="scale" />
       <title>{page.title}</title>
       <link rel="preload" href="/fonts/archivo-1.woff2" as="font" type="font/woff2" crossorigin="" />
       <script dangerouslySetInnerHTML={{ __html: inline.early }} />
@@ -115,7 +116,7 @@ function Header({ page }: { page: Page }) {
   const section = NAVIGATION.find(([, path]) => path === page.path) ?? NAVIGATION.find(([, path]) => parents.includes(path));
   return (
     <header class="top">
-      <a class="brand" href="/">{NAME}</a>
+      <a class="brand" href="/" translate="no">{NAME}</a>
       <button type="button" class="menu" popovertarget="menu">Menu</button>
       <nav id="menu" popover="auto" aria-label="Navegação principal">
         {NAVIGATION.map((link) => {
