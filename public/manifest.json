@@ -1,7 +1,7 @@
 {
   "name": "Mega-Sena Analyzer",
-  "short_name": "MegaSena",
-  "description": "Análise estatística avançada e gerador inteligente de apostas da Mega-Sena",
+  "short_name": "Mega-Sena",
+  "description": "Resultados da Mega-Sena desde 1996, estatísticas de cada número e gerador de apostas por orçamento",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#fafbfc",
@@ -14,12 +14,12 @@
   ],
   "icons": [
     {
-      "src": "/icon",
-      "sizes": "64x64",
+      "src": "/icon.png",
+      "sizes": "32x32",
       "type": "image/png"
     },
     {
-      "src": "/apple-icon",
+      "src": "/apple-icon.png",
       "sizes": "180x180",
       "type": "image/png"
     }

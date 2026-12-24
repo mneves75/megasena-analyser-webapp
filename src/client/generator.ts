@@ -1,0 +1,92 @@
+/**
+ * The bet generator in the visitor's browser. The bets on screen are always the answer to the
+ * last valid form; there is nothing to load, so there is no other state.
+ */
+import { dezena, money, plural } from '../format';
+import { generateBets, limits, parseBudget, type Bet, type Mode, type Strategy } from '../generator';
+
+const tool = document.querySelector<HTMLElement>('#tool')!;
+const form = tool.querySelector('form')!;
+const budget = form.querySelector<HTMLInputElement>('[name=budget]')!;
+const list = tool.querySelector('.bets')!;
+const row = tool.querySelector('template')!;
+const facts = tool.querySelectorAll('dd');
+const ranking = form.dataset['ranking']!.split(',').map(Number);
+
+const reais = (cents: number) => money(cents / 100);
+
+function describe({ numbers, cost, completed }: Bet): string {
+  const kind = numbers.length === 6 ? 'Simples' : `Múltipla de ${numbers.length} números`;
+  return `${kind} · ${reais(cost)}${completed ? ' · completada com outras dezenas' : ''}`;
+}
+
+function show(bets: readonly Bet[], cents: number): void {
+  const multiple = bets.filter(({ numbers }) => numbers.length > 6).length;
+  const simple = bets.length - multiple;
+  const cost = bets.reduce((total, bet) => total + bet.cost, 0);
+  const covered = new Set(bets.flatMap(({ numbers }) => numbers));
+
+  [
+    [simple > 0 && `${simple} simples`, multiple > 0 && plural(multiple, 'múltipla', 'múltiplas')].filter(Boolean).join(' e '),
+    reais(cost),
+    reais(cents - cost),
+    `${covered.size} de 60`,
+  ].forEach((text, index) => { facts[index]!.textContent = text; });
+
+  tool.querySelectorAll('.field li').forEach((cell, index) => {
+    const struck = covered.has(index + 1);
+    cell.classList.toggle('struck', struck);
+    cell.ariaHidden = struck ? null : 'true';
+  });
+
+  list.replaceChildren(...bets.map((bet) => {
+    const item = document.importNode(row.content, true);
+    item.querySelector('.six')!.textContent = bet.numbers.map(dezena).join(' ');
+    item.querySelector('small')!.textContent = describe(bet);
+    return item;
+  }));
+}
+
+function generate(): void {
+  const { strategy, mode } = Object.fromEntries(new FormData(form)) as { strategy: Strategy; mode: Mode };
+  const { min, max } = limits(mode);
+  const range = `De ${reais(min)} a ${reais(max)}.`;
+  form.querySelector('#limits')!.textContent = range;
+  const cents = parseBudget(budget.value);
+  const valid = cents !== null && cents >= min && cents <= max;
+  // The browser shows this message when an invalid form is sent.
+  budget.setCustomValidity(valid ? '' : `Informe um valor. ${range}`);
+  if (valid) show(generateBets({ budget: cents, strategy, mode }, ranking), cents);
+}
+
+async function copy(button: HTMLButtonElement): Promise<void> {
+  const from = button.closest('li') ?? list;
+  // The answer is shorter than the name, and the button keeps its size.
+  button.style.width = getComputedStyle(button).width;
+  try {
+    await navigator.clipboard.writeText([...from.querySelectorAll('.six')].map((numbers) => numbers.textContent).join('\n'));
+    button.textContent = 'Copiado';
+  } catch {
+    button.textContent = 'Não copiado';
+  }
+  setTimeout(() => {
+    button.textContent = button.dataset['copy']!;
+    button.style.width = '';
+  }, 2000);
+}
+
+form.addEventListener('input', generate);
+form.addEventListener('submit', (event) => {
+  event.preventDefault();
+  generate();
+});
+tool.addEventListener('click', ({ target }) => {
+  const button = (target as Element).closest('button');
+  if (button?.dataset['copy']) void copy(button);
+  if (!button?.value) return;
+  budget.value = `${button.value},00`;
+  generate();
+});
+
+generate();
+tool.hidden = false;

@@ -1,203 +1,85 @@
-#!/usr/bin/env bun
+/**
+ * Adds to `data/draws.jsonl` the contests CAIXA has published since its last line.
+ *
+ *   bun run draws:pull
+ *
+ * CAIXA refuses some networks (HTTP 403), so run it where it answers. The first answer that is not
+ * a complete draw stops the run. The lines before it are right, and the next run goes on from there.
+ */
+import { appendFileSync } from 'node:fs';
+import { draws, type Draw, type Tier } from '../src/archive';
+import { isDay } from '../src/format';
 
-import { caixaClient } from '@/lib/api/caixa-client';
-import type { Draw } from '@/lib/draw-ingestion';
-import { getDatabase, closeDatabase } from '@/lib/db';
-import { StatisticsEngine } from '@/lib/analytics/statistics';
-import { PairAnalysisEngine } from '@/lib/analytics/pair-analysis';
-import { assertContiguousArchive } from '@/lib/analytics/archive-sequence';
-import { parsePositiveIntegerArg } from '@/scripts/cli-args';
+const API = 'https://servicebus3.caixa.gov.br/portaldeloterias/api/megasena';
 
-interface SaveDrawOptions {
-  draw: Draw;
-  db: ReturnType<typeof getDatabase>;
-  incremental?: boolean;
+/** What CAIXA's own lottery pages send. */
+const HEADERS = {
+  Accept: 'application/json, text/plain, */*',
+  'Accept-Language': 'pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7',
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+  Referer: 'https://loterias.caixa.gov.br/',
+  Origin: 'https://loterias.caixa.gov.br',
+  'Sec-Fetch-Site': 'cross-site',
+  'Sec-Fetch-Mode': 'cors',
+  'Sec-Fetch-Dest': 'empty',
+};
+
+type Json = Record<string, unknown>;
+
+/** The line of the archive for `contest`. Any other answer, or an incomplete one, is an error. */
+export function toLine(answer: unknown, contest: number): string {
+  const draw = Object(answer) as Json;
+  const must = (holds: boolean, what: string) => {
+    if (!holds) throw new Error(`Concurso ${contest}: a resposta da CAIXA tem ${what}.`);
+  };
+  /** Nothing and zero are both how CAIXA says that it has no figure. */
+  const amount = (value: unknown, name: string) => {
+    must(Number.isFinite(value ?? 0) && Number(value ?? 0) >= 0, `${name} inválido`);
+    return Number(value ?? 0) || null;
+  };
+
+  must(draw['numero'] === contest, 'outro concurso');
+  const day = String(draw['dataApuracao']).split('/').toReversed().join('-');
+  must(isDay(day), 'data inválida');
+
+  const numbers = [draw['listaDezenas']].flat().map((entry) => Number(/^\d+$/.exec(String(entry))?.[0])).toSorted((a, b) => a - b);
+  must(numbers.length === 6 && numbers.every((number, index) => number > (numbers[index - 1] ?? 0) && number <= 60), 'dezenas inválidas');
+
+  const tiers = [1, 2, 3].map((level) => {
+    const tier = ([draw['listaRateioPremio']].flat() as (Json | null | undefined)[]).find((candidate) => candidate?.['faixa'] === level);
+    const winners = tier?.['numeroDeGanhadores'] as number;
+    const prize = amount(tier?.['valorPremio'], `prêmio da faixa ${level}`) ?? 0;
+    must(Number.isInteger(winners) && winners >= 0 && (winners > 0) === (prize > 0), `rateio incoerente na faixa ${level}`);
+    return { winners, prize };
+  }) as [Tier, Tier, Tier];
+  const [sena, quina, quadra] = tiers;
+  // Thousands of bets get four numbers right in every contest, so none means that the prizes are not out yet.
+  must(quadra.winners > 0, 'o rateio ainda incompleto');
+  must(draw['acumulado'] === (sena.winners === 0), 'acúmulo que contradiz o número de ganhadores');
+
+  return JSON.stringify({
+    contestNumber: contest, drawDate: day, numbers, sena, quina, quadra, accumulated: sena.winners === 0,
+    accumulatedValue: amount(draw['valorAcumuladoProximoConcurso'], 'valor acumulado'),
+    nextEstimatedPrize: amount(draw['valorEstimadoProximoConcurso'], 'valor estimado'),
+    totalCollection: amount(draw['valorArrecadado'], 'valor arrecadado'),
+  } satisfies Draw);
 }
 
-function saveDraw({ draw, db, incremental = false }: SaveDrawOptions): boolean {
-  const conflictClause = incremental
-    ? 'ON CONFLICT(contest_number) DO NOTHING'
-    : `ON CONFLICT(contest_number) DO UPDATE SET
-        draw_date = excluded.draw_date,
-        number_1 = excluded.number_1,
-        number_2 = excluded.number_2,
-        number_3 = excluded.number_3,
-        number_4 = excluded.number_4,
-        number_5 = excluded.number_5,
-        number_6 = excluded.number_6,
-        prize_sena = excluded.prize_sena,
-        winners_sena = excluded.winners_sena,
-        prize_quina = excluded.prize_quina,
-        winners_quina = excluded.winners_quina,
-        prize_quadra = excluded.prize_quadra,
-        winners_quadra = excluded.winners_quadra,
-        total_collection = excluded.total_collection,
-        accumulated = excluded.accumulated,
-        accumulated_value = excluded.accumulated_value,
-        next_estimated_prize = excluded.next_estimated_prize,
-        special_draw = excluded.special_draw,
-        updated_at = CURRENT_TIMESTAMP`;
-
-  const stmt = db.prepare(`
-    INSERT INTO draws (
-      contest_number, draw_date,
-      number_1, number_2, number_3, number_4, number_5, number_6,
-      prize_sena, winners_sena,
-      prize_quina, winners_quina,
-      prize_quadra, winners_quadra,
-      total_collection, accumulated, accumulated_value,
-      next_estimated_prize, special_draw,
-      updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-    ${conflictClause}
-  `);
-
-  const existing = db
-    .prepare('SELECT 1 FROM draws WHERE contest_number = ?')
-    .get(draw.contest) as { 1?: number } | undefined;
-  const hadRow = Boolean(existing);
-
-  const result = stmt.run(
-    draw.contest,
-    draw.date,
-    ...draw.numbers,
-    draw.prizeSena ?? 0,
-    draw.winnersSena,
-    draw.prizeQuina ?? 0,
-    draw.winnersQuina,
-    draw.prizeQuadra ?? 0,
-    draw.winnersQuadra,
-    draw.totalCollection ?? 0,
-    Number(draw.accumulated),
-    draw.accumulatedValue ?? 0,
-    draw.nextEstimatedPrize ?? 0,
-    Number(draw.specialDraw)
-  ) as { changes: number; lastInsertRowid: number };
-
-  // Return true only if a new row was inserted.
-  return !hadRow && result.changes > 0;
-}
-
-export async function pullDraws(args: string[] = process.argv.slice(2)) {
-  const incrementalFlag = args.indexOf('--incremental');
-  const allowPartialFlag = args.indexOf('--allow-partial');
-
-  const limit = parsePositiveIntegerArg(args, '--limit');
-  const start = parsePositiveIntegerArg(args, '--start') ?? 1;
-  const end = parsePositiveIntegerArg(args, '--end');
-  const incremental = incrementalFlag !== -1;
-  const allowPartial = allowPartialFlag !== -1;
-
-  if (end !== undefined && start > end) {
-    throw new Error('--start deve ser menor ou igual a --end.');
-  }
-
-  console.log('Starting Mega-Sena data ingestion...');
-  console.log(`Mode: ${incremental ? 'Incremental (only new draws)' : 'Full (replace existing)'}`);
-  if (allowPartial) console.log('Partial ingestion: enabled by explicit --allow-partial');
-  console.log(`Start contest: ${start}`);
-  if (end) console.log(`End contest: ${end}`);
-  if (limit) console.log(`Limit: ${limit} draws`);
-
-  const db = getDatabase();
-
-  // Counters for statistics
-  let newDraws = 0;
-  let skippedDraws = 0;
-
-  try {
-    // Fetch everything BEFORE opening the write transaction. The crawl issues
-    // one request per contest with a delay; holding the writer lock across it
-    // starves the audit and log writers for the whole run (they drop rows once
-    // their queues fill) and turns one upstream failure into a total rollback.
-    let drawsToStore: Draw[];
-    if (limit) {
-      console.log(`Fetching latest draw...`);
-      const latestDraw = await caixaClient.fetchDraw();
-      const startContest = Math.max(1, latestDraw.contest - limit + 1);
-
-      console.log(`Fetching draws from ${startContest} to ${latestDraw.contest}...`);
-      drawsToStore = [];
-      for (let contest = startContest; contest <= latestDraw.contest; contest++) {
-        drawsToStore.push(await caixaClient.fetchDraw(contest));
-      }
-    } else {
-      drawsToStore = await caixaClient.fetchAllDraws(start, end, { allowPartial });
-    }
-
-    // A partial run may miss the newest contests, never an interior one, and it
-    // must continue the archive already stored. Only `--limit` on an empty archive
-    // (the quick start) may begin at the latest-N window.
-    const stored = db
-      .prepare('SELECT COALESCE(MAX(contest_number), 0) AS last FROM draws')
-      .get() as { last: number };
-    if (!limit || stored.last > 0) {
-      assertContiguousArchive(
-        drawsToStore.map((draw) => draw.contest),
-        stored.last
-      );
-    }
-
-    console.log(`\nProcessing ${drawsToStore.length} draws...`);
-
-    db.exec('BEGIN TRANSACTION');
-    for (const draw of drawsToStore) {
-      const wasInserted = saveDraw({ draw, db, incremental });
-
-      if (wasInserted) {
-        newDraws++;
-        if (limit) console.log(`[OK] Added draw #${draw.contest}`);
-      } else {
-        skippedDraws++;
-        if (limit && incremental) {
-          console.log(`[SKIP] Skipped draw #${draw.contest} (already exists)`);
-        }
-      }
-    }
-
-    console.log('\nUpdating statistics...');
-
-    const stats = new StatisticsEngine();
-    stats.updateNumberFrequencies();
-    const pairAnalysis = new PairAnalysisEngine();
-    pairAnalysis.updatePairFrequencies();
-
-    // Commit draws and their derived caches atomically.
-    db.exec('COMMIT');
-
-    console.log('\n[OK] Data ingestion completed');
-    console.log('[OK] Statistics updated');
-
-    // Show ingestion statistics
-    console.log(`\nIngestion Statistics:`);
-    console.log(`  New draws added: ${newDraws}`);
-    if (incremental && skippedDraws > 0) {
-      console.log(`  Skipped (already exist): ${skippedDraws}`);
-    } else if (!incremental && skippedDraws > 0) {
-      console.log(`  Updated draws: ${skippedDraws}`);
-    }
-    console.log(`  Total processed: ${newDraws + skippedDraws}`);
-
-    const summary = stats.getDrawStatistics();
-    console.log(`\nDatabase Summary:`);
-    console.log(`  Total draws: ${summary.totalDraws}`);
-    console.log(`  Last draw: #${summary.lastContestNumber} (${summary.lastDrawDate})`);
-    console.log(`  Accumulated draws: ${summary.accumulatedCount} (${summary.accumulationRate.toFixed(1)}%)`);
-
-  } catch (error) {
-    // Rollback transaction on error
-    try {
-      db.exec('ROLLBACK');
-    } catch {
-      // Ignore rollback errors if transaction wasn't started
-    }
-    console.error('\n[ERROR] Error during ingestion:', error);
-    process.exit(1);
-  } finally {
-    closeDatabase();
-  }
+async function read(path: string): Promise<unknown> {
+  await Bun.sleep(1000);
+  const answer = await fetch(API + path, { headers: HEADERS, redirect: 'manual', signal: AbortSignal.timeout(30_000) });
+  if (!answer.ok) throw new Error(`A CAIXA respondeu HTTP ${answer.status}.`);
+  return answer.json();
 }
 
 if (import.meta.main) {
-  await pullDraws();
+  const { numero: latest } = await read('') as Json;
+  if (!Number.isInteger(latest)) throw new Error('A CAIXA não informou o último concurso.');
+  for (let contest = draws.length + 1; contest <= Number(latest); contest++) {
+    // oxlint-disable-next-line no-await-in-loop -- one request at a time, a second apart
+    const line = toLine(await read(`/${contest}`), contest);
+    appendFileSync(`${import.meta.dirname}/../data/draws.jsonl`, `${line}\n`);
+    console.log(line);
+  }
+  console.log(`O arquivo vai até o concurso ${Math.max(draws.length, Number(latest))}.`);
 }

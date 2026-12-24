@@ -1,181 +1,94 @@
-#!/usr/bin/env bun
 /**
- * Per-subject access and erasure (LGPD Art. 18, II, IV and V) over audit_logs
- * and log_events. The titular states the IP address(es) and the period; this
- * computes the subject's `client_id_hash` for every 30-day salt window in that
- * period, and the one just before it, exactly as the request path does (rateLimitSubject, then
- * pseudonymizeClient), and selects:
- *   - audit_logs rows carrying one of those hashes;
- *   - log_events rows carrying one in metadata `clientId`, or sharing a
- *     request id with one of those audit rows or of those log rows.
+ * Counts, exports or erases one person's request records of versions 1 and 2 (LGPD, art. 18).
  *
- * --export prints the rows as JSON. --erase deletes them in one transaction on
- * the Bun database (DATABASE_PATH) and prints only counts; --dry-run counts
- * without deleting. --sql-out writes the same statements as the `queries` of
- * Cloudflare's Durable Object query API (docs/DEPLOY.md) instead of touching
- * the local database; its parameters are hashes and dates only, never an address.
+ *   bun run privacy:subject count|export|erase --ip <address> [--ip <address>] \
+ *     [--from YYYY-MM-DD] [--to YYYY-MM-DD] --out <new file>
  *
- * IP_HASH_SECRET comes from the environment, never an argument, and is never printed.
+ * It only writes the batch that docs/DEPLOY.md sends to Cloudflare. The batch holds hashes and dates,
+ * never an address. The secret comes from IP_HASH_SECRET and is never printed.
  */
+import { createHmac } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { isIP, isIPv4 } from 'node:net';
+import { parseArgs } from 'node:util';
+import { isDay } from '../src/format';
 
-import fs from 'node:fs';
-import { isIP } from 'node:net';
-import { closeDatabase, getDatabase } from '@/lib/db';
-import { withDatabaseTransaction } from '@/lib/db-transaction';
-import { rateLimitSubject } from '@/lib/security/http';
-import { pseudonymizeClient } from '@/lib/security/pseudonymize';
+const DAY = 86_400_000;
+/** The hash of an address changed every 30 days, counted from here. */
+const WINDOW = 30 * DAY;
+const FIRST_WINDOW = Date.UTC(2026, 0, 1);
+/** No record is older than this (`AUDIT_RETENTION_DAYS` in cloudflare.config.ts). */
+const LONGEST_RETENTION = 400 * DAY;
 
-const USAGE =
-  'Usage: bun run privacy:subject -- --ip <addr>[,<addr>...] [--from YYYY-MM-DD] [--to YYYY-MM-DD]\n' +
-  '         (--export | --erase) [--sql-out <file>] [--dry-run]';
-const DAY_MS = 86_400_000;
-// The default audit retention: no older row can exist.
-const DEFAULT_HORIZON_DAYS = 400;
+const VERBS = { count: 'SELECT COUNT(*) AS count FROM', export: 'SELECT * FROM', erase: 'DELETE FROM' };
+export type Action = keyof typeof VERBS;
 
-type Mode = 'export' | 'erase';
-
-interface SubjectRequest {
-  subjects: string[];
-  fromMs: number;
-  toExclusiveMs: number;
-  mode: Mode;
-  dryRun: boolean;
-  sqlOut?: string;
+/** What was hashed: an IPv4 address, or the /64 network of an IPv6 one. */
+export function network(address: string): string {
+  if (isIPv4(address)) return address;
+  // An address may end like an IPv4 one: "::ffff:203.0.113.10" is "::ffff:cb00:710a".
+  const [left = [], right = []] = address.replace(/%.*/, '').replace(/[^:]*\.[^:]*$/, (end) => {
+    const [a, b, c, d] = end.split('.').map(Number) as [number, number, number, number];
+    return `${(a * 256 + b).toString(16)}:${(c * 256 + d).toString(16)}`;
+  }).split('::').map((half) => half.split(':').filter(Boolean).map((group) => Number.parseInt(group, 16)));
+  const groups = [...left, ...Array<number>(8 - left.length - right.length).fill(0), ...right];
+  // An IPv4 address in IPv6 clothes.
+  if (groups.slice(0, 6).join() === '0,0,0,0,0,65535') return groups.slice(6).flatMap((pair) => [pair >> 8, pair & 255]).join('.');
+  return `${groups.slice(0, 4).map((group) => group.toString(16)).join(':')}::/64`;
 }
 
-function parseDay(flag: string, value: string | undefined): number {
-  const parsed = value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? Date.parse(`${value}T00:00:00.000Z`) : Number.NaN;
-  if (Number.isNaN(parsed) || new Date(parsed).toISOString().slice(0, 10) !== value) {
-    throw new Error(`${flag} must be a valid date (YYYY-MM-DD)`);
-  }
-  return parsed;
+export function pseudonym(address: string, secret: string, window: number): string {
+  return `hmac-sha256:v1:${window}:${createHmac('sha256', secret).update(`v1:${window}:${network(address)}`).digest('hex')}`;
 }
 
-function parseArgs(argv: string[], now: number): SubjectRequest {
-  let ips: string[] | undefined;
-  let from: number | undefined;
-  let to: number | undefined;
-  const modes = new Set<Mode>();
-  let dryRun = false;
-  let sqlOut: string | undefined;
+export const windowOf = (time: number) => Math.max(0, Math.floor((time - FIRST_WINDOW) / WINDOW));
 
-  for (let index = 0; index < argv.length; index++) {
-    const token = argv[index];
-    const value = argv[index + 1];
-    switch (token) {
-      case '--ip':
-        ips = (value ?? '').split(',').map(address => address.trim());
-        if (ips.some(address => isIP(address) === 0)) throw new Error('--ip takes IPv4 or IPv6 addresses, comma-separated');
-        index++;
-        break;
-      case '--from': from = parseDay('--from', value); index++; break;
-      case '--to': to = parseDay('--to', value); index++; break;
-      case '--export': modes.add('export'); break;
-      case '--erase': modes.add('erase'); break;
-      case '--dry-run': dryRun = true; break;
-      case '--sql-out':
-        if (!value) throw new Error('--sql-out needs a file path');
-        sqlOut = value;
-        index++;
-        break;
-      default:
-        throw new Error(`Unknown argument ${String(token)}\n${USAGE}`);
-    }
-  }
+const SUBJECT = 'IN (SELECT value FROM json_each(?))';
+const LOG_SUBJECT = `CASE WHEN json_valid(metadata_json) THEN json_extract(metadata_json, '$.clientId') END ${SUBJECT}`;
+const PERIOD = 'timestamp >= ? AND timestamp < ?';
 
-  if (!ips) throw new Error(`--ip is required\n${USAGE}`);
-  if (modes.size !== 1) throw new Error(`Choose exactly one of --export or --erase\n${USAGE}`);
-  const [mode] = [...modes] as [Mode];
-  if (dryRun && mode !== 'erase') throw new Error('--dry-run applies only to --erase');
-  const today = Math.floor(now / DAY_MS) * DAY_MS;
-  // A longer configured audit retention keeps older rows, so the default period reaches them too.
-  const configuredDays = Number(process.env['AUDIT_RETENTION_DAYS']);
-  const horizonDays = Number.isFinite(configuredDays) && configuredDays > DEFAULT_HORIZON_DAYS ? Math.ceil(configuredDays) : DEFAULT_HORIZON_DAYS;
-  const fromMs = from ?? today - horizonDays * DAY_MS;
-  const toMs = to ?? today;
-  if (fromMs > toMs) throw new Error('--from must not be after --to');
-  return { subjects: [...new Set(ips.map(rateLimitSubject))], fromMs, toExclusiveMs: toMs + DAY_MS, mode, dryRun, ...(sqlOut ? { sqlOut } : {}) };
+/** The queries for the records from `from` up to, but not including, `to`. */
+export function batch({ action, addresses, secret, from, to }: { action: Action; addresses: readonly string[]; secret: string; from: number; to: number }) {
+  // An address was hashed when its request came in and recorded when it ended, so a record
+  // at the start of the period may carry the hash of the window before.
+  const first = windowOf(from - 1);
+  const windows = Array.from({ length: windowOf(to - 1) - first + 1 }, (_, index) => first + index);
+  const hashes = JSON.stringify(addresses.flatMap((address) => windows.map((window) => pseudonym(address, secret, window))));
+  const period = [new Date(from).toISOString(), new Date(to).toISOString()];
+  return [
+    // The logs come first, because the audit records lead to some of them. Not every log names
+    // the person: the others of the same request are found through its id.
+    {
+      sql: `${VERBS[action]} log_events WHERE (${LOG_SUBJECT}
+        OR request_id IN (SELECT request_id FROM audit_logs WHERE client_id_hash ${SUBJECT})
+        OR request_id IN (SELECT request_id FROM log_events WHERE ${LOG_SUBJECT})) AND ${PERIOD}`,
+      params: [hashes, hashes, hashes, ...period],
+    },
+    { sql: `${VERBS[action]} audit_logs WHERE client_id_hash ${SUBJECT} AND ${PERIOD}`, params: [hashes, ...period] },
+  ];
 }
 
-/**
- * The subject's pseudonyms in every salt window the period touches (one per day,
- * deduplicated), plus the window in force just before the period: the hash is
- * taken when a request starts and its rows are stamped later, so a request that
- * straddles a window boundary leaves the previous window's hash on rows inside
- * the next one.
- */
-function subjectHashes(subjects: string[], secret: string, fromMs: number, toExclusiveMs: number): string[] {
-  const instants = [fromMs - 1];
-  for (let day = fromMs; day < toExclusiveMs; day += DAY_MS) instants.push(day);
-  const hashes = new Set<string>();
-  for (const instant of instants) {
-    for (const subject of subjects) hashes.add(pseudonymizeClient(subject, secret, instant));
-  }
-  return [...hashes];
+function must(holds: unknown, message: string): void {
+  if (holds) return;
+  console.error(message);
+  process.exit(1);
 }
 
-// Hashes travel as one JSON array parameter; the SQL text is fixed.
-const RANGE = 'timestamp >= ? AND timestamp < ?';
-const AUDIT_WHERE = `client_id_hash IN (SELECT value FROM json_each(?)) AND ${RANGE}`;
-const LOG_CLIENT = `CASE WHEN json_valid(metadata_json) THEN json_extract(metadata_json, '$.clientId') END IN (SELECT value FROM json_each(?))`;
-// A rate-limited unknown route writes a warning with the client id and a completion
-// log, but no audit row: the request id is followed from both tables.
-const LOG_WHERE = `(${LOG_CLIENT}
-  OR request_id IN (SELECT request_id FROM audit_logs WHERE client_id_hash IN (SELECT value FROM json_each(?)) AND request_id IS NOT NULL)
-  OR request_id IN (SELECT request_id FROM log_events WHERE ${LOG_CLIENT} AND request_id IS NOT NULL))
-  AND ${RANGE}`;
-
-interface Query { sql: string; params: string[] }
-
-function queries(request: SubjectRequest, hashes: string[]): { logs: (select: string) => Query; audit: (select: string) => Query } {
-  const list = JSON.stringify(hashes);
-  const range = [new Date(request.fromMs).toISOString(), new Date(request.toExclusiveMs).toISOString()];
-  return {
-    logs: select => ({ sql: `${select} log_events WHERE ${LOG_WHERE}`, params: [list, list, list, ...range] }),
-    audit: select => ({ sql: `${select} audit_logs WHERE ${AUDIT_WHERE}`, params: [list, ...range] }),
-  };
-}
-
-function main(): void {
-  const request = parseArgs(process.argv.slice(2), Date.now());
+if (import.meta.main) {
+  const { positionals: [action = ''], values } = parseArgs({
+    allowPositionals: true,
+    options: { ip: { type: 'string', multiple: true }, from: { type: 'string' }, to: { type: 'string' }, out: { type: 'string' } },
+  });
+  const today = new Date().toISOString().slice(0, 10);
+  const { ip: addresses = [], to = today, from = new Date(Date.parse(today) - LONGEST_RETENTION).toISOString().slice(0, 10), out = '' } = values;
   const secret = process.env['IP_HASH_SECRET']?.trim() ?? '';
-  if (secret.length < 32) throw new Error('IP_HASH_SECRET must be set in the environment (at least 32 characters)');
-  const { logs, audit } = queries(request, subjectHashes(request.subjects, secret, request.fromMs, request.toExclusiveMs));
-
-  // log_events first: its request-id match reads the audit rows being erased.
-  const statement = request.mode === 'export' ? 'SELECT * FROM' : request.dryRun ? 'SELECT COUNT(*) AS count FROM' : 'DELETE FROM';
-  if (request.sqlOut) {
-    const batch = [logs(statement), audit(statement)];
-    // 'wx' creates the file or fails: never truncates an existing file or follows a link there.
-    fs.writeFileSync(request.sqlOut, `${JSON.stringify(batch, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
-    console.log(JSON.stringify({ mode: request.mode, dryRun: request.dryRun, queries: batch.length }));
-    return;
-  }
-
-  const db = getDatabase();
-  try {
-    if (request.mode === 'export') {
-      const run = (query: Query) => db.prepare(`${query.sql} ORDER BY timestamp`).all(...query.params);
-      console.log(JSON.stringify({ auditLogs: run(audit('SELECT * FROM')), logEvents: run(logs('SELECT * FROM')) }, null, 2));
-      return;
-    }
-    const count = (query: Query) => (db.prepare(query.sql).get(...query.params) as { count: number }).count;
-    const counts = withDatabaseTransaction(db, () => {
-      const result = { auditLogs: count(audit('SELECT COUNT(*) AS count FROM')), logEvents: count(logs('SELECT COUNT(*) AS count FROM')) };
-      if (!request.dryRun) {
-        for (const query of [logs('DELETE FROM'), audit('DELETE FROM')]) db.prepare(query.sql).run(...query.params);
-      }
-      return result;
-    });
-    console.log(JSON.stringify({ mode: 'erase', dryRun: request.dryRun, ...counts }));
-  } finally {
-    closeDatabase();
-  }
-}
-
-try {
-  main();
-} catch (error) {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exitCode = 1;
+  must(Object.hasOwn(VERBS, action), 'Informe o que fazer: count, export ou erase.');
+  must(addresses.length > 0 && addresses.every((address) => isIP(address)), 'Informe cada endereço IPv4 ou IPv6 com --ip.');
+  must(isDay(from) && isDay(to) && from <= to, 'Informe --from e --to como AAAA-MM-DD, nesta ordem.');
+  must(out, 'Informe em --out o arquivo que vai receber o lote.');
+  must(secret.length >= 32, 'IP_HASH_SECRET precisa estar no ambiente, com 32 caracteres ou mais.');
+  const queries = batch({ action: action as Action, addresses, secret, from: Date.parse(from), to: Date.parse(to) + DAY });
+  // Creates the file or fails: it never writes over another one, nor through a link.
+  writeFileSync(out, `${JSON.stringify(queries, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
+  console.log(`Lote "${action}" de ${from} a ${to} gravado. Envie-o como descreve docs/DEPLOY.md.`);
 }

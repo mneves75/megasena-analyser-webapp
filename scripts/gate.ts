@@ -1,92 +1,36 @@
 /**
- * Acceptance gate: runs every required check, independent ones side by side.
+ * Everything that must hold before a release, all at once.
  *
- *   bun run gate                 # everything
- *   bun run gate lint types      # only the named checks
- *   GATE_JOBS=2 bun run gate     # fewer checks at once on a busy machine
- *
- * Checks in one lane share output files, so a lane always runs in order.
- * Exit status is 1 when any check fails; the output of each failure is printed.
+ *   bun run gate            # every check
+ *   bun run gate lint site  # only these
  */
-import os from 'node:os';
+const CHECKS = {
+  lint: 'bun run lint',
+  types: 'bun run typecheck',
+  tests: 'bun run test',
+  secrets: 'gitleaks git --redact --no-banner',
+  audit: 'pnpm audit',
+  // The build that would be deployed is the one that runs and is looked at.
+  site: 'bun run build:cloudflare:production && bun run test:site',
+};
 
-interface Check {
-  readonly name: string;
-  readonly command: readonly string[];
+/** Runs a command to its end. It passes only by exiting with 0: a killed one has failed. */
+export async function run(command: string) {
+  const start = performance.now();
+  const { exited, stdout } = Bun.spawn(['sh', '-c', `exec 2>&1; ${command}`], { stdout: 'pipe' });
+  const [output, code] = await Promise.all([new Response(stdout).text(), exited]);
+  return { passed: code === 0, output, seconds: (performance.now() - start) / 1000 };
 }
 
-const run = (name: string, ...command: string[]): Check => ({ name, command });
-const runtime = (suite: string): readonly Check[] => [
-  run(`runtime:${suite}`, 'node', `tests/cloudflare/${suite}-runtime.ts`),
-];
-
-const LANES: readonly (readonly Check[])[] = [
-  // Slowest first, so a long check never starts last.
-  [
-    run('build:staging', 'bun', 'run', 'build:cloudflare'),
-    run('pages', 'bun', 'run', 'perf:pages'),
-    run('build:production', 'bun', 'run', 'build:cloudflare:production'),
-  ],
-  [run('unit', 'bun', 'run', 'test', '--', '--run', '--coverage')],
-  runtime('worker'),
-  runtime('scheduler'),
-  runtime('transport'),
-  runtime('database-persistence'),
-  [run('doctor', 'bun', 'run', 'doctor', '--', '-y', '--no-telemetry', '--blocking', 'error')],
-  [run('lint', 'bun', 'run', 'lint')],
-  [run('types', 'bun', 'run', 'typecheck')],
-  [run('sqlite', 'bun', 'run', 'test:sqlite')],
-  [run('audit-exceptions', 'bun', 'run', 'security:audit-exceptions')],
-  [run('audit', 'pnpm', 'audit')],
-  [run('ast', 'bun', 'run', 'lint:ast')],
-  [run('formal', 'bun', 'run', 'test:formal')],
-];
-
-// Asserts a wall-clock limit, so it runs alone after everything else.
-const TIMED: readonly Check[] = runtime('database');
-
-const wanted = process.argv.slice(2);
-const known = new Set([...LANES.flat(), ...TIMED].map((check) => check.name));
-const unknown = wanted.filter((name) => !known.has(name));
-if (unknown.length > 0) {
-  console.error(`Unknown check: ${unknown.join(', ')}. Known: ${[...known].join(', ')}`);
-  process.exit(2);
+if (import.meta.main) {
+  const asked = process.argv.slice(2);
+  const unknown = asked.filter((name) => !Object.hasOwn(CHECKS, name));
+  if (unknown.length > 0) throw new Error(`Unknown check: ${unknown.join(', ')}. There are ${Object.keys(CHECKS).join(', ')}.`);
+  const results = await Promise.all(Object.entries(CHECKS).filter(([name]) => asked.length === 0 || asked.includes(name)).map(async ([name, command]) => {
+    const { passed, output, seconds } = await run(command);
+    if (!passed) console.log(`${output}\n$ ${command}`);
+    console.log(`${passed ? 'pass' : 'FAIL'}  ${name.padEnd(8)} ${seconds.toFixed(1)}s`);
+    return passed;
+  }));
+  if (results.includes(false)) process.exit(1);
 }
-
-const isWanted = (check: Check): boolean => wanted.length === 0 || wanted.includes(check.name);
-const lanes = LANES.map((lane) => lane.filter(isWanted)).filter((lane) => lane.length > 0);
-const jobs = Math.max(1, Number(process.env['GATE_JOBS']) || Math.min(6, Math.ceil(os.availableParallelism() / 3)));
-
-let failures = 0;
-let executed = 0;
-async function runLane(lane: readonly Check[]): Promise<void> {
-  for (const check of lane) {
-    const startedAt = performance.now();
-    const child = Bun.spawn([...check.command], { stdout: 'pipe', stderr: 'pipe', stdin: 'ignore' });
-    const [stdout, stderr, code] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-      child.exited,
-    ]);
-    executed += 1;
-    const seconds = ((performance.now() - startedAt) / 1000).toFixed(1);
-    console.log(`${code === 0 ? 'pass' : 'FAIL'}  ${check.name}  ${seconds}s`);
-    if (code !== 0) {
-      failures += 1;
-      console.log(`${stdout}\n${stderr}`.trim().split('\n').slice(-60).join('\n'));
-    }
-  }
-}
-
-const queue = [...lanes];
-const startedAt = performance.now();
-await Promise.all(
-  Array.from({ length: Math.min(jobs, queue.length) }, async () => {
-    for (let lane = queue.shift(); lane; lane = queue.shift()) await runLane(lane);
-  })
-);
-await runLane(TIMED.filter(isWanted));
-console.log(
-  `${executed - failures}/${executed} checks passed in ${((performance.now() - startedAt) / 1000).toFixed(1)}s (${jobs} at once)`
-);
-process.exit(failures === 0 ? 0 : 1);
