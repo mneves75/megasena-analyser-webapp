@@ -98,18 +98,18 @@ function groupsOf(strategy: Strategy, ranking: readonly number[]): (readonly num
   return { hot: [hot], cold: [cold], balanced: [hot, cold], fibonacci: [FIBONACCI], random: [NUMBERS] }[strategy];
 }
 
+const shuffle = (numbers: readonly number[]) => numbers.map((number) => ({ number, key: Math.random() }))
+  .toSorted((a, b) => a.key - b.key).map(({ number }) => number);
+
 export function generateBets(
   { budget, strategy, mode }: { budget: number; strategy: Strategy; mode: Mode },
   ranking: readonly number[],
-  random: () => number = Math.random,
 ): Bet[] {
   const bets: Bet[] = [];
   const seen = new Set<string>();
   const used = new Set<number>();
   const groups = groupsOf(strategy, ranking);
   const outside = NUMBERS.filter((number) => !groups.flat().includes(number));
-  const shuffle = (numbers: readonly number[]) => numbers.map((number) => ({ number, key: random() }))
-    .toSorted((a, b) => a.key - b.key).map(({ number }) => number);
 
   /** Takes numbers that no earlier bet has first: that is what makes the bets cover as much as planned. */
   const pick = (from: readonly number[], count: number) => {

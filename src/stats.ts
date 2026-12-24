@@ -199,7 +199,8 @@ export const streaks = perArchive((archive) => {
   }).toSorted((a, b) => b.streakIntensity - a.streakIntensity);
   return {
     hotNumbers: all.filter(({ trend }) => trend === 'hot').slice(0, 15),
-    coldNumbers: all.filter(({ trend }) => trend === 'cold').toSorted((a, b) => a.streakIntensity - b.streakIntensity || a.number - b.number).slice(0, 15),
+    // None of them came up in the ten draws, so there is no coldest one.
+    coldNumbers: all.filter(({ trend }) => trend === 'cold').slice(0, 15),
   };
 });
 

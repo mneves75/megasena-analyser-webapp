@@ -13,8 +13,24 @@ const { MegaSenaData } = await import('../src/retention');
 const NOW = Date.UTC(2026, 11, 24, 6);
 const DAY = 86_400_000;
 const iso = (time: number) => new Date(time).toISOString();
-/** The object with a stand-in for Cloudflare's storage. */
-const start = (storage: object): InstanceType<typeof MegaSenaData> => Reflect.construct(MegaSenaData, [{ storage }, {}]);
+/** The object with these records, and with a stand-in for Cloudflare's alarm. On a `broken` disk nothing can be deleted. */
+function start(records: Database, broken = false) {
+  const alarm: { time: number | null } = { time: null };
+  const storage = {
+    sql: {
+      exec(query: string, ...values: SQLQueryBindings[]) {
+        if (broken && query.startsWith('DELETE')) throw new Error('disk I/O error');
+        const rows = records.query(query).all(...values);
+        return { toArray: () => rows };
+      },
+    },
+    getAlarm: () => Promise.resolve(alarm.time),
+    setAlarm: (time: number) => { alarm.time = time; return Promise.resolve(); },
+    deleteAlarm: () => { alarm.time = null; return Promise.resolve(); },
+  };
+  const object: InstanceType<typeof MegaSenaData> = Reflect.construct(MegaSenaData, [{ storage }, {}]);
+  return { object, alarm };
+}
 
 test('a record goes when its time is up and not before, and the cleanup returns every day until none is left', async () => {
   setSystemTime(NOW);
@@ -28,20 +44,7 @@ test('a record goes when its time is up and not before, and the cleanup returns 
     for (const old of audits) database.run('INSERT INTO audit_logs VALUES (?)', [iso(NOW - old)]);
     for (const old of logs) database.run('INSERT INTO log_events VALUES (?)', [iso(NOW - old)]);
     for (const left of counters) database.run('INSERT INTO rate_limit_windows VALUES (?)', [NOW + left]);
-    let planned = null as number | null;
-    const storage = {
-      sql: {
-        exec(query: string, ...values: SQLQueryBindings[]) {
-          if (broken && query.startsWith('DELETE')) throw new Error('disk I/O error');
-          const rows = database.query(query).all(...values);
-          return { toArray: () => rows };
-        },
-      },
-      getAlarm: () => Promise.resolve(planned),
-      setAlarm: (time: number) => { planned = time; return Promise.resolve(); },
-      deleteAlarm: () => { planned = null; return Promise.resolve(); },
-    };
-    const object = start(storage);
+    const { object, alarm } = start(database, broken);
     await object.alarm();
 
     const left = (table: string, column: string) => database.query(`SELECT ${column} FROM ${table} ORDER BY rowid`).values().flat();
@@ -52,17 +55,16 @@ test('a record goes when its time is up and not before, and the cleanup returns 
     };
     expect({ audits: left('audit_logs', 'timestamp'), logs: left('log_events', 'timestamp'), counters: left('rate_limit_windows', 'reset_at') }).toEqual(kept);
     const next = Object.values(kept).flat().length > 0 || broken ? NOW + DAY : null;
-    expect(planned).toBe(next);
-    expect(await object.nextCleanup()).toBe(next);
+    expect([alarm.time, await object.nextCleanup()]).toEqual([next, next]);
     // An alarm that was lost is planned again when somebody asks for it.
-    planned = null;
-    expect(await object.nextCleanup()).toBe(Object.values(kept).flat().length > 0 ? NOW + DAY : null);
+    alarm.time = null;
+    const again = Object.values(kept).flat().length > 0 ? NOW + DAY : null;
+    expect([await object.nextCleanup(), alarm.time]).toEqual([again, again]);
   }));
   complaint.mockRestore();
   setSystemTime();
 });
 
 test('an object that never held records has nothing to plan', async () => {
-  const storage = { sql: { exec: () => ({ toArray: () => [] }) }, getAlarm: () => Promise.resolve(null) };
-  expect(await start(storage).nextCleanup()).toBeNull();
+  expect(await start(new Database(':memory:')).object.nextCleanup()).toBeNull();
 });

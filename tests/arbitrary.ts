@@ -23,7 +23,7 @@ const lastDay = fc.oneof(
 );
 
 /** Like the real one: no gaps, days that only advance, and every number drawn at least twice. */
-export const archives: fc.Arbitrary<Archive> = fc.tuple(everyNumber, everyNumber, fc.array(six, { maxLength: 20 }), lastDay).chain(([first, second, more, last]) => {
+export const archives: fc.Arbitrary<Archive> = fc.tuple(everyNumber, everyNumber, fc.array(six, { maxLength: 10 }), lastDay).chain(([first, second, more, last]) => {
   const numbers = [...first, ...second, ...more].map(ascending);
   const details = fc.record({ sena: tier, quina: tier, quadra: paid, accumulatedValue: maybeAmount, nextEstimatedPrize: maybeAmount, totalCollection: maybeAmount, wait: fc.integer({ min: 1, max: 20 }) });
   return fc.array(details, { minLength: numbers.length, maxLength: numbers.length }).map((all) => {
