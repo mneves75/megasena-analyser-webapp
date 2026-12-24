@@ -72,6 +72,8 @@ function watch(device: Device): void {
 /** A new visitor. `trouble` is all that went wrong until it is asked for: errors, requests to other sites, and things that moved. */
 async function arrive(device: Device, { slow = false, ...options }: BrowserContextOptions & { slow?: boolean } = {}) {
   const context = await browser.newContext({ ...DEVICES[device], locale: 'pt-BR', reducedMotion: 'reduce', ...options });
+  // Just under the limit of a test, to have it say what did not happen.
+  context.setDefaultTimeout(50_000);
   await context.addInitScript(watch, device);
   const page = await context.newPage();
   const complaints: string[] = [];
@@ -115,23 +117,24 @@ async function inaccessible(page: Page): Promise<string[]> {
   });
 }
 
-/** The font only has the characters the headings needed when it was cut (scripts/font.py). */
+/** The font only has the characters the headings needed when it was cut (scripts/font.py). One it lacks looks as if the font were not there. */
 const lettersMissing = (page: Page) => page.evaluate(async () => {
   document.fonts.add(await new FontFace('Cut', 'url(/fonts/archivo-1.woff2)', { weight: '600' }).load());
   const pen = document.createElement('canvas').getContext('2d')!;
-  const width = (letter: string, fallback: string) => {
-    pen.font = `600 100px Cut, ${fallback}`;
+  const width = (letter: string, family: string) => {
+    pen.font = `600 100px ${family}`;
     return pen.measureText(letter).width;
   };
   const display = [...document.querySelectorAll('body *')].filter((element) => getComputedStyle(element).fontFamily.startsWith('Archivo'));
   const letters = new Set(display.flatMap((element) => [...element.childNodes].flatMap((node) => (node instanceof Text ? node.data.split('') : []))));
-  return [...letters].filter((letter) => letter.trim() && width(letter, 'monospace') !== width(letter, 'serif')).join('');
+  return [...letters].filter((letter) => letter.trim() && width(letter, 'Cut, monospace') === width(letter, 'monospace')).join('');
 });
 
 /**
- * A page is painted while it arrives, cut wherever a packet ended. This takes the finished page apart
+ * A browser that does not know `rel="expect"` paints a page while it arrives, cut wherever a packet
+ * ended. This takes the finished page apart
  * from its end, and names what was not yet where the whole page has it. Words inside a line are left
- * out, as their paragraph may still wrap. The generator's tool only shows up whole.
+ * out, as their paragraph may still wrap. The generator's tool shows up whole, once its script is there.
  */
 const movesWhileArriving = (page: Page) => page.evaluate(() => {
   const place = (element: Element) => {
@@ -150,26 +153,37 @@ const movesWhileArriving = (page: Page) => page.evaluate(() => {
       if (then.visible && distance > 1) moved.set(name, Math.max(distance, moved.get(name) ?? 0));
     }
   };
+  const tool = document.getElementById('tool');
   const every = Math.ceil(whole.length / 60);
   let ends = 0;
   const takeApart = (parent: Element) => {
     if (ends++ % every === 0) compare();
     for (const node of [...parent.childNodes].toReversed()) {
-      if (node instanceof Element && node.id !== 'tool') takeApart(node);
+      if (node instanceof Element && node !== tool) takeApart(node);
       node.remove();
+      if (tool && parent === tool.parentElement && node instanceof HTMLScriptElement) {
+        tool.hidden = true;
+        compare();
+      }
     }
   };
   takeApart(document.body);
   return [...moved].map(([name, distance]) => `${name} by ${Math.round(distance)}px`);
 });
 
-/** What does not fit: boxes past the edge of the screen, and words that leave their block. What scrolls in its own place may do both. */
+/**
+ * What does not fit: boxes past the edge of the screen, and words that leave their block. What scrolls
+ * in its own place may do both. All has to fit in a wide font, too: some systems have one, and it stands
+ * in for ours when that comes too late.
+ */
 const spills = (page: Page) => page.evaluate(() => {
   const nearest = (element: Element, is: (style: CSSStyleDeclaration) => boolean): Element | null =>
     is(getComputedStyle(element)) ? element : element.parentElement && nearest(element.parentElement, is);
+  /** The page itself always counts as one that scrolls. */
+  const scrolls = (element: Element) => nearest(element, ({ overflowX }) => overflowX === 'auto')?.matches('body *');
   const words = document.createRange();
-  return [...document.body.querySelectorAll('*')].filter((element) => {
-    if (!element.checkVisibility() || element.closest('caption, svg, select') || nearest(element, ({ overflowX }) => overflowX === 'auto')) return false;
+  const leaves = (element: Element) => {
+    if (!element.checkVisibility() || element.closest('caption, svg, select') || scrolls(element)) return false;
     const block = nearest(element, ({ display }) => display !== 'inline')!.getBoundingClientRect();
     return block.right > document.documentElement.clientWidth + 1 || [...element.childNodes].some((node) => {
       if (!(node instanceof Text) || !node.data.trim()) return false;
@@ -177,7 +191,15 @@ const spills = (page: Page) => page.evaluate(() => {
       const { left, right } = words.getBoundingClientRect();
       return left < block.left - 1 || right > block.right + 1;
     });
-  }).map((element) => `${element.tagName.toLowerCase()} "${element.textContent.trim().slice(0, 30)}"`);
+  };
+  const { style } = document.body;
+  const found = ['', 'Verdana'].flatMap((font) => {
+    style.fontFamily = font;
+    style.setProperty('--display', font);
+    return [...document.body.querySelectorAll('*')].filter(leaves).map((element) => `${element.tagName.toLowerCase()} "${element.textContent.trim().slice(0, 30)}" ${font}`.trim());
+  });
+  style.cssText = '';
+  return found;
 });
 
 test.concurrent.each([...PAGES, NO_PAGE].flatMap((path) => BOTH.map((device) => [path, device] as const)))('%s holds still, fits and reads well on a %s', async (path, device) => {
@@ -198,6 +220,31 @@ test.concurrent.each([...PAGES, NO_PAGE].flatMap((path) => BOTH.map((device) => 
   }
   expect(await movesWhileArriving(page)).toEqual([]);
   looking[device].push(visitor);
+});
+
+test.concurrent('nothing shows before the whole page is there, as the lines of a heading depend on all its words', async () => {
+  const pause = 1000;
+  using halting = Bun.serve({
+    port: 0,
+    fetch: async ({ url }) => {
+      const answer = await fetch(base + new URL(url).pathname);
+      if (!answer.headers.get('Content-Type')!.startsWith('text/html')) return answer;
+      const page = await answer.text();
+      const cut = page.indexOf('</h1>');
+      return new Response(new ReadableStream({
+        async start(controller) {
+          controller.enqueue(page.slice(0, cut));
+          await Bun.sleep(pause);
+          controller.enqueue(page.slice(cut));
+          controller.close();
+        },
+      }), { headers: { 'Content-Type': 'text/html' } });
+    },
+  });
+  await using visitor = await arrive('phone');
+  await visitor.page.goto(halting.url.href);
+  const painted = await visitor.page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint')[0]?.startTime);
+  expect(await painted.jsonValue()).toBeGreaterThan(pause);
 });
 
 test.concurrent('every page is one small answer', async () => {

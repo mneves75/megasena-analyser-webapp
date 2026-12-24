@@ -142,7 +142,7 @@ summary { margin-left: 1.125rem; padding-block: 0.875rem; font-weight: 600; list
 
 /* The sixty numbers */
 
-.field { display: grid; grid-template-columns: repeat(10, 1fr); padding: clamp(0.5rem, 2.5cqi, 1.25rem); border-radius: 0.5rem; background: var(--plate); color: var(--plate-soft); font: 600 clamp(0.875rem, 0.6rem + 1vw, 1.25rem)/1 var(--display); font-variant-numeric: tabular-nums; }
+.field { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); padding: clamp(0.5rem, 2.5cqi, 1.25rem); border-radius: 0.5rem; background: var(--plate); color: var(--plate-soft); font: 600 clamp(0.875rem, 0.6rem + 1vw, 1.25rem)/1 var(--display); font-variant-numeric: tabular-nums; }
 .field li { aspect-ratio: 1; display: grid; place-content: stretch; place-items: center; border: 2px solid var(--plate); border-radius: 50%; }
 .field a { display: grid; place-content: center; width: 100%; height: 100%; border-radius: 50%; color: inherit; text-decoration: none; }
 .field li:is(.struck, :has(a)) { background: var(--disc); color: var(--on-disc); }
@@ -262,10 +262,12 @@ label:has(:invalid:not(:focus)) small { color: var(--bad); font-weight: 600; }
 
 @media (width < 22rem) { table { font-size: 0.875rem; } }
 @media (width < 20rem) {
-  p { overflow-wrap: anywhere; }
+  p, dd { overflow-wrap: anywhere; }
+  h1 { font-size: min(1.875rem, 13vw); }
+  .facts dt + dd { font-size: min(1.25rem, 8vw); }
   .brand { font-size: 0.875rem; }
   .brand::before { content: none; }
-  .field { font-size: min(0.875rem, 5.4vw); }
+  .field { font-size: min(0.875rem, 4.8vw); }
   .heat { grid-template-columns: repeat(3, 1fr); }
   .table { overflow-x: auto; overscroll-behavior-x: contain; }
   .presets { grid-template-columns: 1fr 1fr; }
