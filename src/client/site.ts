@@ -14,6 +14,8 @@ menu.addEventListener('focusout', ({ relatedTarget }) => {
 });
 // The browser can show this page again as it was left, and nobody comes back for the menu.
 window.addEventListener('pagehide', () => menu.hidePopover());
+// On a wide screen its links stand in the header. Left open, it would lie over the page and take every click.
+window.matchMedia('(width >= 60rem)').addEventListener('change', () => menu.hidePopover());
 
 // Safari on a phone shows `:active` only on pages that listen to touches (seen in iOS 27.2).
 window.addEventListener('touchstart', () => {}, { passive: true });

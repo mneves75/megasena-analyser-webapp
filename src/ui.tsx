@@ -1,9 +1,9 @@
 /** The pieces pages are made of: plain functions that return finished HTML. */
 import type { Child } from 'hono/jsx';
 import type { Draw } from './archive';
-import { date, dezena, senaResult } from './format';
+import { date, dezena, NUMBERS, senaResult } from './format';
 
-const NUMBERS = Array.from({ length: 60 }, (_, index) => index + 1);
+export type Link = readonly [name: string, path: string];
 
 export const NumberLink = ({ of }: { of: number }) => <a class="n" href={`/numeros/${of}`}>{dezena(of)}</a>;
 export const ContestLink = ({ of }: { of: number }) => <a href={`/concurso/${of}`}>{of}</a>;
@@ -27,7 +27,7 @@ export const Field = ({ struck, ring, label }: { struck: readonly number[]; ring
   </ol>
 );
 
-export interface Fact {
+interface Fact {
   term: string;
   value: Child;
   hint?: string | undefined;
@@ -39,7 +39,7 @@ export const Facts = ({ facts }: { facts: readonly Fact[] }) => (
   </dl>
 );
 
-export interface Column<Row> {
+interface Column<Row> {
   head: Child;
   /** Share of the table's width, in percent. Fixed, so nothing moves while a long table arrives. */
   width: number;
@@ -157,17 +157,17 @@ export const Heat = ({ numbers, label }: { numbers: readonly { number: number; f
   );
 };
 
-type Neighbour = readonly [label: string, path: string, name: string] | false | null;
+type Neighbour = { label: string; path: string; name: string | number } | false | null;
 
 export const Pager = ({ label, previous, next }: { label: string; previous: Neighbour; next: Neighbour }) => (
   <nav class="pager" aria-label={label}>
-    {previous && <a rel="prev" href={previous[1]}><small>{previous[0]}</small>{previous[2]}</a>}
-    {next && <a rel="next" href={next[1]}><small>{next[0]}</small>{next[2]}</a>}
+    {previous && <a rel="prev" href={previous.path}><small>{previous.label}</small>{previous.name}</a>}
+    {next && <a rel="next" href={next.path}><small>{next.label}</small>{next.name}</a>}
   </nav>
 );
 
-export const Links = ({ label, links }: { label: string; links: readonly (readonly [path: string, text: string] | false)[] }) => (
-  <nav class="links" aria-label={label}>{links.map((link) => link && <a href={link[0]}>{link[1]}</a>)}</nav>
+export const Links = ({ label, links }: { label: string; links: readonly (Link | false)[] }) => (
+  <nav class="links" aria-label={label}>{links.map((link) => link && <a href={link[1]}>{link[0]}</a>)}</nav>
 );
 
 /** Every page with figures says that they predict nothing. */

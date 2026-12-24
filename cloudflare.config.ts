@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { bindings, defineConfig, defineWorker, exports } from 'cf/config';
 
 // Read and not imported: the development server refuses to serve a file that its configuration imports.
-const domains = JSON.parse(readFileSync(import.meta.dirname + '/src/domains.json', 'utf8')) as { primaryDomain: string; redirectDomains: string[] };
+const domains: { primaryDomain: string; redirectDomains: string[] } = JSON.parse(readFileSync(import.meta.dirname + '/src/domains.json', 'utf8'));
 
 export default defineConfig(({ mode }) => {
   const production = mode === 'production';
@@ -26,11 +26,11 @@ export default defineConfig(({ mode }) => {
         // The secret is what finds a person's records in them.
         DATA: bindings.durableObject({ worker: name, exportName: 'MegaSenaData' }),
         IP_HASH_SECRET: bindings.secret(),
-        AUDIT_RETENTION_DAYS: bindings.text('400'),
-        LOG_RETENTION_DAYS: bindings.text('30'),
       },
       exports: { MegaSenaData: exports.durableObject({ storage: 'sqlite' }) },
-      observability: { enabled: true, ...(production && { headSamplingRate: 0.1 }) },
+      // Every failure is kept for a week, and no visit: Cloudflare's own log of each request would
+      // hold the address of whoever made it, which `/privacy` says is not recorded.
+      observability: { redactQueryString: true, logs: { enabled: true, invocationLogs: false } },
     }),
   };
 });

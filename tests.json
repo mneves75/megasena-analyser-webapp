@@ -1,35 +1,22 @@
 {
-  "release": "2.1.0",
+  "release": "3.0.0",
   "command": "bun run gate",
   "checks": {
     "lint": "pass",
-    "ast": "pass",
     "types": "pass",
-    "unit": "pass",
-    "sqlite": "pass",
+    "tests": "pass",
     "formal": "pass",
+    "secrets": "pass",
     "audit": "pass",
-    "audit-exceptions": "pass",
-    "doctor": "pass",
-    "build:staging": "pass",
-    "build:production": "pass",
-    "pages": "pass",
-    "runtime:database": "pass",
-    "runtime:database-persistence": "pass",
-    "runtime:scheduler": "pass",
-    "runtime:transport": "pass",
-    "runtime:worker": "pass"
+    "site": "pass",
+    "teardown": "pass"
   },
   "review": {
-    "security-gate": "no vulnerability found; two owner decisions open",
-    "code-review": "pass"
-  },
-  "production": {
-    "deploy:verify": "pending",
-    "security:csp:edge": "pending"
+    "first round": "three reviews; every finding fixed or declined with a reason",
+    "second round": "refused the erasure tool; both findings fixed and tested against the code of the old versions"
   },
   "notCovered": [
-    "touch feel, tap highlight, safe areas and browser bar colour on a real phone",
-    "CAIXA accepting the daily refresh"
+    "touch feel, tap highlight and safe areas on a real phone",
+    "the erasure request through the Cloudflare API"
   ]
 }

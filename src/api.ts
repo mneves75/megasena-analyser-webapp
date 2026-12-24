@@ -1,7 +1,7 @@
 /** The public JSON API: the same facts the pages show, read-only. */
 import { Hono, type Context } from 'hono';
 import {
-  archiveIndex, archiveState, drawPage, draws, FIRST_YEAR, megaDaVirada, numberPage, numbersIndex, sitemap, yearPage,
+  archiveIndex, archiveState, drawPage, draws, FIRST_YEAR, megaDaVirada, numberPage, numbersIndex, sitemap, yearPage, type Archive,
 } from './archive';
 import { version } from '../package.json';
 import { dashboard, frequencies, isPeriod, patterns, sections, summary, trends } from './stats';
@@ -24,20 +24,25 @@ export interface ApiEnv {
 export const fail = (c: Context, status: 400 | 404 | 405 | 500, error: string) => c.json({ success: false, error }, status);
 
 /** A whole number written the usual way, within bounds; otherwise `null`. */
-export function integer(value: string, min: number, max: number): number | null {
+export function integer(value: string, min = 1, max = Infinity): number | null {
   const parsed = /^[1-9]\d*$/.test(value) ? Number(value) : Number.NaN;
   return parsed >= min && parsed <= max ? parsed : null;
+}
+
+/** The facts of the page with this number. */
+function readPage(c: Context, wanted: number | null, facts: (archive: Archive, wanted: number) => object | null) {
+  if (wanted === null) return fail(c, 400, INVALID);
+  const page = facts(draws, wanted);
+  return page ? c.json(page) : fail(c, 404, 'Nenhum sorteio encontrado.');
 }
 
 function readDraws(c: Context) {
   const { year, contest, view } = c.req.query();
   if ([year, contest, view].filter((value) => value !== undefined).length > 1) return fail(c, 400, INVALID);
-  if (view !== undefined) return view === 'mega-da-virada' ? c.json(megaDaVirada(draws)) : fail(c, 400, INVALID);
-  if (year === undefined && contest === undefined) return c.json(archiveIndex(draws));
-  const wanted = year === undefined ? integer(contest!, 1, LAST_CONTEST) : integer(year, FIRST_YEAR, LAST_YEAR);
-  if (wanted === null) return fail(c, 400, INVALID);
-  const page = year === undefined ? drawPage(draws, wanted) : yearPage(draws, wanted);
-  return page ? c.json(page) : fail(c, 404, 'Nenhum sorteio encontrado.');
+  if (year !== undefined) return readPage(c, integer(year, FIRST_YEAR, LAST_YEAR), yearPage);
+  if (contest !== undefined) return readPage(c, integer(contest, 1, LAST_CONTEST), drawPage);
+  if (view === 'mega-da-virada') return c.json(megaDaVirada(draws));
+  return view === undefined ? c.json(archiveIndex(draws)) : fail(c, 400, INVALID);
 }
 
 function readNumbers(c: Context) {

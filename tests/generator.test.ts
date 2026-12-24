@@ -1,9 +1,8 @@
 /** Money in, bets out: nothing lost, nothing overspent, nothing repeated. */
 import { expect, test } from 'bun:test';
 import * as fc from 'fast-check';
-import { money } from '../src/format';
+import { money, NUMBERS } from '../src/format';
 import { generateBets, limits, parseBudget, price, type Mode, type Strategy } from '../src/generator';
-import { NUMBERS } from './arbitrary';
 
 const strategies = fc.constantFrom<Strategy[]>('balanced', 'hot', 'cold', 'random', 'fibonacci');
 const forms = fc.constantFrom<Mode[]>('optimized', 'simple', 'mixed', 'multiple').chain((mode) => {
@@ -13,6 +12,14 @@ const forms = fc.constantFrom<Mode[]>('optimized', 'simple', 'mixed', 'multiple'
   return fc.record({ mode: fc.constant(mode), strategy: strategies, budget });
 });
 const rankings = fc.shuffledSubarray(NUMBERS, { minLength: 60 });
+
+/** How many different bets of `size` numbers there are among `from`. */
+const combinations = (from: number, size: number): number => (size === 0 ? 1 : (combinations(from - 1, size - 1) * from) / size);
+
+/** The numbers each strategy takes from. */
+const ownNumbers = (strategy: Strategy, ranking: readonly number[]): readonly number[] => ({
+  balanced: NUMBERS, random: NUMBERS, hot: ranking.slice(0, 30), cold: ranking.slice(30), fibonacci: [1, 2, 3, 5, 8, 13, 21, 34, 55],
+})[strategy];
 
 test('bets never cost more than the budget, and no number or bet repeats', async () => {
   await fc.assert(fc.property(forms, rankings, (form, ranking) => {
@@ -30,18 +37,28 @@ test('bets never cost more than the budget, and no number or bet repeats', async
   }), { numRuns: 60 });
 });
 
-test('a bet follows its strategy until the strategy runs out of combinations', async () => {
+test('bets cover all they can of their strategy, and say when they had to take a number from outside', async () => {
   await fc.assert(fc.property(forms, rankings, (form, ranking) => {
-    const hot = new Set(ranking.slice(0, 30));
-    for (const { numbers, completed } of generateBets(form, ranking).slice(0, 5)) {
-      if (completed) continue;
-      const hotOnes = numbers.filter((number) => hot.has(number)).length;
-      if (form.strategy === 'hot') expect(hotOnes).toBe(numbers.length);
-      if (form.strategy === 'cold') expect(hotOnes).toBe(0);
-      if (form.strategy === 'balanced') expect(hotOnes).toBe(Math.ceil(numbers.length / 2));
-      if (form.strategy === 'fibonacci') expect(numbers.filter((number) => [1, 2, 3, 5, 8, 13, 21, 34, 55].includes(number))).toHaveLength(Math.min(9, numbers.length));
-    }
-  }), { numRuns: 40 });
+    const own = ownNumbers(form.strategy, ranking);
+    const bets = generateBets(form, ranking);
+    const room = bets.reduce((total, { numbers }) => total + numbers.length, 0);
+    expect(new Set(bets.flatMap(({ numbers }) => numbers)).intersection(new Set(own)).size).toBe(Math.min(own.length, room));
+
+    bets.forEach(({ numbers, completed }, index) => {
+      const outside = numbers.filter((number) => !own.includes(number)).length;
+      expect(completed).toBe(outside > 0);
+      // It stays in the strategy while new bets are easy to find there. After that one number from outside
+      // is enough for thousands, unless the bet is larger than the strategy.
+      const isEasy = index < combinations(own.length, numbers.length) / 4;
+      expect(outside).toBeLessThanOrEqual(isEasy ? 0 : Math.max(1, numbers.length - own.length));
+      const half = numbers.length / 2;
+      if (form.strategy === 'balanced') expect([Math.floor(half), Math.ceil(half)]).toContain(numbers.filter((number) => ranking.indexOf(number) < 30).length);
+    });
+  }), {
+    numRuns: 60,
+    // Six bets of seven and three of six just cover the sixty numbers, if the halves take turns with the seventh.
+    examples: [[{ mode: 'optimized', strategy: 'balanced', budget: 27_000 }, [...NUMBERS]]],
+  });
 });
 
 /** Every way to spend `units` or less on bets of these sizes, the plain way. */
@@ -53,23 +70,23 @@ function* waysToSpend(units: number, sizes: readonly number[]): Generator<number
   }
 }
 
-/** First cover the most numbers, then spend the most, then make the fewest bets, then the largest. */
-function worth(sizes: readonly number[]) {
+/** First cover the most numbers of the strategy, then spend the most, then make the fewest bets, then the largest. */
+function worth(sizes: readonly number[], own: number) {
   const total = sizes.reduce((sum, size) => sum + size, 0);
-  return [Math.min(60, total), sizes.reduce((sum, size) => sum + price(size), 0), -sizes.length, total];
+  return [Math.min(own, total), sizes.reduce((sum, size) => sum + price(size), 0), -sizes.length, total];
 }
 const isBetter = (a: readonly number[], b: readonly number[]) => (a.map((value, index) => value - b[index]!).find((difference) => difference !== 0) ?? 0) > 0;
 
-test('the optimized division is the best of all possible ones', async () => {
-  await fc.assert(fc.property(fc.integer({ min: 1, max: 60 }), (units) => {
-    let best = worth([]);
-    for (const sizes of waysToSpend(units, [6, 7, 8, 9])) {
-      const candidate = worth(sizes);
-      if (isBetter(candidate, best)) best = candidate;
-    }
-    const bets = generateBets({ budget: units * price(6) + 599, strategy: 'random', mode: 'optimized' }, NUMBERS);
-    expect(worth(bets.map(({ numbers }) => numbers.length))).toEqual(best);
-  }), { numRuns: 30 });
+test.each<Strategy>(['fibonacci', 'hot', 'random'])('the optimized division is the best of all possible ones for %s', (strategy) => {
+  const own = ownNumbers(strategy, NUMBERS).length;
+  // A bet of ten numbers costs more than any of these budgets.
+  const ways = Map.groupBy(waysToSpend(100, [6, 7, 8, 9]), (sizes) => sizes.reduce((sum, size) => sum + price(size), 0) / price(6));
+  let best = worth([], own);
+  for (let units = 1; units <= 100; units++) {
+    for (const candidate of ways.get(units)!.map((sizes) => worth(sizes, own))) if (isBetter(candidate, best)) best = candidate;
+    const bets = generateBets({ budget: units * price(6) + 599, strategy, mode: 'optimized' }, NUMBERS);
+    expect([units, ...worth(bets.map(({ numbers }) => numbers.length), own)]).toEqual([units, ...best]);
+  }
 });
 
 test('a budget is read however a Brazilian writes it, and nothing else is', async () => {
@@ -78,6 +95,7 @@ test('a budget is read however a Brazilian writes it, and nothing else is', asyn
     const plain = full.replace(/^R\$\s/, '');
     for (const text of [full, plain, plain.replaceAll('.', ''), (cents / 100).toFixed(2), ` ${plain} `, `R$${plain}`]) expect([text, parseBudget(text)]).toEqual([text, cents]);
     expect(parseBudget(String(Math.floor(cents / 100)))).toBe(cents - (cents % 100));
+    expect(parseBudget(plain.slice(0, -1))).toBe(cents - (cents % 10));
   }), { numRuns: 100 });
   for (const text of ['', ' ', 'R$', 'abc', '-5', '+5', '1e3', '0x10', '5,123', '1,234.56', '12.34.567', '1.23,4', '10,00,00', '５', '10 20', 'NaN', 'Infinity']) expect([text, parseBudget(text)]).toEqual([text, null]);
 });

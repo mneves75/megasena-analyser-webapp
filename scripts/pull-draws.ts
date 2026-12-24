@@ -24,45 +24,46 @@ const HEADERS = {
   'Sec-Fetch-Dest': 'empty',
 };
 
-type Json = Record<string, unknown>;
+/** The fields of an answer, whatever it is: a text or `null` has none. */
+const fields = (value: unknown): Record<string, unknown> => Object(value);
 
-/** The line of the archive for `contest`. Any other answer, or an incomplete one, is an error. */
-export function toLine(answer: unknown, contest: number): string {
-  const draw = Object(answer) as Json;
-  const must = (holds: boolean, what: string) => {
-    if (!holds) throw new Error(`Concurso ${contest}: a resposta da CAIXA tem ${what}.`);
+/** The draw after `previous`. An answer about another one, or an incomplete one, is an error. */
+export function toDraw(answer: unknown, previous: Pick<Draw, 'contestNumber' | 'drawDate'>): Draw {
+  const draw = fields(answer);
+  const contestNumber = previous.contestNumber + 1;
+  const must: (holds: boolean, what: string) => asserts holds = (holds, what) => {
+    if (!holds) throw new Error(`Concurso ${contestNumber}: a resposta da CAIXA tem ${what}.`);
   };
   /** Nothing and zero are both how CAIXA says that it has no figure. */
   const amount = (value: unknown, name: string) => {
     must(Number.isFinite(value ?? 0) && Number(value ?? 0) >= 0, `${name} inválido`);
     return Number(value ?? 0) || null;
   };
+  const tier = (level: number): Tier => {
+    const { numeroDeGanhadores: winners, valorPremio } = fields([draw['listaRateioPremio']].flat().find((candidate) => fields(candidate)['faixa'] === level));
+    const prize = amount(valorPremio, `prêmio da faixa ${level}`) ?? 0;
+    must(typeof winners === 'number' && Number.isInteger(winners) && winners >= 0 && (winners > 0) === (prize > 0), `rateio incoerente na faixa ${level}`);
+    return { winners, prize };
+  };
 
-  must(draw['numero'] === contest, 'outro concurso');
-  const day = String(draw['dataApuracao']).split('/').toReversed().join('-');
-  must(isDay(day), 'data inválida');
+  must(draw['numero'] === contestNumber, 'outro concurso');
+  const drawDate = String(draw['dataApuracao']).split('/').toReversed().join('-');
+  must(isDay(drawDate) && drawDate > previous.drawDate && Date.parse(drawDate) <= Date.now(), 'data que não existe, fora de ordem ou futura');
 
   const numbers = [draw['listaDezenas']].flat().map((entry) => Number(/^\d+$/.exec(String(entry))?.[0])).toSorted((a, b) => a - b);
   must(numbers.length === 6 && numbers.every((number, index) => number > (numbers[index - 1] ?? 0) && number <= 60), 'dezenas inválidas');
 
-  const tiers = [1, 2, 3].map((level) => {
-    const tier = ([draw['listaRateioPremio']].flat() as (Json | null | undefined)[]).find((candidate) => candidate?.['faixa'] === level);
-    const winners = tier?.['numeroDeGanhadores'] as number;
-    const prize = amount(tier?.['valorPremio'], `prêmio da faixa ${level}`) ?? 0;
-    must(Number.isInteger(winners) && winners >= 0 && (winners > 0) === (prize > 0), `rateio incoerente na faixa ${level}`);
-    return { winners, prize };
-  }) as [Tier, Tier, Tier];
-  const [sena, quina, quadra] = tiers;
+  const [sena, quina, quadra] = [tier(1), tier(2), tier(3)];
   // Thousands of bets get four numbers right in every contest, so none means that the prizes are not out yet.
   must(quadra.winners > 0, 'o rateio ainda incompleto');
   must(draw['acumulado'] === (sena.winners === 0), 'acúmulo que contradiz o número de ganhadores');
 
-  return JSON.stringify({
-    contestNumber: contest, drawDate: day, numbers, sena, quina, quadra, accumulated: sena.winners === 0,
+  return {
+    contestNumber, drawDate, numbers, sena, quina, quadra, accumulated: sena.winners === 0,
     accumulatedValue: amount(draw['valorAcumuladoProximoConcurso'], 'valor acumulado'),
     nextEstimatedPrize: amount(draw['valorEstimadoProximoConcurso'], 'valor estimado'),
     totalCollection: amount(draw['valorArrecadado'], 'valor arrecadado'),
-  } satisfies Draw);
+  };
 }
 
 async function read(path: string): Promise<unknown> {
@@ -73,13 +74,15 @@ async function read(path: string): Promise<unknown> {
 }
 
 if (import.meta.main) {
-  const { numero: latest } = await read('') as Json;
+  const { numero: latest } = fields(await read(''));
   if (!Number.isInteger(latest)) throw new Error('A CAIXA não informou o último concurso.');
-  for (let contest = draws.length + 1; contest <= Number(latest); contest++) {
+  let last = draws.at(-1)!;
+  while (last.contestNumber < Number(latest)) {
     // oxlint-disable-next-line no-await-in-loop -- one request at a time, a second apart
-    const line = toLine(await read(`/${contest}`), contest);
+    last = toDraw(await read(`/${last.contestNumber + 1}`), last);
+    const line = JSON.stringify(last);
     appendFileSync(`${import.meta.dirname}/../data/draws.jsonl`, `${line}\n`);
     console.log(line);
   }
-  console.log(`O arquivo vai até o concurso ${Math.max(draws.length, Number(latest))}.`);
+  console.log(`O arquivo vai até o concurso ${last.contestNumber}.`);
 }

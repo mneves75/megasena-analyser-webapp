@@ -1,7 +1,7 @@
 /** Every address of the site. Each answer is built from the archive when it is asked for; nothing is stored. */
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { api, fail, integer, type ApiEnv } from './api';
-import { drawPage, draws, FIRST_YEAR } from './archive';
+import { drawPage, draws } from './archive';
 import { primaryDomain, redirectDomains } from './domains.json';
 import { Document, ORIGIN, SPECULATION, type Inline, type Page } from './page';
 import { aboutPage } from './pages/about';
@@ -105,8 +105,9 @@ const revalidate: MiddlewareHandler<AppEnv> = async (c, next) => {
   const { headers, status } = c.res;
   if (!headers.has('Cache-Control')) headers.set('Cache-Control', 'no-cache, no-transform');
   if (!c.env.BUILD_ID || status !== 200 || headers.get('Cache-Control') === 'no-store') return;
-  const version = `W/"${c.env.BUILD_ID}"`;
-  headers.set('ETag', version);
+  const version = `"${c.env.BUILD_ID}"`;
+  // Weak, because the same answer leaves compressed or not. The visitor may send it back either way.
+  headers.set('ETag', `W/${version}`);
   if (c.req.header('If-None-Match')?.includes(version)) c.res = new Response(null, { status: 304, headers });
 };
 
@@ -114,8 +115,9 @@ const revalidate: MiddlewareHandler<AppEnv> = async (c, next) => {
 const compress: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
   const { headers } = c.res;
-  if (!c.res.body || headers.get('Content-Type')?.startsWith('image/')) return;
+  if (headers.get('Content-Type')?.startsWith('image/')) return;
   headers.set('Vary', 'Accept-Encoding');
+  if (!c.res.body) return;
   // Cloudflare rewrites the visitor's own header, and keeps it here.
   const { cf } = c.req.raw as Request & { cf?: { clientAcceptEncoding?: string } };
   const accepted = cf?.clientAcceptEncoding ?? c.req.header('Accept-Encoding');
@@ -124,7 +126,7 @@ const compress: MiddlewareHandler<AppEnv> = async (c, next) => {
 };
 
 /** The number in the address, or 0, which no page has. */
-const from = (c: Context, name: string, min: number, max: number) => integer(c.req.param(name) ?? '', min, max) ?? 0;
+const from = (c: Context, name: string) => integer(c.req.param(name) ?? '') ?? 0;
 
 export async function createApp(inline: Inline) {
   const app = new Hono<AppEnv>();
@@ -141,10 +143,10 @@ export async function createApp(inline: Inline) {
 
   app.get('/', (c) => show(c, homePage(draws)));
   app.get('/resultados', (c) => show(c, resultsPage(draws)));
-  app.get('/resultados/:year', (c) => show(c, yearPage(draws, from(c, 'year', FIRST_YEAR, 9999))));
-  app.get('/concurso/:contest', (c) => show(c, contestPage(draws, from(c, 'contest', 1, draws.length))));
+  app.get('/resultados/:year', (c) => show(c, yearPage(draws, from(c, 'year'))));
+  app.get('/concurso/:contest', (c) => show(c, contestPage(draws, from(c, 'contest'))));
   app.get('/numeros', (c) => show(c, numbersPage(draws)));
-  app.get('/numeros/:number', (c) => show(c, numberPage(draws, from(c, 'number', 1, 60))));
+  app.get('/numeros/:number', (c) => show(c, numberPage(draws, from(c, 'number'))));
   app.get('/mega-da-virada', (c) => show(c, viradaPage(draws)));
   app.get('/dashboard', (c) => show(c, dashboardPage(draws)));
   app.get('/dashboard/statistics', (c) => show(c, statisticsPage(draws)));
@@ -156,7 +158,7 @@ export async function createApp(inline: Inline) {
 
   app.get('/concurso/:contest/twitter-image', (c) => redirect(c, `/concurso/${c.req.param('contest')}/opengraph-image`));
   app.get('/concurso/:contest/opengraph-image', async (c) => {
-    const page = drawPage(draws, from(c, 'contest', 1, draws.length));
+    const page = drawPage(draws, from(c, 'contest'));
     if (!page) return c.notFound();
     const atlas = await c.env.ASSETS.fetch(new Request(new URL('/og-atlas.png', c.req.url)));
     c.header('Cache-Control', 'public, max-age=604800, no-transform');

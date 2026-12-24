@@ -10,7 +10,7 @@ import { chromium, type BrowserContextOptions, type Page } from 'playwright';
 import { verify } from '../../scripts/verify-live';
 import { draws } from '../../src/archive';
 import { PAGES } from '../pages';
-import { serve } from './serve';
+import { configuration, serve } from './serve';
 
 /** Every page is seen in both sizes and in both sets of colours, but not in all four pairs. */
 const DEVICES = {
@@ -31,9 +31,15 @@ const base = (await server.ready).href.slice(0, -1);
 const browser = await chromium.launch({ ...process.env['CI'] && { channel: 'chrome' }, ignoreDefaultArgs: ['--hide-scrollbars'] });
 afterAll(() => Promise.all([browser.close(), server.dispose()]));
 
-/** What a page saw of itself. It is kept on `window`, where the tests read it. */
+/** What a page saw of itself. */
 interface Seen { shifts: string[]; paper: string; copied: string }
-type Watched = typeof window & { seen: Seen };
+declare global {
+  interface Window { seen: Seen; axe: typeof axe }
+}
+interface LayoutShift extends PerformanceEntry {
+  value: number;
+  sources: { node: Node | null; previousRect: DOMRect; currentRect: DOMRect }[];
+}
 
 /** Runs in every page before anything else. */
 function watch(device: Device): void {
@@ -48,7 +54,7 @@ function watch(device: Device): void {
     return element ? `${element.tagName.toLowerCase()} "${element.textContent.trim().slice(0, 30)}"` : 'something removed';
   };
   new PerformanceObserver((list) => {
-    for (const { value, sources } of list.getEntries() as (PerformanceEntry & { value: number; sources: { node: Node | null; previousRect: DOMRect; currentRect: DOMRect }[] })[]) {
+    for (const { value, sources } of list.getEntries().filter((entry): entry is LayoutShift => entry.entryType === 'layout-shift')) {
       // A text on the right side grows to the left when a packet ended inside it. Then the box is where it was.
       if (sources.length > 0 && sources.every(({ previousRect, currentRect }) => JSON.stringify(previousRect) === JSON.stringify(currentRect))) continue;
       seen.shifts.push(`${value.toFixed(4)} ${sources.map(({ node }) => name(node)).join(', ')}`);
@@ -63,9 +69,17 @@ function watch(device: Device): void {
   Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text: string) => { seen.copied = text; } } });
 }
 
+/** What moved since this was last asked. */
+const shifts = (page: Page) => page.evaluate(async () => {
+  for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
+  return window.seen.shifts.splice(0);
+});
+
 /** A new visitor. `trouble` is all that went wrong until it is asked for: errors, requests to other sites, and things that moved. */
 async function arrive(device: Device, { slow = false, ...options }: BrowserContextOptions & { slow?: boolean } = {}) {
   const context = await browser.newContext({ ...DEVICES[device], locale: 'pt-BR', reducedMotion: 'reduce', ...options });
+  // Just under the limit of a test, to have it say what did not happen.
+  context.setDefaultTimeout(50_000);
   await context.addInitScript(watch, device);
   const page = await context.newPage();
   const complaints: string[] = [];
@@ -82,10 +96,7 @@ async function arrive(device: Device, { slow = false, ...options }: BrowserConte
     await network.send('Network.setCacheDisabled', { cacheDisabled: true });
     await network.send('Network.emulateNetworkConditions', SLOW);
   }
-  const trouble = async () => [...complaints.splice(0), ...await page.evaluate(async () => {
-    for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
-    return (window as Watched).seen.shifts.splice(0);
-  })];
+  const trouble = async () => [...complaints.splice(0), ...await shifts(page)];
   return { page, trouble, [Symbol.asyncDispose]: () => context.close() };
 }
 
@@ -102,30 +113,30 @@ const looking: Record<Device, Awaited<ReturnType<typeof arrive>>[]> = { phone: [
 async function inaccessible(page: Page): Promise<string[]> {
   await page.evaluate(axe.source);
   return page.evaluate(async () => {
-    const { violations } = await (window as unknown as { axe: typeof axe }).axe.run(document, {
+    const { violations } = await window.axe.run(document, {
       runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'], resultTypes: ['violations'],
     });
     return violations.map(({ id, nodes }) => `${id}: ${nodes.slice(0, 3).map(({ target, any }) => `${target.join(' ')} ${any[0]?.message ?? ''}`).join(' | ')}`);
   });
 }
 
-/** The font only has the characters the headings needed when it was cut (scripts/font.py). */
+/** The font only has the characters the headings needed when it was cut (scripts/font.py). One it lacks looks as if the font were not there. */
 const lettersMissing = (page: Page) => page.evaluate(async () => {
   document.fonts.add(await new FontFace('Cut', 'url(/fonts/archivo-1.woff2)', { weight: '600' }).load());
   const pen = document.createElement('canvas').getContext('2d')!;
-  const width = (letter: string, fallback: string) => {
-    pen.font = `600 100px Cut, ${fallback}`;
+  const width = (letter: string, family: string) => {
+    pen.font = `600 100px ${family}`;
     return pen.measureText(letter).width;
   };
   const display = [...document.querySelectorAll('body *')].filter((element) => getComputedStyle(element).fontFamily.startsWith('Archivo'));
   const letters = new Set(display.flatMap((element) => [...element.childNodes].flatMap((node) => (node instanceof Text ? node.data.split('') : []))));
-  return [...letters].filter((letter) => letter.trim() && width(letter, 'monospace') !== width(letter, 'serif')).join('');
+  return [...letters].filter((letter) => letter.trim() && width(letter, 'Cut, monospace') === width(letter, 'monospace')).join('');
 });
 
 /**
- * A page is painted while it arrives, cut wherever a packet ended. This takes the finished page apart
- * from its end, and names what was not yet where the whole page has it. Words inside a line are left
- * out, as their paragraph may still wrap. The generator's tool only shows up whole.
+ * A browser paints a page while it arrives, cut wherever a packet ended. This takes the finished page
+ * apart from its end, and names what was not yet where the whole page has it. Words inside a line are left
+ * out, as their paragraph may still wrap. The generator's tool shows up whole, once its script is there.
  */
 const movesWhileArriving = (page: Page) => page.evaluate(() => {
   const place = (element: Element) => {
@@ -144,26 +155,37 @@ const movesWhileArriving = (page: Page) => page.evaluate(() => {
       if (then.visible && distance > 1) moved.set(name, Math.max(distance, moved.get(name) ?? 0));
     }
   };
+  const tool = document.getElementById('tool');
   const every = Math.ceil(whole.length / 60);
   let ends = 0;
   const takeApart = (parent: Element) => {
     if (ends++ % every === 0) compare();
     for (const node of [...parent.childNodes].toReversed()) {
-      if (node instanceof Element && node.id !== 'tool') takeApart(node);
+      if (node instanceof Element && node !== tool) takeApart(node);
       node.remove();
+      if (tool && parent === tool.parentElement && node instanceof HTMLScriptElement) {
+        tool.hidden = true;
+        compare();
+      }
     }
   };
   takeApart(document.body);
   return [...moved].map(([name, distance]) => `${name} by ${Math.round(distance)}px`);
 });
 
-/** What does not fit: boxes past the edge of the screen, and words that leave their block. What scrolls in its own place may do both. */
+/**
+ * What does not fit: boxes past the edge of the screen, and words that leave their block. What scrolls
+ * in its own place may do both. All has to fit in a wide font, too: some systems have one, and it stands
+ * in for ours when that comes too late.
+ */
 const spills = (page: Page) => page.evaluate(() => {
   const nearest = (element: Element, is: (style: CSSStyleDeclaration) => boolean): Element | null =>
     is(getComputedStyle(element)) ? element : element.parentElement && nearest(element.parentElement, is);
+  /** The page itself always counts as one that scrolls. */
+  const scrolls = (element: Element) => nearest(element, ({ overflowX }) => overflowX === 'auto')?.matches('body *');
   const words = document.createRange();
-  return [...document.body.querySelectorAll('*')].filter((element) => {
-    if (!element.checkVisibility() || element.closest('caption, svg, select') || nearest(element, ({ overflowX }) => overflowX === 'auto')) return false;
+  const leaves = (element: Element) => {
+    if (!element.checkVisibility() || element.closest('caption, svg, select') || scrolls(element)) return false;
     const block = nearest(element, ({ display }) => display !== 'inline')!.getBoundingClientRect();
     return block.right > document.documentElement.clientWidth + 1 || [...element.childNodes].some((node) => {
       if (!(node instanceof Text) || !node.data.trim()) return false;
@@ -171,8 +193,20 @@ const spills = (page: Page) => page.evaluate(() => {
       const { left, right } = words.getBoundingClientRect();
       return left < block.left - 1 || right > block.right + 1;
     });
-  }).map((element) => `${element.tagName.toLowerCase()} "${element.textContent.trim().slice(0, 30)}"`);
+  };
+  const { style } = document.body;
+  const found = ['', 'Verdana'].flatMap((font) => {
+    style.fontFamily = font;
+    style.setProperty('--display', font);
+    return [...document.body.querySelectorAll('*')].filter(leaves).map((element) => `${element.tagName.toLowerCase()} "${element.textContent.trim().slice(0, 30)}" ${font}`.trim());
+  });
+  style.cssText = '';
+  return found;
 });
+
+/** Headings that never show, because nothing follows them (src/styles.css). */
+const hiddenHeadings = (page: Page) => page.evaluate(() => [...document.querySelectorAll('h1, h2, h3')]
+  .filter((heading) => getComputedStyle(heading).visibility === 'hidden').map((heading) => heading.textContent));
 
 test.concurrent.each([...PAGES, NO_PAGE].flatMap((path) => BOTH.map((device) => [path, device] as const)))('%s holds still, fits and reads well on a %s', async (path, device) => {
   const visitor = looking[device].pop() ?? await arrive(device, { slow: true });
@@ -180,6 +214,7 @@ test.concurrent.each([...PAGES, NO_PAGE].flatMap((path) => BOTH.map((device) => 
   await page.goto(base + path);
   expect(await trouble()).toEqual([]);
   expect(await inaccessible(page)).toEqual([]);
+  expect(await hiddenHeadings(page)).toEqual([]);
   expect(await spills(page)).toEqual([]);
   if (device === 'phone') {
     expect(await lettersMissing(page)).toBe('');
@@ -194,6 +229,36 @@ test.concurrent.each([...PAGES, NO_PAGE].flatMap((path) => BOTH.map((device) => 
   looking[device].push(visitor);
 });
 
+test.concurrent.each(BOTH)('on a %s, a heading stays where it is when a packet ended inside it', async (device) => {
+  const painted = Promise.withResolvers<void>();
+  using halting = Bun.serve({
+    port: 0,
+    fetch: async ({ url }) => {
+      const answer = await fetch(base + new URL(url).pathname);
+      if (!answer.headers.get('Content-Type')!.startsWith('text/html')) return answer;
+      const page = await answer.text();
+      const start = page.indexOf('<h1>');
+      // With this much of it there, the heading would break into other lines, in our font and in the one that stands in.
+      const cut = Math.round(start + (page.indexOf('</h1>') - start) * 0.6);
+      return new Response(new ReadableStream({
+        async start(controller) {
+          controller.enqueue(page.slice(0, cut));
+          await painted.promise;
+          controller.enqueue(page.slice(cut));
+          controller.close();
+        },
+      }), { headers: { 'Content-Type': 'text/html' } });
+    },
+  });
+  await using visitor = await arrive(device);
+  await visitor.page.goto(new URL('/concurso/3099', halting.url).href, { waitUntil: 'commit' });
+  await visitor.page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint').length > 0);
+  await shifts(visitor.page);
+  painted.resolve();
+  await visitor.page.waitForLoadState();
+  expect(await shifts(visitor.page)).toEqual([]);
+});
+
 test.concurrent('every page is one small answer', async () => {
   const sizes = await Promise.all(PAGES.map(async (path) => {
     const answer = await fetch(base + path, { headers: { 'Accept-Encoding': 'br' }, decompress: false });
@@ -201,6 +266,10 @@ test.concurrent('every page is one small answer', async () => {
   }));
   console.log(sizes.map(([path, bytes]) => `${path.padEnd(24)}${String(bytes).padStart(6)} bytes`).join('\n'));
   expect(sizes.filter(([, bytes]) => bytes > LARGEST_PAGE)).toEqual([]);
+});
+
+test('Cloudflare is told to record failures and no visit, as the privacy policy says', () => {
+  expect(configuration().observability).toEqual({ redactQueryString: true, logs: { enabled: true, invocationLogs: false } });
 });
 
 test.concurrent('the check of a release passes here, and notices a script added on the way', async () => {
@@ -253,7 +322,7 @@ test.concurrent('the colours a visitor picks are there from the first frame of t
 
   const other = await page.context().newPage();
   await other.goto(`${base}/numeros`);
-  expect(await other.evaluate(() => (window as Watched).seen.paper)).toBe(DARK);
+  expect(await other.evaluate(() => window.seen.paper)).toBe(DARK);
   await other.getByRole('button', { name: 'Alternar tema' }).click();
   expect(await paper(other)).toBe(LIGHT);
   await page.waitForFunction((colour) => getComputedStyle(document.body).backgroundColor === colour, LIGHT);
@@ -310,6 +379,13 @@ test.concurrent('the phone menu opens over the page and closes every way it shou
   await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
   expect(await menu.isVisible()).toBe(false);
   expect(await trouble()).toEqual([]);
+
+  // Turned on its side, a tablet has room for the links in the header, and nothing may stay open over the page.
+  await button.click();
+  await page.setViewportSize(DEVICES.desktop.viewport);
+  await page.getByRole('button', { name: 'Alternar tema' }).click();
+  expect(await paper(page)).toBe(DARK);
+  await page.setViewportSize(DEVICES.phone.viewport);
 
   await button.click();
   await menu.getByRole('link', { name: 'Resultados' }).click();
@@ -374,6 +450,17 @@ const shown = (page: Page) => page.evaluate(() => {
   };
 });
 
+/** The figures that are wider or narrower than others with as many digits: what follows them would move when they change. */
+const uneven = (page: Page) => page.evaluate(() => {
+  const words = document.createRange();
+  const width = (element: Element) => {
+    words.selectNodeContents(element);
+    return Math.round(words.getBoundingClientRect().width * 10);
+  };
+  const alike = Map.groupBy(document.querySelectorAll('#tool :is(.six, dd, small)'), ({ textContent }) => textContent.replaceAll(/\d/g, '0'));
+  return [...alike].filter(([, elements]) => new Set(elements.map(width)).size > 1).map(([pattern]) => pattern);
+});
+
 /** Where the form and the summary beside it stand on the page. The figures in it line up on their right. */
 const places = (page: Page) => page.evaluate(() => [...document.querySelectorAll('#tool .pair :not(option)')].map((element) => {
   const { left, right, top, bottom } = element.getBoundingClientRect();
@@ -394,12 +481,13 @@ test.concurrent.each(BOTH)('the generator answers every form with bets that add 
     expect([...new Set(bets.flat())].toSorted((a, b) => a - b)).toEqual(struck);
     expect(covered).toBe(`${struck.length} de 60`);
     expect(await places(page)).toEqual(still);
+    expect(await uneven(page)).toEqual([]);
     return bets;
   };
 
   await check(5000);
   await budget.click();
-  await page.waitForFunction(() => (document.activeElement as HTMLInputElement).selectionStart === 0);
+  await page.waitForFunction(() => document.querySelector<HTMLInputElement>('input:focus')?.selectionStart === 0);
   await page.keyboard.type('70');
   await check(7000);
   for (const preset of await page.getByRole('group', { name: 'Valores rápidos' }).getByRole('button').all()) {
@@ -417,7 +505,7 @@ test.concurrent.each(BOTH)('the generator answers every form with bets that add 
   expect(page.url()).toEndWith('/dashboard/generator');
 
   for (const list of await page.getByRole('combobox').all()) {
-    for (const { value } of await list.locator('option').evaluateAll((options) => (options as HTMLOptionElement[]).map((option) => ({ value: option.value })))) {
+    for (const value of await list.locator('option').evaluateAll((options: HTMLOptionElement[]) => options.map((option) => option.value))) {
       await list.selectOption(value);
       await check(50_000);
     }
@@ -459,7 +547,7 @@ test.concurrent('an amount outside the limits is explained and changes nothing',
 test.concurrent('bets can be copied, one or all', async () => {
   await using visitor = await visit('phone', '/dashboard/generator');
   const { page } = visitor;
-  const copied = () => page.evaluate(() => (window as Watched).seen.copied);
+  const copied = () => page.evaluate(() => window.seen.copied);
   // Only `runFor` moves this clock, however slow the machine is.
   await page.clock.install({ time: 0 });
   await page.clock.pauseAt(60_000);

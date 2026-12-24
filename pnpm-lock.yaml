@@ -205,8 +205,8 @@ importers:
         specifier: 1.3.0
         version: 1.3.0(@types/node@26.6.12)
       everystate:
-        specifier: 0.4.13
-        version: 0.4.13
+        specifier: 0.4.14
+        version: 0.4.14
       fast-check:
         specifier: 5.0.1
         version: 5.0.1
@@ -906,8 +906,8 @@ packages:
   error-stack-parser-es@1.0.5:
     resolution: {integrity: sha512-5qucVt2XcuGMcEGgWI7i+yZpmpByQ8J1lHhcL7PwqCwu9FPP3VUXzT4ltHe5i2z9dePwEHcDVOAfSnHsOlCXRA==}
 
-  everystate@0.4.13:
-    resolution: {integrity: sha512-yiQPcuIoo/0uVSvGiDmjPpFXn484dM75xV+LqkUbIXKPAzjrlALsVSIY2zlgB/C1zd5rPBBveocSyaWt20SfhQ==}
+  everystate@0.4.14:
+    resolution: {integrity: sha512-07sRsvgqiZ4KF5SpLXKbVFQG8BtcVTozHFx+lrtWSlVcgeKFBwHvaCiAEKNI2zkCDWHgoaVosLytC+WtxQ5nkQ==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -1635,7 +1635,7 @@ snapshots:
 
   error-stack-parser-es@1.0.5: {}
 
-  everystate@0.4.13: {}
+  everystate@0.4.14: {}
 
   fast-check@5.0.1:
     dependencies:

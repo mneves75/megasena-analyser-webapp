@@ -1,6 +1,6 @@
 /** What the site tells machines: `/sitemap.xml` for search engines, `/llms.txt` for language models. */
 import { sitemap, years, type Archive } from './archive';
-import { contests, date, dezenas, senaOutcome } from './format';
+import { contests, date, dezenas, NUMBERS, senaOutcome } from './format';
 import { NAME, url } from './page';
 
 export function sitemapXml(archive: Archive): string {
@@ -10,7 +10,7 @@ export function sitemapXml(archive: Archive): string {
     ['/mega-da-virada', megaDaViradaLastModified],
     ...['/dashboard/generator', '/about', '/terms', '/privacy', '/privacy/direitos'].map((path): [string] => [path]),
     ...yearPages.map(({ year, lastModified }): [string, string] => [`/resultados/${year}`, lastModified]),
-    ...Array.from({ length: 60 }, (_, index): [string, string] => [`/numeros/${index + 1}`, lastDrawDate]),
+    ...NUMBERS.map((number): [string, string] => [`/numeros/${number}`, lastDrawDate]),
     ...draws.map(({ contestNumber, lastModified }): [string, string] => [`/concurso/${contestNumber}`, lastModified]).toReversed(),
   ];
   const items = entries.map(([path, lastModified]) => (

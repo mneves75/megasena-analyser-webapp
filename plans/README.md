@@ -1,42 +1,23 @@
-# Plans — audit improve (deep), 2026-07-15
+# Plans
 
-Escritos contra commit `9d5417f` (working tree contém redesign 2026 não commitado — os planos NÃO tocam nos arquivos do redesign: `components/site-header.tsx`, `app/layout.tsx`, `app/page.tsx`, `app/dashboard/**/page.tsx`, `components/statistics/section-nav.tsx`, `components/generator/*`).
+- [009: Serve the site from its own archive](009-site-from-its-own-archive.md): the design of version 3, with what was measured before it.
 
-## Ordem de execução e dependências
+Plans 001 to 008 described code that version 3 deleted. They are in the git history.
 
-| # | Plano | Findings | Depende de | Status |
-|---|-------|----------|------------|--------|
-| 001 | [iso-draw-dates](001-iso-draw-dates.md) | CORRECTNESS-01/02/03 (HIGH) | — | DONE |
-| 002 | [pair-frequency-ingestion](002-pair-frequency-ingestion.md) | PERF-04 / correctness (HIGH) | — | DONE |
-| 003 | [statistics-cache-by-contest](003-statistics-cache-by-contest.md) | PERF-01 (HIGH) + SECURITY-01 (MED) | 004, 005 (cachear DEPOIS de otimizar evita cachear resultados de código que vai mudar; ordem inversa funciona mas re-testa) | DONE |
-| 004 | [compute-once-analytics](004-compute-once-analytics.md) | PERF-02 (HIGH) | — | DONE |
-| 005 | [group-by-aggregations](005-group-by-aggregations.md) | PERF-03 (HIGH) | 002 (o rebuild de pares muda de lugar antes de otimizar getNumberFrequency) | DONE |
+## Considered and refused
 
-Ordem recomendada: **001 → 002 → 004 → 005 → 003**.
+Each was measured or looked up first. If the reason no longer holds, it is worth asking again.
 
-Executor: um único agente em sequência (os planos compartilham arquivos: `server.ts`, `lib/analytics/*`, `scripts/pull-draws.ts` — não paralelizar).
-
-## Gates globais (após cada plano)
-
-```
-bun run lint && bun run typecheck && bun run test -- --run
-```
-
-Após o conjunto: `bun run build` e `bun run db:migrate` + verificações SQL de cada plano.
-
-## Considerados e rejeitados / deferidos (não re-auditar)
-
-- **SECURITY-02** (health expõe versão/último concurso): aceitável manter — dados públicos por design, deploy:verify depende disso.
-- **DEBT-01** (classe base para engines), **DEBT-02** (server.ts monolítico), **DEBT-03** (duplicação de formatação), **DEBT-05** (InMemoryDatabase cresce por prefixo): custo/benefício ruim agora; re-avaliar após 003-005.
-- **DEPS-02/03** (major bumps não críticos): sem vulnerabilidade; adiar.
-- **TESTS-02/04** (coverage de app/ e charts): coberto por E2E por decisão documentada em vitest.config.ts.
-- **TESTS-05/06/07** (quick-wins: isActivePath, asserts do DP, fake timers) e **DX-02** (hook pre-commit gitleaks versionado): executados por subagent separado nesta sessão (não são planos — mudanças pequenas e independentes de testes/tooling).
-- **DIRECTION-01..04**: roadmap de produto, não defeitos — registrados no relatório da auditoria, decisão do mantenedor.
-
-## Remediações de segurança posteriores
-
-- [006 — Supply chain do CI e ferramentas de segurança](006-security-supply-chain-remediation.md):
-  corrige o scan Codex Security validado no HEAD `0e425305` (1 Medium e 3 Low).
-- [007 — Auditoria adversarial de 2026-10-24](007-adversarial-audit-2026-10-24.md):
-  23 achados corrigidos na v1.18.0 e 5 pendências priorizadas (101–105). Re-avaliar
-  DEBT-02/DEBT-05 da lista acima: o emulador de SQL agora é a pendência 101.
+| Idea | Why not |
+| --- | --- |
+| Every page built ahead of time as a file | A page takes about 1 ms to build. More than 3,000 files would make every build and deploy slower, and a change of style changes them all |
+| UI SDK for the generator | Its form alone is 86 KB compressed. The whole generator page is 9 KB, with the browser's own lists, field and buttons |
+| Compression dictionaries | Save about 5 KB on a second page and no round trip, and make every start of the Worker slower |
+| The font inside the page | 6.7 KB more on every page to save one request on the first |
+| A cache in front of the pages | Would save that 1 ms and bring back the question of when a stored page is out of date |
+| A scheduled job in the Worker that asks CAIXA for new draws | CAIXA answers Cloudflare with HTTP 403. It would work from a machine CAIXA accepts, followed by a release |
+| Generator settings in the address | Would show the visitor's budget in the address and send it to the server |
+| Holding the first paint until the page is whole (`rel="expect"`) | Chrome 159 counts an element as there at its opening tag, so it still paints half a heading. Hiding a heading until something follows it works in every browser and holds nothing else back |
+| WebMCP attributes on the generator | Only in an origin trial of one browser |
+| Smooth scrolling between sections | Made each jump take 0.6 to 1.3 s |
+| A scheduled job that asks `/api/health`, in case the cleanup alarm of the old records is lost | Every release asks it, and the alarm is planned before anything that can fail |

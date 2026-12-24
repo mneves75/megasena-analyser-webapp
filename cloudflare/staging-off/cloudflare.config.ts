@@ -1,5 +1,5 @@
 import { bindings, defineConfig, defineWorker, exports } from 'cf/config';
-import siteDomains from '../../lib/site-domains.json' with { type: 'json' };
+import domains from '../../src/domains.json' with { type: 'json' };
 
 export default defineConfig(({ mode }) => {
   if (mode !== 'staging-off') throw new Error('Use somente o modo staging-off nesta unidade.');
@@ -10,13 +10,12 @@ export default defineConfig(({ mode }) => {
     accountId,
     worker: defineWorker({
       name: 'megasena-analyser-staging',
-      domains: [`staging.${siteDomains.primaryDomain}`],
+      domains: [`staging.${domains.primaryDomain}`],
       entrypoint: './worker.ts',
       compatibilityDate: '2026-10-02',
       env: { IP_HASH_SECRET: bindings.secret() },
       exports: { MegaSenaData: exports.durableObject({ state: 'deleted' }) },
       triggers: [],
-      observability: { enabled: true },
     }),
   };
 });

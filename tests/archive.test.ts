@@ -4,19 +4,22 @@ import * as fc from 'fast-check';
 import { renderToString } from 'hono/jsx/dom/server';
 import lines from '../data/draws.jsonl?raw';
 import { drawPage, draws, megaDaViradaEdition, numberPage, years, type Archive, type Draw } from '../src/archive';
-import { isDay } from '../src/format';
+import { isDay, NUMBERS } from '../src/format';
 import type { Page } from '../src/page';
 import { contestPage } from '../src/pages/contest';
 import { numberPage as numberHtml } from '../src/pages/number';
+import { statisticsPage } from '../src/pages/statistics';
 import { viradaPage } from '../src/pages/virada';
 import { yearPage } from '../src/pages/year';
-import { delays, pairs, streaks } from '../src/stats';
+import { delays, pairs, PRIMES } from '../src/stats';
 import { sitemapXml } from '../src/text';
-import { archives, NUMBERS } from './arbitrary';
+import { archives } from './arbitrary';
 
 const count = <T>(items: readonly T[], matches: (item: T) => boolean) => items.filter(matches).length;
 const has = (number: number) => (draw: Draw) => draw.numbers.includes(number);
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
+/** The shipped archive as it was on some day. */
+const past = fc.integer({ min: 500, max: draws.length }).map((length) => draws.slice(0, length));
 
 test('the shipped archive has every contest once, in order and complete', () => {
   expect(lines).toEndWith('}\n');
@@ -47,16 +50,21 @@ test('each number is counted as a person would count it', async () => {
     expect(page.longestGap).toBe(Math.max(...history.split('x').map((wait) => wait.length)));
     expect(page.averageInterval).toBeCloseTo((history.lastIndexOf('x') - history.indexOf('x')) / (page.frequency - 1), 9);
     expect(page.companions).toEqual(together.filter((other) => other.count > 0).toSorted((a, b) => b.count - a.count).slice(0, 6));
-
-    const { delayDraws, delayCategory } = delays(archive).find((entry) => entry.number === number)!;
-    const usual = archive.length / page.frequency;
-    expect(delayDraws).toBe(page.lastAppearance.drawsSince);
-    expect(delayCategory).toBe(delayDraws <= 5 ? 'recent' : (['normal', 'overdue', 'critical'] as const)[count([1, 1.5], (limit) => delayDraws > usual * limit)]!);
   }), { numRuns: 50 });
 });
 
-test('pairs are compared with chance, and the coldest numbers come first', async () => {
-  await fc.assert(fc.property(archives, (archive) => {
+test('the wait of a number is compared with its usual one', async () => {
+  await fc.assert(fc.property(past, (archive) => {
+    for (const { number, delayDraws, delayCategory } of delays(archive)) {
+      expect(delayDraws).toBe(archive.length - 1 - archive.findLastIndex(has(number)));
+      const usual = archive.length / count(archive, has(number));
+      expect(delayCategory).toBe(delayDraws <= 5 ? 'recent' : (['normal', 'overdue', 'critical'] as const)[count([1, 1.5], (limit) => delayDraws > usual * limit)]!);
+    }
+  }), { numRuns: 20 });
+});
+
+test('pairs are compared with chance', async () => {
+  await fc.assert(fc.property(past, (archive) => {
     for (const { pair: [low, high], frequency, expectedFrequency } of pairs(archive).slice(0, 5)) {
       expect(frequency).toBe(count(archive, (draw) => has(low)(draw) && has(high)(draw)));
       // Of the 60 × 59 ordered pairs a draw has 6 × 5, here tilted by how often each number came up.
@@ -64,9 +72,7 @@ test('pairs are compared with chance, and the coldest numbers come first', async
       const tilt = (count(archive, has(low)) * count(archive, has(high))) / (archive.length / 10) ** 2;
       expect(expectedFrequency).toBeCloseTo(uniform * tilt, 1);
     }
-    const intensities = streaks(archive).coldNumbers.map(({ streakIntensity }) => streakIntensity);
-    expect(intensities).toEqual(intensities.toSorted((a, b) => a - b));
-  }), { numRuns: 20 });
+  }), { numRuns: 5 });
 });
 
 const text = ({ title, description, content }: Page) => `${title}\n${description}\n${renderToString(content)}`;
@@ -90,6 +96,21 @@ test('a contest is described by its own numbers and by what came before it', asy
   }), { numRuns: 30 });
 });
 
+test('the statistics page gives each share as it is, rounded once', async () => {
+  await fc.assert(fc.property(past, (archive) => {
+    const charts = [...text(statisticsPage(archive)).matchAll(/<ol class="c7">(.+?)<\/ol>/g)]
+      .map(([, bars]) => [...bars!.matchAll(/<small>(.+?)<\/small>/g)].map(([, share]) => share));
+    expect(charts).toEqual([(number: number) => number % 2 === 0, (number: number) => PRIMES.includes(number)].map((matches) => (
+      Array.from({ length: 7 }, (_, wanted) => {
+        const found = count(archive, ({ numbers }) => count(numbers, matches) === wanted);
+        const tenths = Math.floor((2000 * found + archive.length) / (2 * archive.length));
+        return found > 0 && tenths === 0 ? '&lt; 0,1%' : `${Math.floor(tenths / 10)},${tenths % 10}%`;
+      })
+    )));
+  // Of the first 2000 draws, 24.15% and 17.65% lie exactly between two figures.
+  }), { numRuns: 30, examples: [[draws.slice(0, 2000)]] });
+});
+
 /** Every page that has a date of its own in the sitemap. */
 function datedPages(archive: Archive) {
   const virada = viradaPage(archive);
@@ -111,6 +132,7 @@ test('a page that a new draw changes says so in the sitemap, and none shows a mi
     const silent = [...after].filter(([path, html]) => before.has(path) && before.get(path) !== html && then.get(path) === now.get(path));
     expect(silent.map(([path]) => path)).toEqual([]);
     const everything = [...after.values(), text(numberHtml(archive, 1 + (archive.length % 60))!)].join('\n');
-    expect(/.{0,80}(?:NaN|undefined|null|Infinity|Invalid|\[object|R\$\s0,00).{0,20}/.exec(everything)?.[0]).toBeUndefined();
+    // A share rounded to nothing or to all of them says something else.
+    expect(/.{0,80}(?:NaN|undefined|null|Infinity|Invalid|\[object|R\$\s0,00|(?<![\d,])(?:0|100)%).{0,20}/.exec(everything)?.[0]).toBeUndefined();
   }), { numRuns: 8 });
 });

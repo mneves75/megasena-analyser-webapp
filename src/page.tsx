@@ -1,12 +1,12 @@
 /** The frame around every page: what browsers and search engines read first, the header and the footer. */
+import { raw } from 'hono/html';
 import type { Child } from 'hono/jsx';
 import { version } from '../package.json';
 import { primaryDomain } from './domains.json';
+import { Links, type Link } from './ui';
 
 export const NAME = 'Mega-Sena Analyzer';
 export const ORIGIN = `https://${primaryDomain}`;
-
-type Link = readonly [name: string, path: string];
 
 /** A finished page. `path` is its one public address; an error page has none. */
 export interface Page {
@@ -141,7 +141,7 @@ const Trail = ({ links }: { links: readonly Link[] }) => (
 
 const Footer = () => (
   <footer>
-    <nav class="links" aria-label="Rodapé">{FOOTER.map(([name, path]) => <a href={path}>{name}</a>)}</nav>
+    <Links label="Rodapé" links={FOOTER} />
     <p>
       <strong>Jogo responsável.</strong> Apostas em loterias são proibidas para menores de 18&nbsp;anos (ECA, art.&nbsp;81).
       Se o jogo virou um problema, ligue para o CVV no <a href="tel:188">188</a> (24h, gratuito) ou procure{' '}
@@ -160,19 +160,22 @@ const Footer = () => (
 export function Document({ page, inline }: { page: Page; inline: Inline }) {
   const links = trail(page);
   return (
-    <html lang="pt-BR">
-      <Head page={page} inline={inline} />
-      <body>
-        <a class="skip" href="#main">Pular para o conteúdo</a>
-        <Header page={page} />
-        <main id="main" tabindex={-1}>
-          {links.length > 2 && <Trail links={links} />}
-          {page.content}
-        </main>
-        <Footer />
-        <script dangerouslySetInnerHTML={{ __html: inline.script }} />
-        <script type="speculationrules" dangerouslySetInnerHTML={{ __html: SPECULATION }} />
-      </body>
-    </html>
+    <>
+      {raw('<!doctype html>')}
+      <html lang="pt-BR">
+        <Head page={page} inline={inline} />
+        <body>
+          <a class="skip" href="#main">Pular para o conteúdo</a>
+          <Header page={page} />
+          <main id="main" tabindex={-1}>
+            {links.length > 2 && <Trail links={links} />}
+            {page.content}
+          </main>
+          <Footer />
+          <script dangerouslySetInnerHTML={{ __html: inline.script }} />
+          <script type="speculationrules" dangerouslySetInnerHTML={{ __html: SPECULATION }} />
+        </body>
+      </html>
+    </>
   );
 }

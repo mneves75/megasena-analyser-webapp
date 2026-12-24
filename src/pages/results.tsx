@@ -65,9 +65,9 @@ export function resultsPage(archive: Archive): Page {
           <p class="source">Abaixo de cada ano, o primeiro e o último concurso.</p>
         </Section>
         <Links label="Mais resultados" links={[
-          ['/mega-da-virada', 'Todas as edições da Mega da Virada'],
-          ['/numeros', 'Frequência de cada número'],
-          ['/dashboard/statistics', 'Estatísticas detalhadas'],
+          ['Todas as edições da Mega da Virada', '/mega-da-virada'],
+          ['Frequência de cada número', '/numeros'],
+          ['Estatísticas detalhadas', '/dashboard/statistics'],
         ]} />
         <Note />
       </>

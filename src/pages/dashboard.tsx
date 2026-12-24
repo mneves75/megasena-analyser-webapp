@@ -44,7 +44,7 @@ export function dashboardPage(archive: Archive): Page {
             <Ranking
               rows={streaks(archive).hotNumbers}
               value={(row) => row.streakIntensity}
-              detail={(row) => `${plural(row.recentOccurrences, 'saída', 'saídas')} · ${fixed(row.streakIntensity, 1)}× a média`}
+              detail={(row) => `${plural(row.recentOccurrences, 'saída', 'saídas')} · ${fixed(row.streakIntensity, 2)}× a média`}
             />
             <p class="source">Comparação com a média histórica da própria dezena.</p>
           </Section>
@@ -53,9 +53,9 @@ export function dashboardPage(archive: Archive): Page {
           </Section>
         </div>
         <Links label="Mais dados" links={[
-          ['/dashboard/statistics', 'Estatísticas detalhadas'],
-          ['/numeros', 'Frequência de cada número'],
-          ['/resultados', 'Arquivo de resultados'],
+          ['Estatísticas detalhadas', '/dashboard/statistics'],
+          ['Frequência de cada número', '/numeros'],
+          ['Arquivo de resultados', '/resultados'],
         ]} />
         <Note />
       </>

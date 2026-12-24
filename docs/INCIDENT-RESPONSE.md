@@ -1,170 +1,101 @@
-# Plano de Resposta a Incidente — Mega-Sena Analyzer
+# Plano de resposta a incidentes
 
-**Última atualização:** 2026-12-23
-**Aplicabilidade:** todo evento de segurança envolvendo dados pessoais (Art. 48 LGPD) ou continuidade do serviço.
+**Última atualização:** 2026-12-24. Vale para qualquer evento que atinja dados pessoais (LGPD, Art. 48) ou tire o site do ar.
 
----
+## 1. Gravidade
 
-## 1. Definições
+| Nível | Exemplos | Primeira resposta |
+| --- | --- | --- |
+| Crítico | Acesso indevido confirmado aos registros antigos, página adulterada, site fora do ar por mais de 1 h | Até 1 h |
+| Alto | Credencial da Cloudflare ou do GitHub exposta, `IP_HASH_SECRET` exposto, falha que permitiria ler os registros antigos | Até 4 h |
+| Médio | A limpeza dos registros antigos parou, resultado errado publicado | Até 24 h |
+| Baixo | Página lenta, resultado atrasado | Até 72 h |
 
-Incidente é qualquer evento que afete confidencialidade, integridade ou disponibilidade dos dados tratados pelo controlador. Incidente de segurança com dados pessoais é aquele que cause ou possa causar risco ou dano relevante aos titulares.
+## 2. Quem faz o quê
 
-### Classificação de severidade
+- **Encarregado** (`privacidade@megasena-analyzer.com.br`): classifica, decide e faz as comunicações à ANPD e aos titulares.
+- **Responsável técnico:** contém, corrige e recupera.
+- **Operadores** ([LGPD-COMPLIANCE.md](LGPD-COMPLIANCE.md#3-agentes), seção 3): acionados pelo suporte de cada um.
 
-| Nível | Critério | SLA de resposta inicial |
-|-------|----------|--------------------------|
-| Crítico | Comprometimento confirmado de dados, indisponibilidade total > 1 h, RCE/SQLi/SSRF explorada | Imediato (até 1 h) |
-| Alto | Tentativa séria de exploração, vazamento de configuração, falha que permitiria acesso a dado pseudonimizado | Até 4 h |
-| Médio | Falha sem impacto direto a titulares (ex.: regressão de retenção, log incompleto) | Até 24 h |
-| Baixo | Anomalia operacional sem impacto a dados (ex.: degradação temporária de cache) | Até 72 h |
+## 3. Passo a passo
 
----
+### Registrar (primeira hora)
 
-## 2. Equipe
+Abra um registro privado `INC-AAAAMMDD-NN`, fora do Git, com o alerta original, a hora, quem percebeu e a gravidade. Toda decisão seguinte entra nele, com hora.
 
-| Papel | Responsabilidade |
-|-------|------------------|
-| Encarregado (DPO) | Coordena classificação, notificação à ANPD e aos titulares; canal `privacidade@megasena-analyzer.com.br` |
-| Responsável técnico do projeto | Lidera contenção, erradicação, recuperação |
-| Operadores externos (seção 3 de [LGPD-COMPLIANCE.md](LGPD-COMPLIANCE.md)) | Acionados conforme contrato |
+### Conter (até 24 h)
 
----
+1. Isole o que foi atingido: revogue a credencial, [volte à versão anterior](DEPLOY.md#publicar-uma-versão) ou bloqueie a origem na borda.
+2. Se os registros antigos podem ter sido atingidos, guarde uma [cópia do banco](DEPLOY.md#registros-das-versões-1-e-2) em local privado. Exporte também os Workers Logs do período, que só têm as falhas do site: a Cloudflare os apaga em 7 dias.
+3. Pare os deploys até a causa ser corrigida.
 
-## 3. Fluxo passo-a-passo
+#### Dispositivo perdido ou credencial exposta
 
-### Fase 1 — Detecção (T0 a T0+1 h)
+Vale para qualquer aparelho com acesso de produção e para qualquer credencial que apareceu em log, commit, captura de tela ou conversa.
 
-1. Registrar o alerta original (logs, monitoração, denúncia externa).
-2. Atribuir um ID de incidente: `INC-YYYYMMDD-NN`.
-3. Classificar severidade (ver tabela acima).
-4. Abrir registro privado: `INC-YYYYMMDD-NN.md` (não commitar em branch pública).
+1. Bloqueie e apague o aparelho pelo serviço de localização do fabricante.
+2. **Cloudflare:** encerre a sessão do `cf` e revogue os tokens ligados ao aparelho ou à credencial. Crie substitutos depois, com o menor escopo possível.
+3. **GitHub:** revogue sessões, tokens, chaves SSH e chaves de assinatura.
+4. **`IP_HASH_SECRET`:** trocar o valor não protege nada, porque os registros antigos foram calculados com o valor exposto, e ainda impede de localizar os de um titular. O que reduz o risco é eliminar os registros antes do prazo: decisão do encarregado. A exposição é critério de comunicação (seção 4).
+5. Rode `bun run deploy:verify` e reveja os logs de auditoria da Cloudflare e do GitHub desde a última atividade reconhecida: logins, tokens, deploys, segredos, DNS e membros.
 
-### Fase 2 — Contenção (T0+0 a T0+24 h)
+Todo aparelho com acesso de produção usa disco criptografado e bloqueio automático de tela.
 
-1. Isolar a superfície: revogar credenciais, bloquear endpoint, desligar componente.
-2. Snapshot forense do banco inteiro, incluindo `log_events` e `audit_logs`, para um arquivo privado fora do Git:
-   ```bash
-   bun x cf durable-objects export --worker megasena-analyser --class MegaSenaData --name megasena --output <arquivo privado>
-   ```
-   Exporte também os Workers Logs do período antes que expirem no provedor.
-3. Congelar deploys até erradicação.
+#### Cliente abusivo
 
-#### Dispositivo perdido ou credencial vazada
+O site não conhece visitantes nem limita requisições. O bloqueio é feito na borda da Cloudflare, por uma regra WAF que consulta uma lista de IPs. As duas são criadas **antes** de um incidente:
 
-Vale para qualquer computador ou celular com acesso de produção e para qualquer credencial exposta (em log, commit, captura de tela ou conversa).
-
-1. Dispositivo perdido ou roubado: bloquear e apagar remotamente pelo serviço de localização do fabricante.
-2. Cloudflare: encerrar a sessão OAuth do `cf` e revogar os tokens de API ligados ao dispositivo ou à credencial. Criar substitutos só depois, com o menor escopo necessário.
-3. GitHub: revogar as sessões, os tokens pessoais e as chaves SSH e de assinatura do dispositivo.
-4. `IP_HASH_SECRET`, se puder ter vazado: gerar um valor aleatório novo com pelo menos 32 caracteres e trocá-lo em staging e em produção com `cf workers secrets update IP_HASH_SECRET --mode staging` e depois `--mode production`, na raiz do projeto. O valor nunca vai na linha de comando nem em log. A troca cria uma nova versão do Worker. Pseudônimos e chaves de rate limit anteriores deixam de correlacionar com os novos. O comprometimento desse segredo é critério de notificação (seção 4).
-5. Depois de cada troca, confirmar que a nova versão atende 100% do tráfego, que `/api/health` responde e que `bun run deploy:verify` passa.
-6. Revisar os logs de auditoria da conta Cloudflare e do GitHub desde a última atividade legítima conhecida: logins, tokens criados, deploys, segredos, DNS e membros. Registrar o resultado no registro privado do incidente.
-
-Prevenção: todo dispositivo com acesso de produção usa criptografia de disco e bloqueio automático de tela.
-
-#### Cliente abusivo (tráfego que custa CPU ou derruba a cota)
-
-O app não tem contas, então não existe banimento dentro dele. O bloqueio é feito na borda da Cloudflare, com uma lista de IPs referenciada por uma regra WAF. A lista e a regra são criadas **antes** do incidente, para que banir alguém seja apenas incluir uma entrada.
-
-Preparação (uma vez):
-
-1. Dashboard → **Configurations** da conta → **Lists** → **Create new list**, do tipo IP. Nome sugerido: `megasena_blocklist`.
-2. Na zona do domínio canônico: **Security** → **WAF** → **Custom rules**, uma regra com a expressão `ip.src in $megasena_blocklist` e a ação **Block**. A regra fica sempre ativa; com a lista vazia, ela não afeta ninguém.
+1. Na conta: **Configurations** → **Lists** → **Create new list**, do tipo IP, com o nome `megasena_blocklist`.
+2. Na zona do domínio principal: **Security** → **WAF** → **Custom rules**, com a expressão `ip.src in $megasena_blocklist` e a ação **Block**. Com a lista vazia, a regra não afeta ninguém.
 
 Durante o incidente:
 
-1. Identificar a origem em **Security** → **Events** da zona, a partir dos 429 da regra de rate limit ou do pico de requisições. Por desenho, os logs do app guardam só o pseudônimo (`client_id_hash`), nunca o IP.
-2. Incluir a entrada em **Lists** → `megasena_blocklist` → **Add items**, com descrição `INC-YYYYMMDD-NN, até AAAA-MM-DD`. O app agrupa IPv6 por /64, então bloqueie o prefixo /64 inteiro (a lista aceita CIDR IPv6 de /12 a /128). Um IPv4 de operadora móvel pode ser compartilhado por muitos usuários (CGNAT): nesse caso, prefira uma regra separada com **Managed Challenge** a um Block.
-3. Confirmar o efeito em **Security** → **Events**: as requisições daquela origem devem aparecer como bloqueadas.
-4. Registrar no registro privado do incidente: a entrada, o motivo, quem bloqueou e a data de remoção. Remover a entrada nessa data.
+1. Ache a origem em **Security** → **Events** ou **Analytics** da zona.
+2. Inclua-a na lista, com a descrição `INC-AAAAMMDD-NN, até AAAA-MM-DD`. Em IPv6, bloqueie o prefixo `/64` inteiro. Um IPv4 de operadora móvel pode ser de muita gente ao mesmo tempo: prefira **Managed Challenge** numa regra separada.
+3. Confirme o bloqueio em **Security** → **Events** e retire a entrada na data marcada.
 
-Referência: Cloudflare, [Custom lists](https://developers.cloudflare.com/waf/tools/lists/custom-lists/) e [Create a list in the dashboard](https://developers.cloudflare.com/waf/tools/lists/create-dashboard/), acesso em 2026-10-31.
+Referência: Cloudflare, [Custom lists](https://developers.cloudflare.com/waf/tools/lists/custom-lists/) e [Create a list in the dashboard](https://developers.cloudflare.com/waf/tools/lists/create-dashboard/).
 
-### Fase 3 — Erradicação (T0+24 h a T0+72 h)
+### Corrigir (até 72 h)
 
-1. Identificar causa raiz com análise estruturada (cinco-porquês).
-2. Aplicar correção mínima e reversível.
-3. Validar localmente com `bun run gate`.
-4. Code review obrigatório, mesmo em hot-fix.
+1. Ache a causa, não só o sintoma.
+2. Faça a menor correção que a resolve, com um teste que falha sem ela.
+3. Rode `bun run gate` e peça revisão, mesmo com pressa.
 
-### Fase 4 — Recuperação (T0+72 h em diante)
+### Recuperar
 
-1. Deploy controlado.
-2. `bun run deploy:verify` deve retornar a versão correta no `/api/health`.
-3. Monitorar 24 h com observabilidade ativa.
+Publique, rode `bun run deploy:verify` e acompanhe por 24 horas.
 
-### Fase 5 — Notificação à ANPD (Art. 48, §1º LGPD)
+### Comunicar à ANPD e aos titulares
 
-Quando o incidente envolver dado pessoal com risco ou dano relevante:
+1. O encarregado é avisado em até 24 horas da confirmação.
+2. Havendo risco ou dano relevante aos titulares, a ANPD e os titulares são avisados em até **3 dias úteis** do conhecimento de que dados pessoais foram atingidos, salvo regra específica. Isso não depende da gravidade da seção 1. Fonte: [ANPD, comunicação de incidentes](https://www.gov.br/anpd/pt-br/canais_atendimento/agente-de-tratamento/comunicado-de-incidente-de-seguranca-cis).
+3. A comunicação à ANPD vai pelo peticionamento eletrônico em `gov.br/anpd` e diz: a natureza dos dados, os titulares envolvidos, as medidas de proteção que existiam, os riscos, o motivo de uma eventual demora e o que foi ou será feito.
+4. Aos titulares, publique um aviso em `/privacy` em linguagem simples, com o que cada um pode fazer. Não há contato individual, porque o site não tem cadastro.
 
-1. Comunicar internamente o encarregado em até 24 h após confirmação.
-2. Quando a obrigação de comunicação for aplicável, notificar a ANPD e os titulares afetados em até **3 dias úteis**, contados do conhecimento pelo controlador de que o incidente afetou dados pessoais, ressalvadas as regras específicas aplicáveis. A obrigação não depende apenas da severidade interna Alta/Crítica. Fonte: [orientação da ANPD sobre comunicação de incidentes](https://www.gov.br/anpd/pt-br/canais_atendimento/agente-de-tratamento/comunicado-de-incidente-de-seguranca-cis).
-3. Conteúdo mínimo da notificação (Art. 48, §1º):
-   - Descrição da natureza dos dados afetados.
-   - Informações sobre os titulares envolvidos.
-   - Indicação das medidas técnicas e de segurança utilizadas para a proteção dos dados.
-   - Riscos relacionados ao incidente.
-   - Motivos da demora, no caso de a comunicação não ter sido imediata.
-   - Medidas que foram ou serão adotadas para reverter ou mitigar os efeitos do prejuízo.
-4. Canal oficial: peticionamento eletrônico no portal `gov.br/anpd`.
+### Encerrar (até 30 dias)
 
-### Fase 6 — Comunicação aos titulares
+Publique o relato da seção 5, corrija este plano e a política no que for preciso e dê prazo a cada ação que ficou.
 
-Quando o incidente puder gerar risco ou dano relevante aos titulares, comunicar no mesmo prazo indicado na fase 5:
+## 4. Quando comunicar
 
-1. Publicar aviso público no site (página /privacy ou banner do site).
-2. Linguagem clara, sem termos técnicos opacos.
-3. Indicar passos recomendados ao titular (ex.: limpar `localStorage`, monitorar conta).
-4. Manter histórico do aviso em `docs/INCIDENT-RESPONSE.md`.
+**Sim**, se houver pelo menos um destes:
 
-### Fase 7 — Pós-incidente (até T0+30 dias)
+- alguém não autorizado leu os registros antigos, no banco ou numa cópia;
+- `IP_HASH_SECRET` foi exposto enquanto esses registros existem;
+- uma credencial da Cloudflare, ou de outro operador que guarde cópias, foi usada por terceiro;
+- o canal de privacidade ficou mais de 24 horas sem poder atender um pedido.
 
-1. Post-mortem público sem dados sensíveis (em `docs/postmortems/INC-YYYYMMDD-NN.md`).
-2. Ações corretivas com prazo no roadmap.
-3. Atualização deste plano e da Política de Privacidade quando aplicável.
+**Não**, se foi só uma falha de aparência, uma tentativa sem sucesso ou uma vulnerabilidade relatada e corrigida antes de qualquer uso.
 
----
+Se houver indício de que a Cloudflare ou outro operador foi atingido, abra também um chamado no suporte dele.
 
-## 4. Critérios de notificação à ANPD
+## 5. Relato público
 
-Notificar quando houver pelo menos uma das condições:
+Vai para `docs/postmortems/INC-AAAAMMDD-NN.md` e tem, nesta ordem: situação e gravidade; início, detecção, contenção e fim, em UTC; resumo em linguagem simples; linha do tempo; impacto (dados pessoais atingidos, titulares, tempo fora do ar, comunicações feitas, com data e protocolo); causa; ações, com responsável e prazo; o que funcionou, o que não funcionou e o que mudou.
 
-- Vazamento de dado pseudonimizado para terceiro não autorizado.
-- Indisponibilidade prolongada (> 24 h) que impeça o exercício de direitos do titular.
-- Comprometimento da chave `IP_HASH_SECRET` (rotação obrigatória + nova janela de salt).
-- Acesso não autorizado ao banco SQLite do Durable Object ou a uma cópia dele.
-- Comprometimento de credencial da Cloudflare ou de outro operador que guarde cópias dos registros.
+Nunca leva segredos, credenciais, hashes completos nem endereços com autenticação.
 
-Não notificar quando:
+## 6. Treino
 
-- Apenas falha de UX sem impacto a dados.
-- Tentativa bloqueada por rate limit / CSP / CORS sem sucesso.
-- Vulnerabilidade reportada via security researcher e corrigida antes de qualquer exploração.
-
----
-
-## 5. Comunicação fora do projeto
-
-| Destinatário | Quando | Canal |
-|--------------|--------|-------|
-| ANPD | Quando houver risco ou dano relevante aos titulares, no prazo da fase 5 | Peticionamento eletrônico no `gov.br/anpd` |
-| Titulares afetados | Quando houver risco ou dano relevante, no mesmo prazo da fase 5 | Banner no site + nota em `/privacy` |
-| Cloudflare | Quando houver indício de comprometimento do Worker, do Durable Object, de TLS, DNS ou WAF | Painel Cloudflare e ticket de suporte |
-| Outro operador que guarde cópias dos registros | Quando houver indício de comprometimento da infraestrutura dele | Canal de suporte do operador |
-
----
-
-## 6. Pós-mortem público
-
-Modelo em `docs/INCIDENT-RESPONSE-TEMPLATE.md`. O pós-mortem público:
-
-- Não contém valores de segredos, credenciais, hashes íntegros nem URLs autenticadas.
-- Contém: linha do tempo, causa raiz, impacto resumido, ações corretivas, lições aprendidas.
-- É publicado no repositório dentro de 30 dias após a recuperação.
-
----
-
-## 7. Treinamento e simulação
-
-- Tabletop exercise anual com cenário sintético (sem dados reais).
-- Revisão deste documento após cada exercício ou incidente real.
+Uma simulação por ano, com um caso inventado e sem dados reais, e uma revisão deste plano depois dela ou de um incidente.

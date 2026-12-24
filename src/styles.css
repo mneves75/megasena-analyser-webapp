@@ -22,6 +22,8 @@
   --plate: light-dark(#096072, #0b3a45);
   --plate-soft: light-dark(#bcd5db, #a5c3ca);
   --disc: light-dark(#fff, #eaeeef);
+  --on-disc: #0b3a45;
+  --veil: rgb(0 0 0 / 0.3);
   --bad: light-dark(#b3261e, #ffb4ab);
   --display: Archivo, system-ui, sans-serif;
   --side: max(1rem, env(safe-area-inset-left), env(safe-area-inset-right), (100% - 72rem) / 2);
@@ -47,6 +49,8 @@ body {
 td { overflow-wrap: normal; }
 
 h1, h2, h3, .brand { font-family: var(--display); font-weight: 600; text-wrap: balance; }
+/* Balanced lines depend on all the words, and a packet can end between them. So a heading shows once something follows it. `:last-child` does not say so while the parent is still arriving. */
+:is(h1, h2, h3):not(:has(+ *)) { visibility: hidden; }
 h1 { font-size: clamp(1.875rem, 1.4rem + 2.2vw, 2.875rem); line-height: 1.08; letter-spacing: -0.01em; }
 h1 span { white-space: nowrap; }
 h2 { font-size: 1.375rem; line-height: 1.25; }
@@ -85,7 +89,7 @@ button, summary { user-select: none; -webkit-user-select: none; }
   #menu { position: absolute; inset: 3.5rem 0 auto; width: auto; margin: 0; padding: 0.5rem var(--side) 1rem; background: var(--sheet); border-bottom: 1px solid var(--line); }
   #menu a { display: block; padding-block: 0.75rem; font-size: 1.125rem; }
   #menu a + a { border-top: 1px solid var(--line); }
-  #menu::backdrop { background: rgb(0 0 0 / 0.3); }
+  #menu::backdrop { background: var(--veil); }
 }
 @media (width >= 60rem) {
   .top { grid-template-columns: auto 1fr 2.75rem; column-gap: 2rem; }
@@ -140,10 +144,10 @@ summary { margin-left: 1.125rem; padding-block: 0.875rem; font-weight: 600; list
 
 /* The sixty numbers */
 
-.field { display: grid; grid-template-columns: repeat(10, 1fr); padding: clamp(0.5rem, 2.5cqi, 1.25rem); border-radius: 0.5rem; background: var(--plate); color: var(--plate-soft); font: 600 clamp(0.875rem, 0.6rem + 1vw, 1.25rem)/1 var(--display); font-variant-numeric: tabular-nums; }
+.field { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); padding: clamp(0.5rem, 2.5cqi, 1.25rem); border-radius: 0.5rem; background: var(--plate); color: var(--plate-soft); font: 600 clamp(0.875rem, 0.6rem + 1vw, 1.25rem)/1 var(--display); font-variant-numeric: tabular-nums; }
 .field li { aspect-ratio: 1; display: grid; place-content: stretch; place-items: center; border: 2px solid var(--plate); border-radius: 50%; }
 .field a { display: grid; place-content: center; width: 100%; height: 100%; border-radius: 50%; color: inherit; text-decoration: none; }
-.field li:is(.struck, :has(a)) { background: var(--disc); color: #0b3a45; }
+.field li:is(.struck, :has(a)) { background: var(--disc); color: var(--on-disc); }
 .field .ring { box-shadow: inset 0 0 0 2px var(--disc); color: var(--disc); }
 .field :focus-visible { outline-color: var(--disc); }
 
@@ -260,10 +264,12 @@ label:has(:invalid:not(:focus)) small { color: var(--bad); font-weight: 600; }
 
 @media (width < 22rem) { table { font-size: 0.875rem; } }
 @media (width < 20rem) {
-  p { overflow-wrap: anywhere; }
+  p, dd { overflow-wrap: anywhere; }
+  h1 { font-size: min(1.875rem, 13vw); }
+  .facts dt + dd { font-size: min(1.25rem, 8vw); }
   .brand { font-size: 0.875rem; }
   .brand::before { content: none; }
-  .field { font-size: min(0.875rem, 5.4vw); }
+  .field { font-size: min(0.875rem, 4.8vw); }
   .heat { grid-template-columns: repeat(3, 1fr); }
   .table { overflow-x: auto; overscroll-behavior-x: contain; }
   .presets { grid-template-columns: 1fr 1fr; }

@@ -1,8 +1,8 @@
-/** `/privacy` and `/privacy/direitos`. `docs/PRIVACY.md` and `docs/LGPD-COMPLIANCE.md` say the same at length. */
+/** `/privacy` and `/privacy/direitos`: what the site promises. `docs/LGPD-COMPLIANCE.md` says how each promise is kept. */
 import { NAME, type Page } from '../page';
 
 const CHANNEL = 'privacidade@megasena-analyzer.com.br';
-const UPDATED = '23 de dezembro de 2026';
+const UPDATED = '24 de dezembro de 2026';
 
 const REQUEST = `Olá, em conformidade com o Art. 18 da LGPD, solicito o exercício do seguinte direito:
 [descreva o direito].
@@ -10,7 +10,6 @@ const REQUEST = `Olá, em conformidade com o Art. 18 da LGPD, solicito o exercí
 Dados para correlação:
 - Janela temporal aproximada: [DD/MM/AAAA a DD/MM/AAAA]
 - Endereço(s) IP usado(s) nesse período: [valor]
-- X-Request-Id (se houver): [valor]
 - Detalhes adicionais: [opcional]
 
 Atenciosamente,`;
@@ -22,15 +21,15 @@ const Channel = () => <a href={`mailto:${CHANNEL}`}>{CHANNEL}</a>;
 export const privacyPage = (): Page => ({
   path: '/privacy',
   title: `Política de Privacidade | ${NAME}`,
-  description: 'Política de privacidade do Mega-Sena Analyzer: o site não grava dados sobre a sua visita, não usa cookies e não tem analytics.',
+  description: 'Política de privacidade do Mega-Sena Analyzer: o site não grava quem o visita, não usa cookies e não mede audiência.',
   name: 'Política de privacidade',
   content: (
     <article class="prose">
       <h1>Política de Privacidade</h1>
       <p class="source">Última atualização: {UPDATED}</p>
       <p class="note">
-        <strong>Resumo: não gravamos nada sobre a sua visita.</strong> Sem cadastro, sem cookies e sem analytics. O gerador de
-        apostas funciona inteiro no seu navegador. A Cloudflare, que entrega o site, processa os dados técnicos da conexão.
+        <strong>Resumo: não gravamos quem visita o site.</strong> Sem cadastro, sem cookies e sem medição de
+        audiência. O gerador de apostas funciona inteiro no seu navegador. A Cloudflare, que entrega o site, processa os dados técnicos da conexão.
       </p>
 
       <h2>Controlador e Encarregado (DPO)</h2>
@@ -46,7 +45,7 @@ export const privacyPage = (): Page => ({
         <li>CPF, RG ou documentos</li>
         <li>Dados financeiros ou de pagamento</li>
         <li>Dados sensíveis (Art.&nbsp;5º, II: saúde, biometria, religião etc.)</li>
-        <li>Histórico de navegação para perfilização, publicidade ou analytics</li>
+        <li>Histórico de navegação para perfilização, publicidade ou medição de audiência</li>
         <li>Cookies ou pixels de terceiros</li>
         <li>O orçamento e as apostas do gerador, que não saem do seu navegador</li>
         <li>Dados de crianças ou adolescentes (uso restrito a maiores de 18&nbsp;anos)</li>
@@ -65,17 +64,21 @@ export const privacyPage = (): Page => ({
 
       <h2>3. Dados processados para entregar o site</h2>
       <p>
-        As páginas e a API não gravam endereço IP, identificador nem o que você consultou. Para entregar e proteger o site, a
-        Cloudflare processa os dados da conexão, como endereço IP, navegador e página pedida, e mantém registros técnicos por
-        até 7&nbsp;dias.
+        As páginas e a API não gravam endereço IP, identificador nem o que você consultou. A exceção é uma falha do site: o
+        endereço da página que falhou e o erro ficam registrados por até 7&nbsp;dias, para podermos corrigir.
+      </p>
+      <p>
+        Para entregar e proteger o site, a Cloudflare processa os dados da conexão, como endereço IP, navegador e página
+        pedida, conforme a <a href="https://www.cloudflare.com/privacypolicy/">política de privacidade dela</a>.
       </p>
       <p>Base legal: Art.&nbsp;7º, IX da LGPD, legítimo interesse do controlador na entrega e na segurança do serviço.</p>
 
       <h2>4. Registros antigos e eliminação</h2>
       <p>
-        Até a versão 2, a API gravava registros técnicos de segurança: um pseudônimo do IP (HMAC-SHA256 com salt trocado a
-        cada 30&nbsp;dias), o user-agent em até 120&nbsp;caracteres, rota, método, status, duração, um identificador da requisição e, no
-        gerador, o orçamento, o modo, a estratégia e o custo, nunca as dezenas. A versão 3 não grava mais nada disso.
+        Até a versão 2, a API gravava registros técnicos de segurança: um pseudônimo do IP (um HMAC-SHA256 diferente a cada
+        30&nbsp;dias ou, antes de 21&nbsp;de maio de 2026, um SHA-256 simples), a identificação do navegador em até
+        120&nbsp;caracteres, rota, método, status, duração, um identificador da requisição e, no gerador, o orçamento, o modo, a
+        estratégia e o custo, nunca as dezenas. A versão 3 não grava mais nada disso.
       </p>
       <p>
         Os registros antigos são eliminados no prazo em que já estavam: 30&nbsp;dias para os logs da aplicação e 400&nbsp;dias para a
@@ -171,7 +174,6 @@ export const rightsPage = (): Page => ({
       <ol>
         <li>Diga qual direito quer exercer.</li>
         <li>Informe o período aproximado e o endereço IP que você usava.</li>
-        <li>Se tiver, inclua o <code>X-Request-Id</code> de uma resposta da API.</li>
       </ol>
 
       <h2>Modelo de solicitação</h2>

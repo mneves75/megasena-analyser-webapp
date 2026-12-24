@@ -13,6 +13,8 @@ const CHECKS = {
   audit: 'pnpm audit',
   // The build that would be deployed is the one that runs and is looked at.
   site: 'bun run build:cloudflare:production && bun run test:site',
+  // What turns staging off after a release. Nobody else would notice that it no longer builds.
+  teardown: 'cd cloudflare/staging-off && CLOUDFLARE_ACCOUNT_ID=none vite build --mode staging-off',
 };
 
 /** Runs a command to its end. It passes only by exiting with 0: a killed one has failed. */

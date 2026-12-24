@@ -2,15 +2,14 @@
  * What the archive says about numbers in general, for the dashboard, the statistics page
  * and their API. It all describes past draws; none of it says anything about the next one.
  */
-import { appearances, archiveState, numberSummaries, perArchive, type Archive, type Draw } from './archive';
+import { appearances, archiveState, numberSummaries, perArchive, total, type Archive, type Draw } from './archive';
+import { percentage } from './format';
 
 export const PRIMES: readonly number[] = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59];
 const DECADES = [1, 11, 21, 31, 41, 51];
 export const RECENT_DRAWS = 10;
 
 const round = (value: number) => Math.round(value * 100) / 100;
-const percent = (part: number, whole: number) => (part / whole) * 100;
-const total = (values: readonly number[]) => values.reduce((sum, value) => sum + value, 0);
 
 /** In how many of these draws a prize was paid, and the average. Whole cents add up exactly; reais would not. */
 function prizesPaid(draws: readonly Draw[], tier: 'sena' | 'quina') {
@@ -40,7 +39,7 @@ export const summary = perArchive((archive) => {
     averagePrizeSena: prizesPaid(archive, 'sena').average,
     averagePrizeQuina: prizesPaid(archive, 'quina').average,
     accumulatedCount,
-    accumulationRate: percent(accumulatedCount, archive.length),
+    accumulationRate: (accumulatedCount / archive.length) * 100,
   };
 });
 
@@ -81,14 +80,13 @@ export const delayDistribution = perArchive((archive) => {
 export const decades = perArchive((archive) => DECADES.map((first) => {
   const numbers = numberSummaries(archive).slice(first - 1, first + 9);
   const totalOccurrences = total(numbers.map(({ frequency }) => frequency));
-  const percentage = percent(totalOccurrences, archive.length * 6);
   const expected = 100 / DECADES.length;
   return {
     decade: `${String(first).padStart(2, '0')}-${first + 9}`,
     totalOccurrences,
-    percentage: round(percentage),
+    percentage: percentage(totalOccurrences, archive.length * 6, 2),
     expectedPercentage: round(expected),
-    deviation: round(percentage - expected),
+    deviation: round((totalOccurrences / (archive.length * 6)) * 100 - expected),
     topNumbers: numbers.map(({ number, frequency }) => ({ number, frequency })).toSorted((a, b) => b.frequency - a.frequency).slice(0, 3),
   };
 }));
@@ -136,7 +134,7 @@ export const parity = perArchive((archive) => countPerDraw(archive, (number) => 
     evenCount,
     oddCount: 6 - evenCount,
     occurrences,
-    percentage: round(percent(occurrences, archive.length)),
+    percentage: percentage(occurrences, archive.length, 2),
     isBalanced: evenCount >= 2 && evenCount <= 4,
   }))
   .toSorted((a, b) => b.occurrences - a.occurrences));
@@ -144,12 +142,12 @@ export const parity = perArchive((archive) => countPerDraw(archive, (number) => 
 export const parityStats = perArchive((archive) => ({
   mostCommon: parity(archive)[0]!,
   leastCommon: parity(archive).at(-1)!,
-  balancedPercentage: round(percent(total(parity(archive).filter((row) => row.isBalanced).map((row) => row.occurrences)), archive.length)),
+  balancedPercentage: percentage(total(parity(archive).filter((row) => row.isBalanced).map((row) => row.occurrences)), archive.length, 2),
 }));
 
 export const primes = perArchive((archive) => {
   const distribution = countPerDraw(archive, (number) => PRIMES.includes(number))
-    .map(({ count: primeCount, occurrences }) => ({ primeCount, occurrences, percentage: round(percent(occurrences, archive.length)) }))
+    .map(({ count: primeCount, occurrences }) => ({ primeCount, occurrences, percentage: percentage(occurrences, archive.length, 2) }))
     .toSorted((a, b) => b.occurrences - a.occurrences);
   return {
     totalPrimes: PRIMES.length,
@@ -167,8 +165,8 @@ export const sumStats = perArchive((archive) => {
   for (const sum of sums) counts.set(sum, (counts.get(sum) ?? 0) + 1);
   const mean = total(sums) / sums.length;
   const sorted = sums.toSorted((a, b) => a - b);
-  const percentile = (percentage: number) => {
-    const position = (percentage / 100) * (sorted.length - 1);
+  const percentile = (share: number) => {
+    const position = (share / 100) * (sorted.length - 1);
     const low = sorted[Math.floor(position)]!;
     const high = sorted[Math.ceil(position)]!;
     return low + (high - low) * (position % 1);
@@ -200,7 +198,8 @@ export const streaks = perArchive((archive) => {
   }).toSorted((a, b) => b.streakIntensity - a.streakIntensity);
   return {
     hotNumbers: all.filter(({ trend }) => trend === 'hot').slice(0, 15),
-    coldNumbers: all.filter(({ trend }) => trend === 'cold').toSorted((a, b) => a.streakIntensity - b.streakIntensity || a.number - b.number).slice(0, 15),
+    // None of them came up in the ten draws, so there is no coldest one.
+    coldNumbers: all.filter(({ trend }) => trend === 'cold').slice(0, 15),
   };
 });
 
@@ -253,7 +252,7 @@ const periods = {
   quarterly: (date: string) => `${date.slice(0, 4)}-Q${Math.ceil(Number(date.slice(5, 7)) / 3)}`,
   monthly: (date: string) => date.slice(0, 7),
 };
-export type Period = keyof typeof periods;
+type Period = keyof typeof periods;
 export const isPeriod = (value: string): value is Period => Object.hasOwn(periods, value);
 
 /** How many times each of `numbers` came up in each year, quarter or month. */

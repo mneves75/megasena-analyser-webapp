@@ -3,7 +3,7 @@ import type { Archive } from '../archive';
 import { contests, date, dezenas, extreme, fixed, money, number, percent, plural, times } from '../format';
 import { NAME, type Page } from '../page';
 import {
-  decades, delayDistribution, delays, frequencies, pairs, parity, parityStats, patterns, primes, prizes, RECENT_DRAWS, streaks, sumStats, summary,
+  decades, delays, frequencies, pairs, parity, parityStats, patterns, primes, prizes, RECENT_DRAWS, streaks, sumStats, summary,
 } from '../stats';
 import { Columns, Facts, Note, Profile, Ranking, Section, Source, Table, Title } from '../ui';
 
@@ -20,14 +20,19 @@ const SECTIONS = [
 ] as const;
 
 const SUM_BAND = 10;
-const share = (value: number) => (value < 0.05 ? '< 0,1%' : `${fixed(value, 1)}%`);
+/** "30,8%", and never "0,0%" for something that happened. */
+const share = (part: number, whole: number) => (part > 0 && part / whole < 0.0005 ? '< 0,1%' : percent(part, whole));
 const signed = (value: number) => `${value < 0 ? '−' : '+'}${fixed(Math.abs(value), 2)} p.p.`;
 
 export function statisticsPage(archive: Archive): Page {
   const total = archive.length;
   const ranked = frequencies(archive);
   const byNumber = ranked.toSorted((a, b) => a.number - b.number);
-  const [recent, normal, overdue, critical] = delayDistribution(archive).map(({ count }) => count) as [number, number, number, number];
+  const waiting = Map.groupBy(delays(archive), (row) => row.delayCategory);
+  const waitingFor = (name: string, category: 'recent' | 'normal' | 'overdue' | 'critical') => {
+    const count = waiting.get(category)?.length ?? 0;
+    return { name, value: count, text: String(count) };
+  };
   const primeStats = primes(archive);
   const sums = sumStats(archive);
   const { p5, p25, p75, p95 } = sums.percentiles;
@@ -39,7 +44,9 @@ export function statisticsPage(archive: Archive): Page {
     return sumsBetween(start, start + SUM_BAND - 1);
   });
   const absent = delays(archive).filter((row) => row.delayDraws >= RECENT_DRAWS).map((row) => row.number).toSorted((a, b) => a - b);
-  const [consecutive, allEven] = patterns(archive) as [ReturnType<typeof patterns>[number], ReturnType<typeof patterns>[number]];
+  const pattern = (wanted: string) => patterns(archive).find(({ type }) => type === wanted)!;
+  const consecutive = pattern('consecutive');
+  const allEven = pattern('all_even');
   const expected = fixed(total / 10, 1);
 
   return {
@@ -92,10 +99,10 @@ export function statisticsPage(archive: Archive): Page {
             <div>
               <h3>Dezenas por atraso</h3>
               <Columns bars={[
-                { name: 'Recente', value: recent, text: String(recent) },
-                { name: 'Normal', value: normal, text: String(normal) },
-                { name: 'Longo', value: overdue, text: String(overdue) },
-                { name: 'Muito longo', value: critical, text: String(critical) },
+                waitingFor('Recente', 'recent'),
+                waitingFor('Normal', 'normal'),
+                waitingFor('Longo', 'overdue'),
+                waitingFor('Muito longo', 'critical'),
               ]} />
               <p class="source">
                 Recente: até 5 concursos. Normal: até o intervalo médio da própria dezena. Longo: até 50% acima dele. Muito
@@ -122,7 +129,7 @@ export function statisticsPage(archive: Archive): Page {
 
         <Section id="paridade" title="Pares e ímpares">
           <Columns bars={parity(archive).toSorted((a, b) => a.evenCount - b.evenCount).map((row) => ({
-            name: `${row.evenCount} / ${row.oddCount}`, value: row.occurrences, text: share(row.percentage),
+            name: `${row.evenCount} / ${row.oddCount}`, value: row.occurrences, text: share(row.occurrences, total),
           }))} />
           <p>
             Cada coluna mostra quantos números pares e quantos ímpares o concurso teve. O mais comum é{' '}
@@ -141,7 +148,7 @@ export function statisticsPage(archive: Archive): Page {
             <div>
               <h3>Primos por concurso</h3>
               <Columns bars={primeStats.distribution.toSorted((a, b) => a.primeCount - b.primeCount).map((row) => ({
-                name: String(row.primeCount), value: row.occurrences, text: share(row.percentage),
+                name: String(row.primeCount), value: row.occurrences, text: share(row.occurrences, total),
               }))} />
             </div>
             <div>

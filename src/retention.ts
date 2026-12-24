@@ -8,22 +8,18 @@
 import { DurableObject } from 'cloudflare:workers';
 
 const DAY = 86_400_000;
+const daysAgo = (days: number) => new Date(Date.now() - days * DAY).toISOString();
 
-interface RetentionEnv {
-  AUDIT_RETENTION_DAYS?: string;
-  LOG_RETENTION_DAYS?: string;
-}
-
-/** The start of the last `days` days. A missing or invalid setting keeps the records; it never shortens their time. */
-const since = (days: string | undefined) => (Number(days) > 0 ? new Date(Date.now() - Number(days) * DAY).toISOString() : '');
-
-export class MegaSenaData extends DurableObject<RetentionEnv> {
-  /** Each table of records and the oldest one that stays. An object that never held records has no tables. */
+export class MegaSenaData extends DurableObject {
+  /**
+   * Each table of records and the oldest one that stays, as `/privacy` promises. An object that
+   * never held records has no tables.
+   */
   private tables() {
     const stored = this.ctx.storage.sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'").toArray();
     return [
-      { name: 'audit_logs', time: 'timestamp', oldest: since(this.env.AUDIT_RETENTION_DAYS) },
-      { name: 'log_events', time: 'timestamp', oldest: since(this.env.LOG_RETENTION_DAYS) },
+      { name: 'audit_logs', time: 'timestamp', oldest: daysAgo(400) },
+      { name: 'log_events', time: 'timestamp', oldest: daysAgo(30) },
       // How many requests a visitor made in one minute, and when that minute ended.
       { name: 'rate_limit_windows', time: 'reset_at', oldest: Date.now() },
     ].filter(({ name }) => stored.some((table) => table.name === name));

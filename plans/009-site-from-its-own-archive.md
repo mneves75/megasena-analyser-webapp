@@ -44,13 +44,13 @@ Never met by deleting a test that guards behaviour or loosening a budget.
 ## Design
 
 ```
-data/draws.csv ─> src/archive.ts ─> src/stats.ts ─> src/pages/*.tsx ─> HTML
-   (one line per draw)  (parse once)     (pure)          (pure)       src/worker.ts
+data/draws.jsonl ─> src/archive.ts ─> src/stats.ts ─> src/pages/*.tsx ─> HTML
+   (one line per draw)    (parse once)     (pure)          (pure)       src/worker.ts
 ```
 
-- **Archive.** One line per draw, appended by a script that validates order, dates and numbers. New
-  draws ship with a release, which is already the only way they reach production: CAIXA has refused
-  the Worker since November.
+- **Archive.** One JSON line per draw, appended by a script that validates order, dates and numbers.
+  New draws ship with a release, which is already the only way they reach production: CAIXA has
+  refused the Worker since November.
 - **Pages.** Plain functions from the archive to HTML with Hono (router and JSX, one dependency)
   instead of React, React DOM, TanStack Router and TanStack Start. No server state, so nothing to
   invalidate.
@@ -61,22 +61,36 @@ data/draws.csv ─> src/archive.ts ─> src/stats.ts ─> src/pages/*.tsx ─> H
 - **Privacy.** The app stops recording addresses, even as pseudonyms, so the rate limiter, audit
   trail and log tables go. The Durable Object class stays, reduced to deleting the rows already
   stored when they reach the published retention. Deleting them sooner is the controller's decision.
-- **HTTP.** Fixed HTML per build: a CSP made of hashes, one `ETag` per build answering `304` before
-  rendering, and pages the browser may keep for the Back button.
-- **Bytes.** One stylesheet written for this site, one font cut to the headings and figures.
+- **HTTP.** Fixed HTML per build: a CSP made of hashes, one `ETag` per build answering `304`, and
+  pages the browser may keep for the Back button. The `304` is decided after rendering, which takes
+  about 1 ms: deciding it before would answer "unchanged" for addresses that do not exist.
+- **Bytes.** One stylesheet written for this site, one font cut to the headings and figures. Styles
+  and scripts travel inside the page, so a visit is one page and one font.
+- **Social cards.** Each contest's picture is put together from one file of ready-drawn letters
+  (`public/og-atlas.png`) instead of being built for every contest.
 
 ## Slices
 
-Each is a pull request that leaves `main` working.
+Each is a pull request on top of the one before. They reach `main` together, after the last review,
+because the site is one thing and half of it would not be worth releasing.
 
-| # | Slice | Proof |
+| Pull request | Slice | Proof |
 | --- | --- | --- |
-| 1 | Pages and `GET` API read the bundled archive; database, cache, scheduler and SQL go | saved answers equal, field by field |
-| 2 | Hono, semantic CSS, smaller font, generator in the browser; React, TanStack and Tailwind go | saved pages equal, page lab, screenshots |
-| 3 | Tools: TypeScript 7, oxlint, one fast test runner, one CI job, all updates | durations before and after |
-| 4 | Polish, in order: break-ui, fix-layout-shift, mobile-native, review-animations, emil-design-eng | page lab after each |
-| 5 | Remaining state machines modelled and checked; every past bug a property or removed by design | checker output, planted faults caught |
-| 6 | Reviews, prune tests, docs, version, security gate, release | gate, CI, live checks |
+| #32 | Pages and `GET` API read the bundled archive; database, cache, scheduler, SQL, React, TanStack and Tailwind go; new tools (TypeScript 7, oxlint, Bun's test runner), one CI job, all updates; every past bug a property or removed by design | saved answers and pages equal, page lab, durations before and after, planted faults caught |
+| #33 | State machines written down, checked and repaired | checker output, broken variants caught |
+| #34 | Polish, in order: break-ui, fix-layout-shift, mobile-native, review-animations, emil-design-eng | site check after each |
+| #35 | Chrome's and Vercel's guidelines | site check, model of the theme button |
+| #36 | Reviews and what they found, tests pruned, docs, version | gate, CI, live checks |
+
+## Ship line, reached or not
+
+1. Reached: 6,455 saved answers compared with the final build.
+2. Reached: about 1 ms a page, with no database on the way.
+3. Reached: 48.7 to 15.4 KB, and no layout shift. First and largest paint come 35 to 42% sooner.
+4. Reached: 27,148 to about 5,450 lines, tests included.
+5. Reached: properties over random archives and budgets, and the generator used without a network.
+6. Reached for the gate and CI. The second review refused the erasure tool; what it found is fixed and
+   tested against the code of the old versions. There was no third review.
 
 ## Risks
 
@@ -86,10 +100,10 @@ Each is a pull request that leaves `main` working.
 | Someone uses the API | Its `GET` routes stay |
 | Rows with pseudonyms outlive their retention | `/api/health` re-arms and reports the deletion alarm |
 | Rollback | The class, its data and `IP_HASH_SECRET` stay bound, so 2.0.0 still runs |
+| The cleanup alarm is lost | `/api/health` plans it again, and every release asks it. A scheduled job for that alone was refused |
 | CAIXA starts answering again | New draws would still need a release; adding a refresh later is one function and one key |
 
-## Needs Marcus
+## Open for the owner
 
-- `CMP-06`: what happened to the recovery copies outside Cloudflare, and who holds `IP_HASH_SECRET`.
-  It blocks production, not the work.
+- Whether recovery copies still exist outside Cloudflare ([LGPD](../docs/LGPD-COMPLIANCE.md), T6).
 - Whether to delete the remaining audit rows now instead of waiting for their retention.

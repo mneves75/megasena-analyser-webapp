@@ -60,7 +60,8 @@ export const aboutPage = (): Page => ({
         </li>
         <li>
           <strong>Gerador de apostas:</strong> um algoritmo de programação dinâmica divide o orçamento entre apostas simples e
-          múltiplas para cobrir o máximo de dezenas, gastar o máximo do orçamento e usar o mínimo de apostas, nessa ordem.
+          múltiplas para cobrir o máximo de dezenas da estratégia escolhida, gastar o máximo do orçamento e usar o mínimo de
+          apostas, nessa ordem.
         </li>
       </ul>
 
