@@ -15,6 +15,9 @@ export default defineConfig(({ mode }) => {
       ...(process.env['CLOUDFLARE_BIND_CUSTOM_DOMAINS'] === '1' && {
         domains: production ? [domains.primaryDomain, ...domains.redirectDomains] : [`staging.${domains.primaryDomain}`],
       }),
+      // Cloudflare turns both on when they are not mentioned: a second address, outside the domain's own protection.
+      workersDev: false,
+      previewUrls: false,
       compatibilityDate: '2026-10-02',
       compatibilityFlags: ['nodejs_compat'],
       assets: { notFoundHandling: 'none' },
