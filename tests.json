@@ -2,21 +2,18 @@
   "release": "3.0.0",
   "command": "bun run gate",
   "checks": {
-    "lint": "pending",
-    "types": "pending",
-    "tests": "pending",
-    "formal": "pending",
-    "secrets": "pending",
-    "audit": "pending",
-    "site": "pending",
-    "teardown": "pending"
+    "lint": "pass",
+    "types": "pass",
+    "tests": "pass",
+    "formal": "pass",
+    "secrets": "pass",
+    "audit": "pass",
+    "site": "pass",
+    "teardown": "pass"
   },
   "review": {
     "first round": "three reviews; every finding fixed or declined with a reason",
     "second round": "refused the erasure tool; both findings fixed and tested against the code of the old versions"
-  },
-  "production": {
-    "deploy:verify": "pending"
   },
   "notCovered": [
     "touch feel, tap highlight and safe areas on a real phone",
