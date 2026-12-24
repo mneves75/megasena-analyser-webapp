@@ -45,6 +45,7 @@ export async function verify(base: string): Promise<string[]> {
   must(new URL(base).hostname.startsWith('staging.') === headers.has('X-Robots-Tag'), 'X-Robots-Tag é o do outro ambiente.');
 
   const contact = await get('/.well-known/security.txt');
+  must(contact.headers.get('X-Content-Type-Options') === 'nosniff', 'Os arquivos estáticos vêm sem nosniff.');
   const expires = Date.parse(/^Expires: (.+)$/m.exec(await contact.text())?.[1] ?? '');
   must(expires > Date.now() + 30 * DAY, 'security.txt vence em menos de 30 dias.');
 

@@ -1,3 +1,7 @@
+# What src/app.tsx says of its own answers, for the files that Cloudflare serves without it.
+/*
+  X-Content-Type-Options: nosniff
+
 # A new cut of the font gets a new number in its name, so these files never change.
 /fonts/*
   Cache-Control: public, max-age=31536000, immutable

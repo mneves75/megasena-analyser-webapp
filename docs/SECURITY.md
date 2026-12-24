@@ -20,7 +20,7 @@ Toda página sai com uma política de segurança (CSP) que começa em `default-s
 - a página não pode enviar nada a ninguém: não há `connect-src` nem `form-action`;
 - `require-trusted-types-for 'script'` impede que texto vire código.
 
-Vão junto `nosniff`, `X-Frame-Options: DENY`, COOP, CORP, `Permissions-Policy` e, em HTTPS, HSTS de um ano. `Cache-Control: no-transform` impede a Cloudflare de acrescentar scripts dela.
+Vão junto `nosniff` (também nos arquivos estáticos, por `public/_headers`), `X-Frame-Options: DENY`, COOP, CORP, `Permissions-Policy` e, em HTTPS, HSTS de um ano. `Cache-Control: no-transform` impede a Cloudflare de acrescentar scripts dela.
 
 `tests/app.test.ts` confere os cabeçalhos, e o navegador de `bun run test:site` falha com qualquer violação da política. Depois de um deploy ou de uma mudança na Cloudflare, `bun run deploy:verify` faz o mesmo com o que está no ar.
 
