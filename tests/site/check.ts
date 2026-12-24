@@ -69,6 +69,12 @@ function watch(device: Device): void {
   Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text: string) => { seen.copied = text; } } });
 }
 
+/** What moved since this was last asked. */
+const shifts = (page: Page) => page.evaluate(async () => {
+  for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
+  return window.seen.shifts.splice(0);
+});
+
 /** A new visitor. `trouble` is all that went wrong until it is asked for: errors, requests to other sites, and things that moved. */
 async function arrive(device: Device, { slow = false, ...options }: BrowserContextOptions & { slow?: boolean } = {}) {
   const context = await browser.newContext({ ...DEVICES[device], locale: 'pt-BR', reducedMotion: 'reduce', ...options });
@@ -90,10 +96,7 @@ async function arrive(device: Device, { slow = false, ...options }: BrowserConte
     await network.send('Network.setCacheDisabled', { cacheDisabled: true });
     await network.send('Network.emulateNetworkConditions', SLOW);
   }
-  const trouble = async () => [...complaints.splice(0), ...await page.evaluate(async () => {
-    for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
-    return window.seen.shifts.splice(0);
-  })];
+  const trouble = async () => [...complaints.splice(0), ...await shifts(page)];
   return { page, trouble, [Symbol.asyncDispose]: () => context.close() };
 }
 
@@ -131,9 +134,8 @@ const lettersMissing = (page: Page) => page.evaluate(async () => {
 });
 
 /**
- * A browser that does not know `rel="expect"` paints a page while it arrives, cut wherever a packet
- * ended. This takes the finished page apart
- * from its end, and names what was not yet where the whole page has it. Words inside a line are left
+ * A browser paints a page while it arrives, cut wherever a packet ended. This takes the finished page
+ * apart from its end, and names what was not yet where the whole page has it. Words inside a line are left
  * out, as their paragraph may still wrap. The generator's tool shows up whole, once its script is there.
  */
 const movesWhileArriving = (page: Page) => page.evaluate(() => {
@@ -202,12 +204,17 @@ const spills = (page: Page) => page.evaluate(() => {
   return found;
 });
 
+/** Headings that never show, because nothing follows them (src/styles.css). */
+const hiddenHeadings = (page: Page) => page.evaluate(() => [...document.querySelectorAll('h1, h2, h3')]
+  .filter((heading) => getComputedStyle(heading).visibility === 'hidden').map((heading) => heading.textContent));
+
 test.concurrent.each([...PAGES, NO_PAGE].flatMap((path) => BOTH.map((device) => [path, device] as const)))('%s holds still, fits and reads well on a %s', async (path, device) => {
   const visitor = looking[device].pop() ?? await arrive(device, { slow: true });
   const { page, trouble } = visitor;
   await page.goto(base + path);
   expect(await trouble()).toEqual([]);
   expect(await inaccessible(page)).toEqual([]);
+  expect(await hiddenHeadings(page)).toEqual([]);
   expect(await spills(page)).toEqual([]);
   if (device === 'phone') {
     expect(await lettersMissing(page)).toBe('');
@@ -222,29 +229,34 @@ test.concurrent.each([...PAGES, NO_PAGE].flatMap((path) => BOTH.map((device) => 
   looking[device].push(visitor);
 });
 
-test.concurrent('nothing shows before the whole page is there, as the lines of a heading depend on all its words', async () => {
-  const pause = 1000;
+test.concurrent.each(BOTH)('on a %s, a heading stays where it is when a packet ended inside it', async (device) => {
+  const painted = Promise.withResolvers<void>();
   using halting = Bun.serve({
     port: 0,
     fetch: async ({ url }) => {
       const answer = await fetch(base + new URL(url).pathname);
       if (!answer.headers.get('Content-Type')!.startsWith('text/html')) return answer;
       const page = await answer.text();
-      const cut = page.indexOf('</h1>');
+      const start = page.indexOf('<h1>');
+      // With this much of it there, the heading would break into other lines, in our font and in the one that stands in.
+      const cut = Math.round(start + (page.indexOf('</h1>') - start) * 0.6);
       return new Response(new ReadableStream({
         async start(controller) {
           controller.enqueue(page.slice(0, cut));
-          await Bun.sleep(pause);
+          await painted.promise;
           controller.enqueue(page.slice(cut));
           controller.close();
         },
       }), { headers: { 'Content-Type': 'text/html' } });
     },
   });
-  await using visitor = await arrive('phone');
-  await visitor.page.goto(halting.url.href);
-  const painted = await visitor.page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint')[0]?.startTime);
-  expect(await painted.jsonValue()).toBeGreaterThan(pause);
+  await using visitor = await arrive(device);
+  await visitor.page.goto(new URL('/concurso/3099', halting.url).href, { waitUntil: 'commit' });
+  await visitor.page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint').length > 0);
+  await shifts(visitor.page);
+  painted.resolve();
+  await visitor.page.waitForLoadState();
+  expect(await shifts(visitor.page)).toEqual([]);
 });
 
 test.concurrent('every page is one small answer', async () => {

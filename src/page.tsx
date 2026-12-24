@@ -94,8 +94,6 @@ function Head({ page, inline }: { page: Page; inline: Inline }) {
       <meta name="text-scale" content="scale" />
       <title>{page.title}</title>
       <link rel="preload" href="/fonts/archivo-1.woff2" as="font" type="font/woff2" crossorigin="" />
-      {/* A packet can end inside a heading, whose lines are arranged by all of its words. So nothing is painted before the rest is there. JSX leaves out `blocking`. */}
-      {raw('<link rel="expect" href="#main" blocking="render"/>')}
       <script dangerouslySetInnerHTML={{ __html: inline.early }} />
       <style dangerouslySetInnerHTML={{ __html: inline.styles }} />
       <meta name="description" content={page.description} />
