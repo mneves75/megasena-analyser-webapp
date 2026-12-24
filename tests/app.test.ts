@@ -169,7 +169,9 @@ test('the check of a release names a domain that does not answer, and still judg
     const request = new Request(input, init);
     const { hostname, pathname } = new URL(request.url);
     if (hostname === expired) throw new Error('no TLS');
-    return pathname.endsWith('.txt') ? new Response(Bun.file(`public${pathname}`)) : app.request(request, {}, production);
+    const file = Bun.file(`public${pathname}`);
+    if (!await file.exists()) return app.request(request, {}, production);
+    return new Response(file, { headers: { 'X-Content-Type-Options': 'nosniff', 'Cache-Control': pathname.startsWith('/fonts/') ? 'immutable' : 'no-cache' } });
   };
   using network = spyOn(globalThis, 'fetch').mockImplementation(Object.assign(answer, { preconnect: fetch.preconnect }));
   expect(await verify(HOME)).toEqual([`${expired} não respondeu (Error: no TLS).`]);

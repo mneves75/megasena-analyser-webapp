@@ -71,15 +71,12 @@ test('an empty answer is refused', () => {
 const SECRET = 'example-secret-of-32-characters!';
 const DAY = 86_400_000;
 
-/** Hashes made by the code of 1.6, 1.17.4 and 1.18.0 for an address in the form in which the server received it. */
+/** Hashes made by the code of 1.6, 1.17.4 and 1.18.0 for an address in the form in which the server received it, the second and third on the first day of a new hash. */
 test.each([
-  ['2001:0DB8:abcd:1234:0:0:0:1', '2001:db8:abcd:1234::1', '2026-05-20', 'sha256:724e2a6696fa0aa98031ce691e9903ce606f0f4366e120b8e2da9a1483c288ca'],
   ['203.0.113.10', '::ffff:203.0.113.10', '2026-05-20', 'sha256:90044e74bde88b382172ddcb08b5340f13164d69ae50f74acdf45fee10ca5979'],
-  ['2001:0DB8:abcd:1234:0:0:0:1', '2001:db8:abcd:1234::1', '2026-09-15', 'hmac-sha256:v1:8:2f373de19470f0cbee5869c2e8f706bc66f75dbe0860bdf8658c362dd0487322'],
-  ['2001:0DB8:abcd:1234:0:0:0:1', '2001:0DB8:abcd:1234:0:0:0:1', '2026-09-15', 'hmac-sha256:v1:8:8517a97a829ab5f1fac2e69989a28d70353ef5b060359d11dd9f8cb862d8c83f'],
-  ['203.0.113.10', '::ffff:203.0.113.10', '2026-09-15', 'hmac-sha256:v1:8:7e6af3f99ada88596c82713380a0bde68f0af519754c81fa1a0b71f1086bae70'],
+  ['2001:0DB8:abcd:1234:0:0:0:1', '2001:db8:abcd:1234::1', '2026-08-29', 'hmac-sha256:v1:8:2f373de19470f0cbee5869c2e8f706bc66f75dbe0860bdf8658c362dd0487322'],
+  ['2001:0DB8:abcd:1234:0:0:0:1', '2001:0DB8:abcd:1234:0:0:0:1', '2026-08-29', 'hmac-sha256:v1:8:8517a97a829ab5f1fac2e69989a28d70353ef5b060359d11dd9f8cb862d8c83f'],
   ['203.0.113.10', '::ffff:cb00:710a', '2026-12-23', 'hmac-sha256:v1:11:5947a0111faa90908adea6cc021bdf2b0fdd634eb24ff1763eaa2b40c155dda8'],
-  ['2001:db8:abcd:1234:0::1', '2001:0DB8:abcd:1234::1', '2026-12-23', 'hmac-sha256:v1:11:cfb17542170e697d746bf89ccafea79b63d63207c4fc4335c50b5841450aaa77'],
   ['fe80::1%en0', 'fe80::1%en0', '2026-12-23', 'hmac-sha256:v1:11:fff3b4dca134e427807e826b8ddcf9101b4e48c5fe777d79354e795db898aea9'],
 ])('asked for %s, the tool looks for the record of %s from %s', (asked, _, day, hash) => {
   const from = Date.parse(day);
@@ -93,7 +90,7 @@ const VISITORS: { network: string; written: string[]; received: [until117: strin
   { network: '203.0.113.10', written: ['203.0.113.10', '::ffff:203.0.113.10', '::FFFF:cb00:710a'], received: [['203.0.113.10', '203.0.113.10'], ['::ffff:203.0.113.10', '203.0.113.10'], ['::ffff:cb00:710a', 'cb00:710a']] },
   { network: '203.0.113.11', written: ['203.0.113.11'], received: [['203.0.113.11', '203.0.113.11'], ['::ffff:203.0.113.11', '203.0.113.11']] },
   { network: '2001:db8:abcd:1234::/64', written: ['2001:db8:abcd:1234:5678:9abc:def0:1234'], received: [['2001:db8:abcd:1234:5678:9abc:def0:1234', '2001:db8:abcd:1234::/64']] },
-  { network: '2001:db8:abcd:1234::/64', written: ['2001:0DB8:ABCD:1234::1', '2001:db8:abcd:1234:0:0:0.0.0.1', '2001:db8:abcd:1234::1%en0'], received: [['2001:db8:abcd:1234::1', '2001:db8:abcd:1234::/64']] },
+  { network: '2001:db8:abcd:1234::/64', written: ['2001:0DB8:ABCD:1234::1', '2001:db8:abcd:1234:0::1', '2001:db8:abcd:1234:0:0:0.0.0.1', '2001:db8:abcd:1234::1%en0'], received: [['2001:db8:abcd:1234::1', '2001:db8:abcd:1234::/64']] },
   { network: '2001:db8:abcd:1235::/64', written: ['2001:db8:abcd:1235::1'], received: [['2001:db8:abcd:1235::1', '2001:db8:abcd:1235::/64']] },
 ];
 

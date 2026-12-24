@@ -283,7 +283,9 @@ test.concurrent('the check of a release passes here, and notices a script added 
       return new Response((await answer.text()).replace('</body>', '<script src="/beacon.js"></script></body>'), { headers });
     },
   });
-  expect(await verify(meddler.url.href)).toEqual([
+  const found = await verify(meddler.url.href);
+  expect(found.pop()).toContain('public/_headers');
+  expect(found).toEqual([
     'A página tem código que não é do site.',
     'Cache-Control deixa a Cloudflare alterar a página.',
     'Uma segunda visita baixa a página de novo.',
