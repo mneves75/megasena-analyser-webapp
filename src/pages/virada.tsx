@@ -1,6 +1,6 @@
 /** `/mega-da-virada`: every edition of the year-end special. */
 import { megaDaVirada, type Archive, type Draw } from '../archive';
-import { date, dezenas, extreme, money, plural, senaOutcome, senaResult } from '../format';
+import { date, dezenas, extreme, money, NUMBERS, plural, senaOutcome, senaResult } from '../format';
 import type { Page } from '../page';
 import { ContestLink, Facts, Field, Heat, Links, Note, Numbers, SENA_RESULT, Section, Table } from '../ui';
 import { CAIXA_RULES } from './results';
@@ -18,10 +18,7 @@ export function viradaPage(archive: Archive): Page | null {
   const topPrize = highest((draw) => draw.sena.prize);
   const topTotal = highest(senaTotal);
   const mostWinners = highest((draw) => draw.sena.winners);
-  const counts = Array.from({ length: 60 }, (_, index) => ({
-    number: index + 1,
-    frequency: editions.filter(({ draw }) => draw.numbers.includes(index + 1)).length,
-  }));
+  const counts = NUMBERS.map((number) => ({ number, frequency: editions.filter(({ draw }) => draw.numbers.includes(number)).length }));
   const never = counts.filter(({ frequency }) => frequency === 0).map(({ number }) => number);
   const contest = latest.draw.contestNumber;
 
@@ -93,7 +90,7 @@ export function viradaPage(archive: Archive): Page | null {
             ninguém acertou as seis dezenas e o prêmio acumulou para o concurso 1036, como em um concurso comum.
           </p>
         </Section>
-        <Links label="Mais resultados" links={[['/resultados', 'Arquivo de resultados'], ['/numeros', 'Frequência de todos os números']]} />
+        <Links label="Mais resultados" links={[['Arquivo de resultados', '/resultados'], ['Frequência de todos os números', '/numeros']]} />
       </>
     ),
   };

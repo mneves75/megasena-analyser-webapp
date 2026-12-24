@@ -50,8 +50,8 @@ export function yearPage(archive: Archive, year: number): Page | null {
         </Section>
         <Pager
           label="Outros anos"
-          previous={previousYear !== null && ['Ano anterior', `/resultados/${previousYear}`, String(previousYear)]}
-          next={nextYear !== null && ['Próximo ano', `/resultados/${nextYear}`, String(nextYear)]}
+          previous={previousYear !== null && { label: 'Ano anterior', path: `/resultados/${previousYear}`, name: previousYear }}
+          next={nextYear !== null && { label: 'Próximo ano', path: `/resultados/${nextYear}`, name: nextYear }}
         />
         <Note />
       </>

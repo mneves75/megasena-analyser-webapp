@@ -39,8 +39,8 @@ export function homePage(archive: Archive): Page {
     ['Como funciona o gerador de apostas?', (
       <>
         Você informa um orçamento, e o <a href="/dashboard/generator">gerador</a> o divide entre apostas simples (6
-        números) e múltiplas (de 7 a 20 números) para cobrir o máximo de dezenas e deixar o mínimo de troco. Ele não aumenta
-        a chance de ganhar.
+        números) e múltiplas (7 ou mais) para cobrir o máximo de dezenas com a menor sobra. Ele não aumenta a chance de
+        ganhar.
       </>
     )],
     ['O serviço é gratuito?', 'Sim. Não cobramos por nenhuma funcionalidade nem exigimos cadastro.'],

@@ -50,6 +50,7 @@ function show(bets: readonly Bet[], cents: number): void {
 }
 
 function generate(): void {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the two lists of the form have these values and no others
   const { strategy, mode } = Object.fromEntries(new FormData(form)) as { strategy: Strategy; mode: Mode };
   const { min, max } = limits(mode);
   const range = `De ${reais(min)} a ${reais(max)}.`;
@@ -94,9 +95,10 @@ form.addEventListener('submit', (event) => {
   generate();
 });
 tool.addEventListener('click', ({ target }) => {
-  const button = (target as Element).closest('button');
-  if (button?.dataset['copy']) void copy(button);
-  if (!button?.value) return;
+  const button = target instanceof Element && target.closest('button');
+  if (!button) return;
+  if (button.dataset['copy']) void copy(button);
+  if (!button.value) return;
   budget.value = `${button.value},00`;
   generate();
 });

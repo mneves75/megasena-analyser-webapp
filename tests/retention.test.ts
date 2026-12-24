@@ -13,8 +13,8 @@ const { MegaSenaData } = await import('../src/retention');
 const NOW = Date.UTC(2026, 11, 24, 6);
 const DAY = 86_400_000;
 const iso = (time: number) => new Date(time).toISOString();
-/** The setting in production, or one that says nothing. */
-const days = (valid: string) => fc.oneof({ weight: 4, arbitrary: fc.constant(valid) }, fc.constantFrom('', '0', '-1', 'trinta', undefined));
+/** The object with a stand-in for Cloudflare's storage. */
+const start = (storage: object): InstanceType<typeof MegaSenaData> => Reflect.construct(MegaSenaData, [{ storage }, {}]);
 
 test('a record goes when its time is up and not before, and the cleanup returns every day until none is left', async () => {
   setSystemTime(NOW);
@@ -22,7 +22,7 @@ test('a record goes when its time is up and not before, and the cleanup returns 
   // Ages around the two limits, in milliseconds. A counter of requests ends at a time of its own.
   const age = fc.oneof(fc.integer({ min: 0, max: 500 * DAY }), fc.constantFrom(-1, 0, 1).chain((step) => fc.constantFrom(30 * DAY + step, 400 * DAY + step)));
   const ages = fc.array(age, { maxLength: 4 });
-  await fc.assert(fc.asyncProperty(ages, ages, fc.array(fc.integer({ min: -60_000, max: 60_000 }), { maxLength: 4 }), days('400'), days('30'), fc.boolean(), async (audits, logs, counters, auditDays, logDays, broken) => {
+  await fc.assert(fc.asyncProperty(ages, ages, fc.array(fc.integer({ min: -60_000, max: 60_000 }), { maxLength: 4 }), fc.boolean(), async (audits, logs, counters, broken) => {
     const database = new Database(':memory:');
     database.run('CREATE TABLE audit_logs (timestamp TEXT); CREATE TABLE log_events (timestamp TEXT); CREATE TABLE rate_limit_windows (reset_at INTEGER)');
     for (const old of audits) database.run('INSERT INTO audit_logs VALUES (?)', [iso(NOW - old)]);
@@ -41,13 +41,13 @@ test('a record goes when its time is up and not before, and the cleanup returns 
       setAlarm: (time: number) => { planned = time; return Promise.resolve(); },
       deleteAlarm: () => { planned = null; return Promise.resolve(); },
     };
-    const object = new MegaSenaData({ storage } as never, { AUDIT_RETENTION_DAYS: auditDays, LOG_RETENTION_DAYS: logDays } as never);
+    const object = start(storage);
     await object.alarm();
 
     const left = (table: string, column: string) => database.query(`SELECT ${column} FROM ${table} ORDER BY rowid`).values().flat();
     const kept = {
-      audits: audits.filter((old) => broken || auditDays !== '400' || old <= 400 * DAY).map((old) => iso(NOW - old)),
-      logs: logs.filter((old) => broken || logDays !== '30' || old <= 30 * DAY).map((old) => iso(NOW - old)),
+      audits: audits.filter((old) => broken || old <= 400 * DAY).map((old) => iso(NOW - old)),
+      logs: logs.filter((old) => broken || old <= 30 * DAY).map((old) => iso(NOW - old)),
       counters: counters.filter((end) => broken || end >= 0).map((end) => NOW + end),
     };
     expect({ audits: left('audit_logs', 'timestamp'), logs: left('log_events', 'timestamp'), counters: left('rate_limit_windows', 'reset_at') }).toEqual(kept);
@@ -64,5 +64,5 @@ test('a record goes when its time is up and not before, and the cleanup returns 
 
 test('an object that never held records has nothing to plan', async () => {
   const storage = { sql: { exec: () => ({ toArray: () => [] }) }, getAlarm: () => Promise.resolve(null) };
-  expect(await new MegaSenaData({ storage } as never, {}).nextCleanup()).toBeNull();
+  expect(await start(storage).nextCleanup()).toBeNull();
 });

@@ -17,8 +17,8 @@ const STRATEGIES: [Strategy, string][] = [
 const MODES: [Mode, string][] = [
   ['optimized', 'Otimizada: cobre mais, sobra menos'],
   ['simple', 'Só simples: 6 números cada'],
-  ['mixed', 'Mista: 60% em uma múltipla'],
-  ['multiple', 'Uma múltipla: de 7 a 20 números'],
+  ['mixed', 'Mista: até 60% em uma múltipla'],
+  ['multiple', 'Uma múltipla: a maior que couber'],
 ];
 
 const PRESETS = [10, 20, 50, 100, 200, 500];
@@ -33,7 +33,7 @@ export function generatorPage(archive: Archive, script: string): Page {
   return {
     path: '/dashboard/generator',
     title: `Gerador de apostas da Mega-Sena por orçamento | ${NAME}`,
-    description: 'Informe um orçamento e receba apostas da Mega-Sena, simples e múltiplas, que cobrem o máximo de dezenas com o mínimo de troco. Grátis, direto no navegador.',
+    description: 'Informe um orçamento e receba apostas da Mega-Sena, simples e múltiplas, que cobrem o máximo de dezenas com a menor sobra. Grátis, direto no navegador.',
     name: 'Gerador de apostas',
     parents: [['Painel', '/dashboard']],
     content: (

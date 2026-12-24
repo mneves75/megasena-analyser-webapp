@@ -4,6 +4,7 @@
  *
  * Money is in whole cents, so nothing is ever rounded in the player's disfavour.
  */
+import { NUMBERS } from './format';
 
 export type Strategy = 'balanced' | 'hot' | 'cold' | 'random' | 'fibonacci';
 export type Mode = 'optimized' | 'simple' | 'mixed' | 'multiple';
@@ -12,14 +13,13 @@ export interface Bet {
   /** Ascending and without repeats. */
   numbers: readonly number[];
   cost: number;
-  /** The strategy had no new combination left, so all sixty numbers were used. */
+  /** The strategy had too few numbers, or no new combination left, so some come from outside it. */
   completed: boolean;
 }
 
 const MAX_BETS = 200;
 const TRIES = 60;
-const TRIES_WITH_STRATEGY = 10;
-const NUMBERS = Array.from({ length: 60 }, (_, index) => index + 1);
+const TRIES_BEFORE_ONE_MORE_FROM_OUTSIDE = 10;
 const FIBONACCI = [1, 2, 3, 5, 8, 13, 21, 34, 55];
 const SIMPLE = 6;
 const SIZES = Array.from({ length: 15 }, (_, index) => SIMPLE + index);
@@ -50,26 +50,28 @@ interface Plan {
 }
 
 /**
- * The bets that cover the most of the sixty numbers; among those, the ones that spend the most;
+ * The bets that cover the most of `own` numbers; among those, the ones that spend the most;
  * among those, the fewest; and among those, the ones with the most numbers.
  */
-function optimize(budget: number): number[] {
+function optimize(budget: number, own: number): number[] {
   // plans[cost][covered] is the best way to spend exactly `cost` and cover that many numbers.
   const plans: (Plan | undefined)[][] = Array.from({ length: Math.floor(budget / UNIT) + 1 }, () => []);
   plans[0]![0] = { bets: 0, numbers: 0, size: 0, previous: null };
   const options = SIZES.map((size) => ({ size, cost: units(size) }));
 
-  plans.forEach((sameCost, cost) => sameCost.forEach((plan) => {
-    if (!plan || plan.bets === MAX_BETS) return;
-    for (const option of options) {
-      const target = plans[cost + option.cost];
-      if (!target) return;
-      const next = { bets: plan.bets + 1, numbers: plan.numbers + option.size, size: option.size, previous: plan };
-      const covered = Math.min(next.numbers, NUMBERS.length);
-      const best = target[covered];
-      if (!best || next.bets < best.bets || (next.bets === best.bets && next.numbers > best.numbers)) target[covered] = next;
+  for (const [cost, sameCost] of plans.entries()) {
+    for (const previous of sameCost) {
+      if (!previous || previous.bets === MAX_BETS) continue;
+      for (const option of options) {
+        const target = plans[cost + option.cost];
+        if (!target) break;
+        const plan = { bets: previous.bets + 1, numbers: previous.numbers + option.size, size: option.size, previous };
+        const covered = Math.min(plan.numbers, own);
+        const best = target[covered];
+        if (!best || plan.bets < best.bets || (plan.bets === best.bets && plan.numbers > best.numbers)) target[covered] = plan;
+      }
     }
-  }));
+  }
 
   const mostCovered = Math.max(...plans.map((sameCost) => sameCost.length)) - 1;
   const sizes: number[] = [];
@@ -77,9 +79,9 @@ function optimize(budget: number): number[] {
   return sizes;
 }
 
-/** The size of each bet that `mode` buys with `budget`. */
-function planSizes(budget: number, mode: Mode): number[] {
-  if (mode === 'optimized') return optimize(budget);
+/** The size of each bet that `mode` buys with `budget`, when the strategy has `own` numbers. */
+function planSizes(budget: number, mode: Mode, own: number): number[] {
+  if (mode === 'optimized') return optimize(budget, own);
   // Tenths of the budget for the one multiple bet, compared in whole numbers.
   const tenths = { simple: 0, mixed: 6, multiple: 10 }[mode];
   const multiple = SIZES.findLast((size) => size > SIMPLE && price(size) * 10 <= budget * tenths);
@@ -89,18 +91,11 @@ function planSizes(budget: number, mode: Mode): number[] {
   return [...sizes, ...Array<number>(Math.min(Math.floor(left / UNIT), MAX_BETS - sizes.length)).fill(SIMPLE)];
 }
 
-/** Which numbers a strategy takes, and how many of each kind. */
-function kinds(strategy: Strategy, size: number, ranking: readonly number[]): [numbers: readonly number[], count: number][] {
+/** The numbers a strategy takes from: one group, or two that share each bet. */
+function groupsOf(strategy: Strategy, ranking: readonly number[]): (readonly number[])[] {
   const hot = ranking.slice(0, 30);
   const cold = ranking.slice(30).toReversed();
-  const taken: Record<Strategy, [readonly number[], number][]> = {
-    hot: [[hot, size]],
-    cold: [[cold, size]],
-    balanced: [[hot, Math.ceil(size / 2)], [cold, Math.floor(size / 2)]],
-    fibonacci: [[FIBONACCI, size]],
-    random: [],
-  };
-  return taken[strategy];
+  return { hot: [hot], cold: [cold], balanced: [hot, cold], fibonacci: [FIBONACCI], random: [NUMBERS] }[strategy];
 }
 
 export function generateBets(
@@ -111,26 +106,33 @@ export function generateBets(
   const bets: Bet[] = [];
   const seen = new Set<string>();
   const used = new Set<number>();
+  const groups = groupsOf(strategy, ranking);
+  const outside = NUMBERS.filter((number) => !groups.flat().includes(number));
   const shuffle = (numbers: readonly number[]) => numbers.map((number) => ({ number, key: random() }))
     .toSorted((a, b) => a.key - b.key).map(({ number }) => number);
 
-  /** Numbers no earlier bet has come first: that is what makes the bets cover as much as planned. */
+  /** Takes numbers that no earlier bet has first: that is what makes the bets cover as much as planned. */
   const pick = (from: readonly number[], count: number) => {
     // A single bet on the hottest numbers is exactly those.
     if (used.size === 0 && (strategy === 'hot' || strategy === 'cold')) return from.slice(0, count);
     return shuffle(from).toSorted((a, b) => Number(used.has(a)) - Number(used.has(b))).slice(0, count);
   };
 
-  for (const size of planSizes(budget, mode)) {
+  const unused = (group: readonly number[]) => group.filter((number) => !used.has(number)).length;
+  /** Takes a bet from the strategy's own groups. The one with more unused numbers gives an odd bet its extra one. */
+  const choose = (size: number) => groups.toSorted((a, b) => unused(b) - unused(a))
+    .flatMap((group, index) => pick(group, Math.ceil((size - index) / groups.length)));
+
+  for (const size of planSizes(budget, mode, groups.flat().length)) {
     for (let attempt = 0; attempt < TRIES; attempt++) {
-      const completed = attempt >= TRIES_WITH_STRATEGY;
-      const chosen = completed ? [] : kinds(strategy, size, ranking).flatMap(([from, count]) => pick(from, count));
-      const numbers = [...chosen, ...pick(NUMBERS.filter((number) => !chosen.includes(number)), size - chosen.length)].toSorted((a, b) => a - b);
+      const chosen = choose(size - Math.min(outside.length, Math.floor(attempt / TRIES_BEFORE_ONE_MORE_FROM_OUTSIDE)));
+      const others = pick(outside, size - chosen.length);
+      const numbers = [...chosen, ...others].toSorted((a, b) => a - b);
       const name = numbers.join(' ');
       if (seen.has(name)) continue;
       seen.add(name);
       numbers.forEach((number) => used.add(number));
-      bets.push({ numbers, cost: price(size), completed });
+      bets.push({ numbers, cost: price(size), completed: others.length > 0 });
       break;
     }
   }

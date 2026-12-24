@@ -2,7 +2,7 @@
  * What the archive says about numbers in general, for the dashboard, the statistics page
  * and their API. It all describes past draws; none of it says anything about the next one.
  */
-import { appearances, archiveState, numberSummaries, perArchive, type Archive, type Draw } from './archive';
+import { appearances, archiveState, numberSummaries, perArchive, total, type Archive, type Draw } from './archive';
 
 export const PRIMES: readonly number[] = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59];
 const DECADES = [1, 11, 21, 31, 41, 51];
@@ -10,7 +10,6 @@ export const RECENT_DRAWS = 10;
 
 const round = (value: number) => Math.round(value * 100) / 100;
 const percent = (part: number, whole: number) => (part / whole) * 100;
-const total = (values: readonly number[]) => values.reduce((sum, value) => sum + value, 0);
 
 /** In how many of these draws a prize was paid, and the average. Whole cents add up exactly; reais would not. */
 function prizesPaid(draws: readonly Draw[], tier: 'sena' | 'quina') {
@@ -253,7 +252,7 @@ const periods = {
   quarterly: (date: string) => `${date.slice(0, 4)}-Q${Math.ceil(Number(date.slice(5, 7)) / 3)}`,
   monthly: (date: string) => date.slice(0, 7),
 };
-export type Period = keyof typeof periods;
+type Period = keyof typeof periods;
 export const isPeriod = (value: string): value is Period => Object.hasOwn(periods, value);
 
 /** How many times each of `numbers` came up in each year, quarter or month. */

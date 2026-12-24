@@ -55,13 +55,13 @@ export function numberPage(archive: Archive, number: number): Page | null {
         </Section>
         <Pager
           label="Números vizinhos"
-          previous={number > 1 && ['Número anterior', `/numeros/${number - 1}`, dezena(number - 1)]}
-          next={number < 60 && ['Próximo número', `/numeros/${number + 1}`, dezena(number + 1)]}
+          previous={number > 1 && { label: 'Número anterior', path: `/numeros/${number - 1}`, name: dezena(number - 1) }}
+          next={number < 60 && { label: 'Próximo número', path: `/numeros/${number + 1}`, name: dezena(number + 1) }}
         />
         <Links label="Mais estatísticas" links={[
-          ['/numeros', 'Todos os números de 01 a 60'],
-          ['/dashboard/statistics', 'Estatísticas detalhadas'],
-          ['/resultados', 'Resultados de todos os concursos'],
+          ['Todos os números de 01 a 60', '/numeros'],
+          ['Estatísticas detalhadas', '/dashboard/statistics'],
+          ['Resultados de todos os concursos', '/resultados'],
         ]} />
         <Note>
           Cada dezena tem sempre 10% de chance de sair em um concurso (6 de 60), não importa quantas vezes saiu antes.

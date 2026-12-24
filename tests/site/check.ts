@@ -10,7 +10,7 @@ import { chromium, type BrowserContextOptions, type Page } from 'playwright';
 import { verify } from '../../scripts/verify-live';
 import { draws } from '../../src/archive';
 import { PAGES } from '../pages';
-import { serve } from './serve';
+import { configuration, serve } from './serve';
 
 /** Every page is seen in both sizes and in both sets of colours, but not in all four pairs. */
 const DEVICES = {
@@ -31,9 +31,15 @@ const base = (await server.ready).href.slice(0, -1);
 const browser = await chromium.launch({ ...process.env['CI'] && { channel: 'chrome' }, ignoreDefaultArgs: ['--hide-scrollbars'] });
 afterAll(() => Promise.all([browser.close(), server.dispose()]));
 
-/** What a page saw of itself. It is kept on `window`, where the tests read it. */
+/** What a page saw of itself. */
 interface Seen { shifts: string[]; paper: string; copied: string }
-type Watched = typeof window & { seen: Seen };
+declare global {
+  interface Window { seen: Seen; axe: typeof axe }
+}
+interface LayoutShift extends PerformanceEntry {
+  value: number;
+  sources: { node: Node | null; previousRect: DOMRect; currentRect: DOMRect }[];
+}
 
 /** Runs in every page before anything else. */
 function watch(device: Device): void {
@@ -48,7 +54,7 @@ function watch(device: Device): void {
     return element ? `${element.tagName.toLowerCase()} "${element.textContent.trim().slice(0, 30)}"` : 'something removed';
   };
   new PerformanceObserver((list) => {
-    for (const { value, sources } of list.getEntries() as (PerformanceEntry & { value: number; sources: { node: Node | null; previousRect: DOMRect; currentRect: DOMRect }[] })[]) {
+    for (const { value, sources } of list.getEntries().filter((entry): entry is LayoutShift => entry.entryType === 'layout-shift')) {
       // A text on the right side grows to the left when a packet ended inside it. Then the box is where it was.
       if (sources.length > 0 && sources.every(({ previousRect, currentRect }) => JSON.stringify(previousRect) === JSON.stringify(currentRect))) continue;
       seen.shifts.push(`${value.toFixed(4)} ${sources.map(({ node }) => name(node)).join(', ')}`);
@@ -84,7 +90,7 @@ async function arrive(device: Device, { slow = false, ...options }: BrowserConte
   }
   const trouble = async () => [...complaints.splice(0), ...await page.evaluate(async () => {
     for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
-    return (window as Watched).seen.shifts.splice(0);
+    return window.seen.shifts.splice(0);
   })];
   return { page, trouble, [Symbol.asyncDispose]: () => context.close() };
 }
@@ -102,7 +108,7 @@ const looking: Record<Device, Awaited<ReturnType<typeof arrive>>[]> = { phone: [
 async function inaccessible(page: Page): Promise<string[]> {
   await page.evaluate(axe.source);
   return page.evaluate(async () => {
-    const { violations } = await (window as unknown as { axe: typeof axe }).axe.run(document, {
+    const { violations } = await window.axe.run(document, {
       runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'], resultTypes: ['violations'],
     });
     return violations.map(({ id, nodes }) => `${id}: ${nodes.slice(0, 3).map(({ target, any }) => `${target.join(' ')} ${any[0]?.message ?? ''}`).join(' | ')}`);
@@ -203,6 +209,10 @@ test.concurrent('every page is one small answer', async () => {
   expect(sizes.filter(([, bytes]) => bytes > LARGEST_PAGE)).toEqual([]);
 });
 
+test('Cloudflare is told to record failures and no visit, as the privacy policy says', () => {
+  expect(configuration().observability).toEqual({ redactQueryString: true, logs: { enabled: true, invocationLogs: false } });
+});
+
 test.concurrent('the check of a release passes here, and notices a script added on the way', async () => {
   expect(await verify(base)).toEqual([]);
   using meddler = Bun.serve({
@@ -253,7 +263,7 @@ test.concurrent('the colours a visitor picks are there from the first frame of t
 
   const other = await page.context().newPage();
   await other.goto(`${base}/numeros`);
-  expect(await other.evaluate(() => (window as Watched).seen.paper)).toBe(DARK);
+  expect(await other.evaluate(() => window.seen.paper)).toBe(DARK);
   await other.getByRole('button', { name: 'Alternar tema' }).click();
   expect(await paper(other)).toBe(LIGHT);
   await page.waitForFunction((colour) => getComputedStyle(document.body).backgroundColor === colour, LIGHT);
@@ -310,6 +320,13 @@ test.concurrent('the phone menu opens over the page and closes every way it shou
   await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
   expect(await menu.isVisible()).toBe(false);
   expect(await trouble()).toEqual([]);
+
+  // Turned on its side, a tablet has room for the links in the header, and nothing may stay open over the page.
+  await button.click();
+  await page.setViewportSize(DEVICES.desktop.viewport);
+  await page.getByRole('button', { name: 'Alternar tema' }).click();
+  expect(await paper(page)).toBe(DARK);
+  await page.setViewportSize(DEVICES.phone.viewport);
 
   await button.click();
   await menu.getByRole('link', { name: 'Resultados' }).click();
@@ -374,6 +391,17 @@ const shown = (page: Page) => page.evaluate(() => {
   };
 });
 
+/** The figures that are wider or narrower than others with as many digits: what follows them would move when they change. */
+const uneven = (page: Page) => page.evaluate(() => {
+  const words = document.createRange();
+  const width = (element: Element) => {
+    words.selectNodeContents(element);
+    return Math.round(words.getBoundingClientRect().width * 10);
+  };
+  const alike = Map.groupBy(document.querySelectorAll('#tool :is(.six, dd, small)'), ({ textContent }) => textContent.replaceAll(/\d/g, '0'));
+  return [...alike].filter(([, elements]) => new Set(elements.map(width)).size > 1).map(([pattern]) => pattern);
+});
+
 /** Where the form and the summary beside it stand on the page. The figures in it line up on their right. */
 const places = (page: Page) => page.evaluate(() => [...document.querySelectorAll('#tool .pair :not(option)')].map((element) => {
   const { left, right, top, bottom } = element.getBoundingClientRect();
@@ -394,12 +422,13 @@ test.concurrent.each(BOTH)('the generator answers every form with bets that add 
     expect([...new Set(bets.flat())].toSorted((a, b) => a - b)).toEqual(struck);
     expect(covered).toBe(`${struck.length} de 60`);
     expect(await places(page)).toEqual(still);
+    expect(await uneven(page)).toEqual([]);
     return bets;
   };
 
   await check(5000);
   await budget.click();
-  await page.waitForFunction(() => (document.activeElement as HTMLInputElement).selectionStart === 0);
+  await page.waitForFunction(() => document.querySelector<HTMLInputElement>('input:focus')?.selectionStart === 0);
   await page.keyboard.type('70');
   await check(7000);
   for (const preset of await page.getByRole('group', { name: 'Valores rápidos' }).getByRole('button').all()) {
@@ -417,7 +446,7 @@ test.concurrent.each(BOTH)('the generator answers every form with bets that add 
   expect(page.url()).toEndWith('/dashboard/generator');
 
   for (const list of await page.getByRole('combobox').all()) {
-    for (const { value } of await list.locator('option').evaluateAll((options) => (options as HTMLOptionElement[]).map((option) => ({ value: option.value })))) {
+    for (const value of await list.locator('option').evaluateAll((options: HTMLOptionElement[]) => options.map((option) => option.value))) {
       await list.selectOption(value);
       await check(50_000);
     }
@@ -459,7 +488,7 @@ test.concurrent('an amount outside the limits is explained and changes nothing',
 test.concurrent('bets can be copied, one or all', async () => {
   await using visitor = await visit('phone', '/dashboard/generator');
   const { page } = visitor;
-  const copied = () => page.evaluate(() => (window as Watched).seen.copied);
+  const copied = () => page.evaluate(() => window.seen.copied);
   // Only `runFor` moves this clock, however slow the machine is.
   await page.clock.install({ time: 0 });
   await page.clock.pauseAt(60_000);

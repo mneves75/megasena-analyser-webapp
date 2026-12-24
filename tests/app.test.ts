@@ -20,6 +20,8 @@ test.each(PAGES)('%s is whole, and its links lead straight to other pages', asyn
   const answer = await get(path);
   const html = await answer.text();
   expect(answer.status).toBe(200);
+  // Without the doctype a browser lays the page out by the rules of the nineties.
+  expect(html).toStartWith('<!doctype html><html lang="pt-BR">');
   expect(html).toContain(`<link rel="canonical" href="${HOME}${path}"/>`);
   expect(html.match(/<h1/g)).toHaveLength(1);
   expect(html).not.toMatch(/NaN|undefined|>null|Infinity|Invalid Date|\[object|R\$\s0,00/);
@@ -54,6 +56,12 @@ test.each([
   const start = process.cpuUsage();
   await get(HOME + path);
   expect(process.cpuUsage(start).user / 1000).toBeLessThan(300);
+});
+
+test.each([['/opengraph-image', '/og-default.png'], ['/twitter-image', '/og-default.png'], ['/icon', '/icon.png'], ['/apple-icon', '/apple-icon.png'],
+  ['/concurso/7/twitter-image', '/concurso/7/opengraph-image']])('the old address %s leads to %s', async (old, address) => {
+  const answer = await get(old);
+  expect([answer.status, answer.headers.get('Location')]).toEqual([301, HOME + address]);
 });
 
 test.each(redirectDomains)('%s leads to the same address on the main domain, but only in production', async (alias) => {
@@ -92,10 +100,16 @@ test.each(['/', '/nope', '/api/health', '/api/nope', '/About', '/robots.txt'])('
 });
 
 test('a visitor who has the page downloads nothing until the next build', async () => {
-  const version = (await get('/numeros')).headers.get('ETag')!;
+  const { headers } = await get('/numeros');
+  const version = headers.get('ETag')!;
   const known = { headers: { 'If-None-Match': version } };
-  const again = await get('/numeros', known);
-  expect([again.status, await again.text(), again.headers.get('ETag')]).toEqual([304, '', version]);
+  // A cache on the way may hold several versions, or write this one without the "W/".
+  await Promise.all([version, version.replace('W/', ''), `"other", ${version}`].map(async (kept) => {
+    const again = await get('/numeros', { headers: { 'If-None-Match': kept } });
+    expect([kept, again.status, await again.text()]).toEqual([kept, 304, '']);
+    // What a cache must know to answer in our place is said again.
+    for (const name of ['ETag', 'Cache-Control', 'Vary']) expect(again.headers.get(name)).toBe(headers.get(name));
+  }));
   expect((await get('/numeros', known, { ...production, BUILD_ID: 'b2' })).status).toBe(200);
   expect((await get('/nope', known)).status).toBe(404);
   expect((await get('/api/health', known)).status).toBe(200);

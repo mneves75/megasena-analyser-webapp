@@ -14,12 +14,17 @@ interface Built {
   compatibilityDate: string;
   compatibilityFlags: string[];
   env: Record<string, { type: string; value?: string }>;
+  observability: object;
 }
 
+/** What Cloudflare is told about the Worker. */
+export const configuration = (): Built => JSON.parse(readFileSync(`${OUTPUT}/worker.config.json`, 'utf8'));
+
 export function serve(port = 0): Miniflare {
-  const { env, ...compatibility } = JSON.parse(readFileSync(`${OUTPUT}/worker.config.json`, 'utf8')) as Built;
+  const { env, compatibilityDate, compatibilityFlags } = configuration();
   return new Miniflare(convertV4MiniflareOptions({
-    ...compatibility,
+    compatibilityDate,
+    compatibilityFlags,
     port,
     modulesRoot: BUNDLE,
     modules: ['index.js', ...readdirSync(`${BUNDLE}/assets`).filter((file) => file.endsWith('.js')).map((file) => `assets/${file}`)]

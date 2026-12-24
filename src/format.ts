@@ -22,6 +22,8 @@ export const weekday = (iso: string) => WEEKDAYS[new Date(iso).getUTCDay()]!;
 /** Whether a text is a day that exists, written like "2026-12-15". */
 export const isDay = (text: string) => new Date(text).toJSON()?.slice(0, 10) === text;
 
+/** The numbers of the game. */
+export const NUMBERS: readonly number[] = Array.from({ length: 60 }, (_, index) => index + 1);
 /** Mega-Sena numbers always have two digits. */
 export const dezena = (value: number) => String(value).padStart(2, '0');
 export const dezenas = (values: readonly number[]) => list(values.map(dezena));

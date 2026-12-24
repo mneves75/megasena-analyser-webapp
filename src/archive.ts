@@ -5,9 +5,9 @@
  * at the end. Every page is a pure function of it, and nothing is ever read from a database.
  */
 import lines from '../data/draws.jsonl?raw';
+import { NUMBERS } from './format';
 
 export const FIRST_YEAR = 1996;
-const NUMBERS = Array.from({ length: 60 }, (_, index) => index + 1);
 
 /** How many bets won a prize tier, and what each one received in reais. */
 export interface Tier {
@@ -36,7 +36,7 @@ export interface Draw {
 export type Archive = readonly Draw[];
 
 /** The engine's own parser reads it in one go, because a Worker does this every time it starts. */
-export const draws = JSON.parse(`[${lines.trimEnd().replaceAll('\n', ',')}]`) as Archive;
+export const draws: Archive = JSON.parse(`[${lines.trimEnd().replaceAll('\n', ',')}]`);
 
 /** Remembers the answer for the archive it saw last. The site only ever has one. */
 export function perArchive<T>(compute: (archive: Archive) => T): (archive: Archive) => T {
@@ -61,7 +61,7 @@ const reference = ({ contestNumber, drawDate }: Draw) => ({ contestNumber, drawD
 /** A page about a draw last changed when the next one arrived and became its link forward. */
 const lastChange = (archive: Archive, position: number) => (archive[position + 1] ?? archive[position]!).drawDate;
 
-export interface ArchiveState {
+interface ArchiveState {
   totalDraws: number;
   lastContestNumber: number;
   lastDrawDate: string;
@@ -90,7 +90,7 @@ export function megaDaVirada(archive: Archive) {
   return { lastModified: editions[0]?.draw.drawDate ?? null, editions };
 }
 
-const sum = (numbers: readonly number[]) => numbers.reduce((total, number) => total + number, 0);
+export const total = (values: readonly number[]) => values.reduce((sum, value) => sum + value, 0);
 
 /** One contest: how each number stood at that moment, so an old page never changes. */
 export function drawPage(archive: Archive, contest: number) {
@@ -99,7 +99,7 @@ export function drawPage(archive: Archive, contest: number) {
   if (!draw) return null;
   const previous = archive[position - 1];
   const next = archive[position + 1];
-  const ownSum = sum(draw.numbers);
+  const ownSum = total(draw.numbers);
 
   return {
     draw,
@@ -117,7 +117,7 @@ export function drawPage(archive: Archive, contest: number) {
         previous: before === undefined ? null : { ...reference(archive[before]!), drawsBetween: position - before - 1 },
       };
     }),
-    sumContext: { earlierDraws: position, lowerSum: archive.slice(0, position).filter((earlier) => sum(earlier.numbers) < ownSum).length },
+    sumContext: { earlierDraws: position, lowerSum: archive.slice(0, position).filter((earlier) => total(earlier.numbers) < ownSum).length },
   };
 }
 

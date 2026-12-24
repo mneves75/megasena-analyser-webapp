@@ -4,15 +4,16 @@ import * as fc from 'fast-check';
 import { renderToString } from 'hono/jsx/dom/server';
 import lines from '../data/draws.jsonl?raw';
 import { drawPage, draws, megaDaViradaEdition, numberPage, years, type Archive, type Draw } from '../src/archive';
-import { isDay } from '../src/format';
+import { isDay, NUMBERS } from '../src/format';
 import type { Page } from '../src/page';
 import { contestPage } from '../src/pages/contest';
 import { numberPage as numberHtml } from '../src/pages/number';
+import { statisticsPage } from '../src/pages/statistics';
 import { viradaPage } from '../src/pages/virada';
 import { yearPage } from '../src/pages/year';
-import { delays, pairs, streaks } from '../src/stats';
+import { delays, pairs, PRIMES, streaks } from '../src/stats';
 import { sitemapXml } from '../src/text';
-import { archives, NUMBERS } from './arbitrary';
+import { archives } from './arbitrary';
 
 const count = <T>(items: readonly T[], matches: (item: T) => boolean) => items.filter(matches).length;
 const has = (number: number) => (draw: Draw) => draw.numbers.includes(number);
@@ -90,6 +91,22 @@ test('a contest is described by its own numbers and by what came before it', asy
   }), { numRuns: 30 });
 });
 
+test('the statistics page gives each share as it is, rounded once', async () => {
+  // The archive as it was on some day.
+  const past = fc.integer({ min: 500, max: draws.length }).map((length) => draws.slice(0, length));
+  await fc.assert(fc.property(past, (archive) => {
+    const charts = [...text(statisticsPage(archive)).matchAll(/<ol class="c7">(.+?)<\/ol>/g)]
+      .map(([, bars]) => [...bars!.matchAll(/<small>(.+?)<\/small>/g)].map(([, share]) => share));
+    expect(charts).toEqual([(number: number) => number % 2 === 0, (number: number) => PRIMES.includes(number)].map((matches) => (
+      Array.from({ length: 7 }, (_, wanted) => {
+        const found = count(archive, ({ numbers }) => count(numbers, matches) === wanted);
+        const tenths = Math.floor((2000 * found + archive.length) / (2 * archive.length));
+        return found > 0 && tenths === 0 ? '&lt; 0,1%' : `${Math.floor(tenths / 10)},${tenths % 10}%`;
+      })
+    )));
+  }), { numRuns: 30 });
+});
+
 /** Every page that has a date of its own in the sitemap. */
 function datedPages(archive: Archive) {
   const virada = viradaPage(archive);
@@ -111,6 +128,7 @@ test('a page that a new draw changes says so in the sitemap, and none shows a mi
     const silent = [...after].filter(([path, html]) => before.has(path) && before.get(path) !== html && then.get(path) === now.get(path));
     expect(silent.map(([path]) => path)).toEqual([]);
     const everything = [...after.values(), text(numberHtml(archive, 1 + (archive.length % 60))!)].join('\n');
-    expect(/.{0,80}(?:NaN|undefined|null|Infinity|Invalid|\[object|R\$\s0,00).{0,20}/.exec(everything)?.[0]).toBeUndefined();
+    // A share rounded to nothing or to all of them says something else.
+    expect(/.{0,80}(?:NaN|undefined|null|Infinity|Invalid|\[object|R\$\s0,00|(?<![\d,])(?:0|100)%).{0,20}/.exec(everything)?.[0]).toBeUndefined();
   }), { numRuns: 8 });
 });

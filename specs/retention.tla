@@ -105,12 +105,14 @@ Health ==
   /\ alarm' = "tomorrow"
   /\ UNCHANGED <<records, handler, repeats, version, releases>>
 
-\* A release or a rollback. Whichever version comes, the alarm it finds is the one that was left.
+\* A release or a rollback. Version 3 finds the alarm that was left. Version 2 plans one when it
+\* starts, or with its daily refresh turned off deletes the one there is.
 Release ==
   /\ releases < MaxReleases
   /\ version' = IF version = 2 THEN 3 ELSE 2
   /\ releases' = releases + 1
-  /\ UNCHANGED <<records, alarm, handler, repeats>>
+  /\ alarm' \in IF version = 3 THEN {alarm, "tomorrow", "none"} ELSE {alarm}
+  /\ UNCHANGED <<records, handler, repeats>>
 
 Next == Visit \/ Night \/ Ring \/ Plan \/ PlanFails \/ Clean \/ CleanFails \/ Health \/ Release
 

@@ -1,6 +1,6 @@
 /** `/concurso/:number`: one draw, its prizes and how its numbers stood at that moment. */
-import { drawPage, type Archive, type Tier } from '../archive';
-import { contests, date, dezena, dezenas, list, money, number, percent, plural, senaOutcome, weekday } from '../format';
+import { drawPage, total, type Archive, type Tier } from '../archive';
+import { contests, date, dezena, dezenas, list, money, number, plural, senaOutcome, weekday } from '../format';
 import type { Page } from '../page';
 import { PRIMES } from '../stats';
 import { ContestLink, Facts, Field, Links, Note, NumberLink, Pager, Section, Table, Title } from '../ui';
@@ -19,8 +19,9 @@ export function contestPage(archive: Archive, contest: number): Page | null {
   const low = numbers.filter((value) => value <= 30).length;
   const primes = numbers.filter((value) => PRIMES.includes(value));
   const repeated = numbers.filter((value) => previous?.numbers.includes(value));
-  const runs = numbers.filter((value) => numbers.includes(value + 1) && !numbers.includes(value - 1))
-    .map((start) => `${dezena(start)}–${dezena(numbers.find((end) => end > start && !numbers.includes(end + 1))!)}`);
+  const starts = numbers.filter((value) => numbers.includes(value + 1) && !numbers.includes(value - 1));
+  const ends = numbers.filter((value) => numbers.includes(value - 1) && !numbers.includes(value + 1));
+  const runs = starts.map((start, index) => `${dezena(start)}–${dezena(ends[index]!)}`);
   const comeback = numberHistory.reduce((longest, entry) => (
     (entry.previous?.drawsBetween ?? 0) > (longest.previous?.drawsBetween ?? 0) ? entry : longest));
 
@@ -72,8 +73,8 @@ export function contestPage(archive: Archive, contest: number): Page | null {
             <Facts facts={[
               {
                 term: 'Soma das dezenas',
-                value: numbers.reduce((sum, value) => sum + value, 0),
-                hint: previous ? `Maior que a soma de ${percent(sumContext.lowerSum, sumContext.earlierDraws, 0)} dos ${number(sumContext.earlierDraws)} concursos anteriores.` : undefined,
+                value: total(numbers),
+                hint: previous ? `${number(sumContext.lowerSum)} de ${plural(sumContext.earlierDraws, 'concurso anterior teve', 'concursos anteriores tiveram')} soma menor.` : undefined,
               },
               { term: 'Pares e ímpares', value: `${plural(even, 'par', 'pares')} · ${plural(6 - even, 'ímpar', 'ímpares')}` },
               { term: 'Baixas e altas', value: `${plural(low, 'baixa', 'baixas')} · ${plural(6 - low, 'alta', 'altas')}`, hint: 'Baixas vão de 01 a 30; altas, de 31 a 60.' },
@@ -98,14 +99,14 @@ export function contestPage(archive: Archive, contest: number): Page | null {
         </Section>
         <Pager
           label="Concursos vizinhos"
-          previous={previous && ['Concurso anterior', `/concurso/${previous.contestNumber}`, String(previous.contestNumber)]}
-          next={next && ['Próximo concurso', `/concurso/${next.contestNumber}`, String(next.contestNumber)]}
+          previous={previous && { label: 'Concurso anterior', path: `/concurso/${previous.contestNumber}`, name: previous.contestNumber }}
+          next={next && { label: 'Próximo concurso', path: `/concurso/${next.contestNumber}`, name: next.contestNumber }}
         />
         <Links label="Mais resultados" links={[
-          edition !== null && ['/mega-da-virada', 'Todas as edições da Mega da Virada'],
-          [`/resultados/${year}`, `Todos os concursos de ${year}`],
-          ['/resultados', 'Arquivo de resultados'],
-          ['/numeros', 'Frequência de todos os números'],
+          edition !== null && ['Todas as edições da Mega da Virada', '/mega-da-virada'],
+          [`Todos os concursos de ${year}`, `/resultados/${year}`],
+          ['Arquivo de resultados', '/resultados'],
+          ['Frequência de todos os números', '/numeros'],
         ]} />
         <Note />
       </>
