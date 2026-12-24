@@ -21,14 +21,14 @@ const Channel = () => <a href={`mailto:${CHANNEL}`}>{CHANNEL}</a>;
 export const privacyPage = (): Page => ({
   path: '/privacy',
   title: `Política de Privacidade | ${NAME}`,
-  description: 'Política de privacidade do Mega-Sena Analyzer: o site não grava dados sobre a sua visita, não usa cookies e não mede audiência.',
+  description: 'Política de privacidade do Mega-Sena Analyzer: o site não grava quem o visita, não usa cookies e não mede audiência.',
   name: 'Política de privacidade',
   content: (
     <article class="prose">
       <h1>Política de Privacidade</h1>
       <p class="source">Última atualização: {UPDATED}</p>
       <p class="note">
-        <strong>Resumo: não gravamos nada sobre a sua visita.</strong> Sem cadastro, sem cookies e sem medição de
+        <strong>Resumo: não gravamos quem visita o site.</strong> Sem cadastro, sem cookies e sem medição de
         audiência. O gerador de apostas funciona inteiro no seu navegador. A Cloudflare, que entrega o site, processa os dados técnicos da conexão.
       </p>
 

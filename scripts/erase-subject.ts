@@ -24,21 +24,28 @@ const VERBS = { count: 'SELECT COUNT(*) AS count FROM', export: 'SELECT * FROM',
 type Action = keyof typeof VERBS;
 const isAction = (name: string): name is Action => Object.hasOwn(VERBS, name);
 
-/** What was hashed: all of an address until version 1.17, and since then only the /64 network of an IPv6 one. */
-function hashed(address: string): string[] {
-  if (isIPv4(address)) return [address];
+/**
+ * What else may have been hashed for an address. Until version 1.17 that was the address just as the
+ * server received it, and since then an IPv4 address or the /64 network of an IPv6 one.
+ */
+function hashed(given: string): string[] {
+  // What follows the "%" names a cable of the computer, and is no part of the address.
+  const address = given.replace(/%.*/, '');
   // The URL parser writes an address as servers do: in lower case, without its longest run of zeros.
-  const whole = new URL(`http://[${address}]`).hostname.slice(1, -1);
-  // An IPv4 address in IPv6 clothes.
-  const pairs = /^::ffff:([^:]+):([^:]+)$/.exec(whole)?.slice(1).map((pair) => Number.parseInt(pair, 16));
-  if (pairs) return [pairs.flatMap((pair) => [pair >> 8, pair & 255]).join('.')];
+  const whole = new URL(`http://[${isIPv4(address) ? `::ffff:${address}` : address}]`).hostname.slice(1, -1);
+  // Some servers see an IPv4 address in IPv6 clothes, in either of two ways. Version 1.18 took them off.
+  const [, bare, ...pairs] = /^::ffff:(([^:]+):([^:]+))$/.exec(whole) ?? [];
+  if (bare) {
+    const plain = pairs.map((pair) => Number.parseInt(pair, 16)).flatMap((pair) => [pair >> 8, pair & 255]).join('.');
+    return [plain, `::ffff:${plain}`, whole, bare];
+  }
   const zeros = 8 - whole.split(':').filter(Boolean).length;
   const groups = whole.replace('::', `:${'0:'.repeat(zeros)}`).split(':').filter(Boolean);
   return [whole, `${groups.slice(0, 4).join(':')}::/64`];
 }
 
 /** Every hash that a record of this address can carry. Before version 1.7 it had neither window nor secret. */
-const hashes = (address: string, secret: string, windows: readonly number[]) => hashed(address).flatMap((text) => [
+const hashes = (address: string, secret: string, windows: readonly number[]) => [address, ...hashed(address)].flatMap((text) => [
   `sha256:${createHash('sha256').update(text).digest('hex')}`,
   ...windows.map((window) => `hmac-sha256:v1:${window}:${createHmac('sha256', secret).update(`v1:${window}:${text}`).digest('hex')}`),
 ]);
