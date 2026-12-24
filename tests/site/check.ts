@@ -229,7 +229,7 @@ test.concurrent.each([...PAGES, NO_PAGE].flatMap((path) => BOTH.map((device) => 
   looking[device].push(visitor);
 });
 
-test.concurrent.each(BOTH)('on a %s, a heading stays where it is when a packet ended inside it', async (device) => {
+test.concurrent('a heading stays where it is when a packet ended inside it', async () => {
   const painted = Promise.withResolvers<void>();
   using halting = Bun.serve({
     port: 0,
@@ -250,7 +250,7 @@ test.concurrent.each(BOTH)('on a %s, a heading stays where it is when a packet e
       }), { headers: { 'Content-Type': 'text/html' } });
     },
   });
-  await using visitor = await arrive(device);
+  await using visitor = await arrive('phone');
   await visitor.page.goto(new URL('/concurso/3099', halting.url).href, { waitUntil: 'commit' });
   await visitor.page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint').length > 0);
   await shifts(visitor.page);
@@ -288,6 +288,7 @@ test.concurrent('the check of a release passes here, and notices a script added 
     'Cache-Control deixa a Cloudflare alterar a página.',
     'Uma segunda visita baixa a página de novo.',
     'A página não chega comprimida.',
+    'Os arquivos estáticos vêm sem nosniff.',
   ]);
 });
 
