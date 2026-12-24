@@ -40,7 +40,7 @@ O Worker usa um segredo, `IP_HASH_SECRET`, que as páginas não leem: ele só se
    bun run deploy:verify
    ```
 
-`deploy:verify` compara o que está no ar com a sua cópia: versão, último concurso, política de segurança, compressão, `304` na segunda visita, `security.txt` e os domínios alternativos. Ele também falha se a página trouxer algum código que não seja do site, por exemplo um script acrescentado pela Cloudflare. A primeira pergunta que ele faz, `/api/health`, também garante que a limpeza dos registros antigos está agendada. Por isso, rode-o depois de todo deploy.
+`deploy:verify` compara o que está no ar com a sua cópia: versão, último concurso, política de segurança, compressão, `304` na segunda visita, `security.txt`, os cabeçalhos de cada arquivo estático e os domínios alternativos. Ele também falha se a página trouxer algum código que não seja do site, por exemplo um script acrescentado pela Cloudflare. A primeira pergunta que ele faz, `/api/health`, também garante que a limpeza dos registros antigos está agendada. Por isso, rode-o depois de todo deploy.
 
 **Voltar atrás:** `cf workers versions list` mostra as versões e `cf workers deployments create` leva 100% do tráfego para uma delas. O código da versão 2 volta a funcionar com o banco que tinha, porque a versão 3 não altera os sorteios nem as tabelas dele.
 

@@ -229,7 +229,7 @@ test.concurrent.each([...PAGES, NO_PAGE].flatMap((path) => BOTH.map((device) => 
   looking[device].push(visitor);
 });
 
-test.concurrent('a heading stays where it is when a packet ended inside it', async () => {
+test.concurrent.each(BOTH)('on a %s, a heading stays where it is when a packet ended inside it', async (device) => {
   const painted = Promise.withResolvers<void>();
   using halting = Bun.serve({
     port: 0,
@@ -250,7 +250,7 @@ test.concurrent('a heading stays where it is when a packet ended inside it', asy
       }), { headers: { 'Content-Type': 'text/html' } });
     },
   });
-  await using visitor = await arrive('phone');
+  await using visitor = await arrive(device);
   await visitor.page.goto(new URL('/concurso/3099', halting.url).href, { waitUntil: 'commit' });
   await visitor.page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint').length > 0);
   await shifts(visitor.page);
@@ -283,12 +283,13 @@ test.concurrent('the check of a release passes here, and notices a script added 
       return new Response((await answer.text()).replace('</body>', '<script src="/beacon.js"></script></body>'), { headers });
     },
   });
-  expect(await verify(meddler.url.href)).toEqual([
+  const found = await verify(meddler.url.href);
+  expect(found.pop()).toContain('public/_headers');
+  expect(found).toEqual([
     'A página tem código que não é do site.',
     'Cache-Control deixa a Cloudflare alterar a página.',
     'Uma segunda visita baixa a página de novo.',
     'A página não chega comprimida.',
-    'Os arquivos estáticos vêm sem nosniff.',
   ]);
 });
 

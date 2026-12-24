@@ -45,9 +45,17 @@ export async function verify(base: string): Promise<string[]> {
   must(new URL(base).hostname.startsWith('staging.') === headers.has('X-Robots-Tag'), 'X-Robots-Tag é o do outro ambiente.');
 
   const contact = await get('/.well-known/security.txt');
-  must(contact.headers.get('X-Content-Type-Options') === 'nosniff', 'Os arquivos estáticos vêm sem nosniff.');
   const expires = Date.parse(/^Expires: (.+)$/m.exec(await contact.text())?.[1] ?? '');
   must(expires > Date.now() + 30 * DAY, 'security.txt vence em menos de 30 dias.');
+
+  // Cloudflare serves these without the app.
+  const files = [...new Bun.Glob('**/[!_]*').scanSync({ cwd: `${import.meta.dirname}/../public`, dot: true })];
+  const wrong = await Promise.all(files.map(async (file) => {
+    const { status, headers: own } = await get(`/${file}`);
+    const kept = own.get('Cache-Control')?.includes('immutable') ?? false;
+    return status !== 200 || own.get('X-Content-Type-Options') !== 'nosniff' || kept !== file.startsWith('fonts/') ? [file] : [];
+  }));
+  must(wrong.flat().length === 0, `Não chegam como public/_headers manda: ${wrong.flat().join(', ')}.`);
 
   if (base.startsWith('https:')) must(headers.get('Strict-Transport-Security')?.includes('max-age=31536000'), 'Falta HSTS.');
   if (new URL(base).hostname === primaryDomain) {
