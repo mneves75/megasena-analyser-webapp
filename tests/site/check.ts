@@ -375,7 +375,7 @@ const shown = (page: Page) => page.evaluate(() => {
 });
 
 /** Where the form and the summary beside it stand on the page. The figures in it line up on their right. */
-const places = (page: Page) => page.evaluate(() => [...document.querySelectorAll('form :not(option), [role=status] *')].map((element) => {
+const places = (page: Page) => page.evaluate(() => [...document.querySelectorAll('#tool .pair :not(option)')].map((element) => {
   const { left, right, top, bottom } = element.getBoundingClientRect();
   return [element.tagName, ...[element.matches('dt') ? left : right, top + scrollY, bottom + scrollY].map(Math.round)].join(' ');
 }));
@@ -439,10 +439,19 @@ test.concurrent('an amount outside the limits is explained and changes nothing',
   }
   expect(await inaccessible(page)).toEqual([]);
 
+  // Nobody is corrected in the middle of typing 100.
+  const looks = () => budget.evaluate((input) => [getComputedStyle(input).borderColor, getComputedStyle(document.querySelector('form small')!).color]);
+  await budget.fill('10');
+  const calm = await looks();
+  await budget.fill('1');
+  expect(await looks()).toEqual(calm);
+  await budget.blur();
+  expect(await looks()).not.toEqual(calm);
+
   // Each way to divide the budget has limits of its own.
   await budget.fill('30');
   await page.getByLabel('Divisão do orçamento').selectOption('multiple');
-  expect(await page.locator('#limits').textContent()).toStartWith('De R$\u00a042,00');
+  expect(await page.locator('form small').textContent()).toStartWith('De R$\u00a042,00');
   expect(await budget.evaluate((input: HTMLInputElement) => input.checkValidity())).toBe(false);
   expect(await trouble()).toEqual([]);
 });
@@ -457,10 +466,13 @@ test.concurrent('bets can be copied, one or all', async () => {
   const bets = await page.locator('.bets .six').allTextContents();
   const all = page.locator('[data-copy="Copiar todas"]');
   const wide = (await all.boundingBox())!.width;
+  /** What a screen reader is told. */
+  const said = () => page.locator('output').textContent();
 
   await all.click();
   expect(await copied()).toBe(bets.join('\n'));
   expect(await all.textContent()).toBe('Copiado');
+  expect(await said()).toBe('Copiado');
   expect((await all.boundingBox())!.width).toBe(wide);
   // A second press is answered for as long as the first.
   await page.clock.runFor(1500);
@@ -469,6 +481,7 @@ test.concurrent('bets can be copied, one or all', async () => {
   expect(await all.textContent()).toBe('Copiado');
   await page.clock.runFor(500);
   expect(await all.textContent()).toBe('Copiar todas');
+  expect(await said()).toBe('');
 
   const one = page.locator('.bets button').last();
   await all.click();

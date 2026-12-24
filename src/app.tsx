@@ -69,6 +69,8 @@ const pagePolicy = async ({ early, script, generator, styles }: Inline) => [
   "base-uri 'none'",
   "form-action 'none'",
   "frame-ancestors 'none'",
+  "require-trusted-types-for 'script'",
+  "trusted-types 'none'",
 ].join('; ');
 
 /** One host, and reading only. */

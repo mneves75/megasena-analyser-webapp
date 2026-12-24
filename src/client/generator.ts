@@ -11,6 +11,8 @@ const budget = form.querySelector<HTMLInputElement>('[name=budget]')!;
 const list = tool.querySelector('.bets')!;
 const row = tool.querySelector('template')!;
 const facts = tool.querySelectorAll('dd');
+/** Tells a screen reader what the button that was pressed answers. */
+const spoken = tool.querySelector('output')!;
 const ranking = form.dataset['ranking']!.split(',').map(Number);
 
 const reais = (cents: number) => money(cents / 100);
@@ -51,7 +53,7 @@ function generate(): void {
   const { strategy, mode } = Object.fromEntries(new FormData(form)) as { strategy: Strategy; mode: Mode };
   const { min, max } = limits(mode);
   const range = `De ${reais(min)} a ${reais(max)}.`;
-  form.querySelector('#limits')!.textContent = range;
+  form.querySelector('small')!.textContent = range;
   const cents = parseBudget(budget.value);
   const valid = cents !== null && cents >= min && cents <= max;
   // The browser shows this message when an invalid form is sent.
@@ -75,8 +77,9 @@ async function copy(button: HTMLButtonElement): Promise<void> {
   endAnswer();
   // The answer is shorter than the name, and the button keeps its size.
   button.style.width = getComputedStyle(button).width;
-  button.textContent = answer;
+  spoken.textContent = button.textContent = answer;
   endAnswer = () => {
+    spoken.textContent = '';
     button.textContent = button.dataset['copy']!;
     button.style.width = '';
   };

@@ -51,9 +51,9 @@ export function generatorPage(archive: Archive, script: string): Page {
             <form autocomplete="off" data-ranking={frequencies(archive).map(({ number }) => number).join()}>
               <label>
                 Orçamento em reais
-                <input name="budget" value="50,00" inputmode="decimal" enterkeyhint="done" maxlength={14} required aria-describedby="limits" />
+                <small>De {money(min / 100)} a {money(max / 100)}.</small>
+                <input name="budget" value="50,00" inputmode="decimal" enterkeyhint="done" maxlength={14} required />
               </label>
-              <p id="limits" class="source">De {money(min / 100)} a {money(max / 100)}.</p>
               <div class="presets" role="group" aria-label="Valores rápidos">
                 {PRESETS.map((value) => <button type="button" class="button quiet" value={value}>R$ {value}</button>)}
               </div>
@@ -61,14 +61,14 @@ export function generatorPage(archive: Archive, script: string): Page {
               <label>Divisão do orçamento<select name="mode"><Options options={MODES} /></select></label>
               <button class="button">Gerar outras apostas</button>
             </form>
-            <div role="status">
+            <div>
               <Field struck={[]} label="Dezenas cobertas pelas apostas" />
-              <Facts facts={['Apostas', 'Custo total', 'Sobra', 'Dezenas cobertas'].map((term) => ({ term, value: '' }))} />
+              <div role="status"><Facts facts={['Apostas', 'Custo total', 'Sobra', 'Dezenas cobertas'].map((term) => ({ term, value: '' }))} /></div>
             </div>
           </div>
           <Section id="apostas" title="Suas apostas">
             <ol class="bets" />
-            <p><button type="button" class="button quiet" data-copy="Copiar todas">Copiar todas</button></p>
+            <p><button type="button" class="button quiet" data-copy="Copiar todas">Copiar todas</button><output /></p>
             <template>
               <li><span class="six" /><small /><button type="button" class="button quiet" data-copy="Copiar">Copiar</button></li>
             </template>
