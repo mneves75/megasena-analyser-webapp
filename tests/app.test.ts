@@ -1,6 +1,7 @@
 /** The site as a visitor, a search engine and an API client meet it: addresses in, answers out. */
 import { expect, spyOn, test } from 'bun:test';
 import * as fc from 'fast-check';
+import { verify } from '../scripts/verify-live';
 import { createApp } from '../src/app';
 import { draws } from '../src/archive';
 import { primaryDomain, redirectDomains } from '../src/domains.json';
@@ -160,4 +161,17 @@ test('the API answers with the facts of the pages', async () => {
   expect(await ask('trends?numbers=7,5,7')).toMatchObject({ numbers: [7, 5], period: 'yearly' });
   expect(Object.keys(await ask('statistics?pairs=true&sum=1'))).toEqual(['summary', 'frequencies', 'patterns', 'pairs']);
   expect(await ask('health')).toMatchObject({ status: 'healthy', database: { lastContestNumber: NEWEST }, retention: { nextCleanupAt: null } });
+});
+
+test('the check of a release names a domain that does not answer, and still judges the rest', async () => {
+  const expired = redirectDomains.at(-1)!;
+  const answer = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    const { hostname, pathname } = new URL(request.url);
+    if (hostname === expired) throw new Error('no TLS');
+    return pathname.endsWith('.txt') ? new Response(Bun.file(`public${pathname}`)) : app.request(request, {}, production);
+  };
+  using network = spyOn(globalThis, 'fetch').mockImplementation(Object.assign(answer, { preconnect: fetch.preconnect }));
+  expect(await verify(HOME)).toEqual([`${expired} não respondeu (Error: no TLS).`]);
+  expect(network).toHaveBeenCalled();
 });
