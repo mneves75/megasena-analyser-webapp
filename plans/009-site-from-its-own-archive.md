@@ -80,7 +80,17 @@ because the site is one thing and half of it would not be worth releasing.
 | #33 | State machines written down, checked and repaired | checker output, broken variants caught |
 | #34 | Polish, in order: break-ui, fix-layout-shift, mobile-native, review-animations, emil-design-eng | site check after each |
 | #35 | Chrome's and Vercel's guidelines | site check, model of the theme button |
-| next | Reviews and what they find, tests pruned, docs, version | gate, CI, live checks |
+| #36 | Reviews and what they found, tests pruned, docs, version | gate, CI, live checks |
+
+## Ship line, reached or not
+
+1. Reached: 6,455 saved answers compared with the final build.
+2. Reached: about 1 ms a page, with no database on the way.
+3. Reached: 48.7 to 15.4 KB, and no layout shift. First and largest paint come 35 to 42% sooner.
+4. Reached: 27,148 to about 5,450 lines, tests included.
+5. Reached: properties over random archives and budgets, and the generator used without a network.
+6. Reached for the gate and CI. The second review refused the erasure tool; what it found is fixed and
+   tested against the code of the old versions. There was no third review.
 
 ## Risks
 
@@ -90,10 +100,10 @@ because the site is one thing and half of it would not be worth releasing.
 | Someone uses the API | Its `GET` routes stay |
 | Rows with pseudonyms outlive their retention | `/api/health` re-arms and reports the deletion alarm |
 | Rollback | The class, its data and `IP_HASH_SECRET` stay bound, so 2.0.0 still runs |
+| The cleanup alarm is lost | `/api/health` plans it again, and every release asks it. A scheduled job for that alone was refused |
 | CAIXA starts answering again | New draws would still need a release; adding a refresh later is one function and one key |
 
-## Needs Marcus
+## Open for the owner
 
-- `CMP-06`: what happened to the recovery copies outside Cloudflare, and who holds `IP_HASH_SECRET`.
-  It blocks production, not the work.
+- Whether recovery copies still exist outside Cloudflare ([LGPD](../docs/LGPD-COMPLIANCE.md), T6).
 - Whether to delete the remaining audit rows now instead of waiting for their retention.

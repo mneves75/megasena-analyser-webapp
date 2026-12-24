@@ -1,52 +1,39 @@
-# Mega-Sena Analyzer — Agent Guide
+# Mega-Sena Analyzer: agent guide
 
-Canonical agent contract (`CLAUDE.md` imports this file). The architecture map, script catalog and operational notes live in [`docs/agents/reference.md`](docs/agents/reference.md).
+The one contract for agents: `CLAUDE.md` imports it, and Codex and Cursor read it directly. What the site does and its commands are in [`README.md`](README.md), its looks in [`DESIGN.md`](DESIGN.md), releases in [`docs/DEPLOY.md`](docs/DEPLOY.md), personal data in [`docs/LGPD-COMPLIANCE.md`](docs/LGPD-COMPLIANCE.md), what was considered and refused in [`plans/README.md`](plans/README.md).
 
-**Public repository rule:** Never commit secrets, tokens, SSH details, local paths, personal contacts, account/zone/namespace/deployment IDs, `workers.dev` URLs, nameservers, billing/infra inventories, or private telemetry counts. Keep operational evidence in ignored private storage; use placeholders (`user@server`, `example.com`). User-facing copy is **pt-BR**.
+**This repository is public.** Never commit secrets, tokens, SSH details, local paths, personal contacts, account/zone/namespace/deployment IDs, `workers.dev` URLs, nameservers, billing or infrastructure inventories, or private telemetry counts. Operational evidence stays in ignored storage (`.scratch/`, `docs/handoffs/`); examples use `user@server` and `example.com`.
 
-Statistical analysis app for Mega-Sena draws (official CAIXA data -> SQLite -> frequency/delay stats -> budget-constrained bet generator). Makes **no predictions** (randomness disclaimer required in UI). The whole site is one Cloudflare Worker: TanStack Start (`@tanstack/react-start` + `@tanstack/react-router` on `@cloudflare/vite-plugin`) with a private SQLite Durable Object, `MegaSenaData`. `bun run dev` runs that same Worker locally. The Bun CLIs in `scripts/` use a separate local `bun:sqlite` file.
+Text for visitors is **pt-BR**, plain, and never suggests that a draw can be predicted.
 
-## Cloudflare, Edge Cache & Deployment Invariants
+## How it works
 
-- **Worker (`cloudflare/worker.ts`):** renders pages with `src/server.tsx`, rejects scanner probes (`isScannerProbePath`, `lib/security/scanner-guard.ts`) before SSR/DO, serves pre-rendered `ASSETS` PNGs with a pure-TS fallback (`lib/og/contest-png.ts`), and sends `/api/*` through the private `DATA` binding to `MegaSenaData` (`cloudflare/data-object.ts`). The API contract is `lib/api/handler.ts`: a new endpoint is one record in its `routes`, never a file in `src/routes/`. Page loaders (`src/lib/archive.ts`, `src/lib/page-loaders.server.ts`) read the same API through `lib/cloudflare/api-transport.ts`, charged to the visitor's quota.
-- **Edge cache (`lib/cloudflare/edge-cache.ts`, `docs/perf/CACHE.md`):**
-  - When changing contest JSON, cache keys, invalidation, or cache fallback behavior, follow `docs/perf/CACHE.md` (`#json-de-concurso-no-durable-object`).
-  - Caches social images, `sitemap.xml`, `llms.txt`, canonical archive routes (`/concurso/:numero`, `/numeros/:numero`, `/resultados/:ano`), and exact paths (`/`, `/dashboard`, `/dashboard/statistics`, `/resultados`, `/numeros`, `/mega-da-virada`) **only** on public `200`. HTML also needs an empty query string and a `User-Agent`. Encoded bodies and requests with `Authorization`/`Cookie`/navigation/range/conditional headers bypass it. Client HTML stays `no-store`.
-  - **Authoritative key:** `APP_VERSION` + `BUILD_ID` (new on every build, so a deploy never reuses stored pages) + `MegaSenaData.drawsVersion` (`<object APP_VERSION>:<revision>`). **A MISS always reads the Durable Object and stores under the revision that request read — never under a stale/expired pointer.**
-  - Cached HTML must contain `data-edge-cache="complete"` (`src/components/edge-cacheable.tsx`) **once** (only on complete request data; never fallback/stale/error). MISS streams via `tee()`; HIT rewrites CSP nonce in headers and HTML. Static pages (`/about`, `/privacy`, `/privacy/direitos`, `/terms`) key by build + UTC year with zero DO RPC.
-  - Draws-keyed HITs read isolate + colo Cache API pointer (`{version, fetchedAt}`: 30 s fresh, 30–120 s HIT + single-flight background revalidation, >120 s RPC before lookup; later pre-RPC `fetchedAt` wins; `writeColoVersion` always advances `fetchedAt`).
-- **Mandatory 4-step DO restore:** (1) deploy a production build with `DAILY_REFRESH_ENABLED` set to `0` in `cloudflare.config.ts`, verify `/api/health` (`scheduler.enabled=false`, `nextAlarmAt=null`), hold `refresh()`/imports; (2) restore DO; (3) publish a fresh `APP_VERSION` that never served pre-restore data to 100% traffic before any write; (4) resume writes with `DAILY_REFRESH_ENABLED=1`. See [`docs/DEPLOY.md`](docs/DEPLOY.md).
-- **Scheduler, seed & health:** `cloudflare.config.ts` requires the secret `IP_HASH_SECRET`, sets `DAILY_REFRESH_ENABLED=1` only in production, and declares no Cron. `MegaSenaData` owns the 06:00 UTC (03:00 Brasília) alarm (max 3 retries; journal and alarm are written together before network I/O). An empty object is filled from `db/seed/draws.json`; with the daily refresh on, `addMissingSeedDraws` also adds the seed's newer draws once per build. CAIXA can refuse the Worker (HTTP 403), so **new draws reach production by updating the seed and releasing** (`docs/DEPLOY.md`). `/api/health` says `healthy` even when the refresh fails: read `scheduler.lastRefresh`.
-- **Domains & targets:** `API_CONFIG.CAIXA_BASE_URL` uses `servicebus3.caixa.gov.br` server-side only. `lib/site-domains.json` owns canonical + 5 aliases; domain binding requires `CLOUDFLARE_BIND_CUSTOM_DOMAINS=1`. `cloudflare/staging-off/` tears down staging (`410`). Deploys are manual (`docs/DEPLOY.md`).
+One Cloudflare Worker answers every address from the archive bundled with it:
 
-## Runtime, Package Manager & Pre-commit
-
-- **Bun (`>=1.4.2`; CI pins `.bun-ci-version`)** runs the CLIs (`bun:sqlite` does not run on Node). **Node (`.nvmrc`)** runs Vite and the `workerd` suites (Miniflare does not support Bun).
-- **Use `pnpm@12` exclusively** (`pnpm install --frozen-lockfile`; commit `pnpm-lock.yaml`; never `npm`/`yarn`/`bun install`). Supply-chain overrides, `minimumReleaseAge`, and `trustPolicy: no-downgrade` live in `pnpm-workspace.yaml` (remove overrides only when `pnpm audit` stays clean).
-- **Pre-commit hook:** `.githooks/pre-commit` runs staged `gitleaks`, blocking `ast-grep`, and lockfile `react-doctor` (`--blocking error`). Activate once per clone: `git config core.hooksPath .githooks` (only one `hooksPath` allowed).
-
-## Commands & Acceptance Gate
-
-```bash
-pnpm install --frozen-lockfile   # pinned install
-bun run dev                      # the Worker on localhost:3000 (needs IP_HASH_SECRET in .env.local)
-bun run lint && bun run lint:ast && bun run typecheck
-bun run test -- --run --coverage # Vitest (single file: bun x vitest <file> --run)
-bun run test:sqlite              # bun:sqlite delay suite on isolated .tmp/e2e DB
-bun run test:cloudflare          # workerd runtime tests (MegaSenaData + Worker routes)
-bun run test:formal              # TLA+ models in docs/formal
-bun run security:audit-exceptions && pnpm audit
-bun run build:cloudflare && bun run build:cloudflare:production
-bun run doctor -- -y --no-telemetry --blocking error
-bun run perf:pages               # after build:cloudflare: every page in Chromium, controls, bytes, layout shifts
-bun run gate                     # all of the above, independent checks at once
+```text
+data/draws.jsonl → src/archive.ts → src/stats.ts → src/pages/*.tsx, src/api.ts → src/app.tsx → src/worker.ts
 ```
 
-**Done-when:** `bun run gate` passes (`bun run gate <name>...` runs only the named checks). Visible UI changes also require real-browser verification via Argent Chromium (`bun run test:argent` twice + `qa-generator-ptbr-budget`) or the `agent-browser` CLI. Full CLI list (`db:*`, `seo:indexnow`, `security:*`, `privacy:subject`) is in [`docs/agents/reference.md`](docs/agents/reference.md).
+Pages and API answers are pure functions of the draws, computed when asked for in about a millisecond. That is why there is no database, cache, session or scheduler on this path. A new fact is a function in `stats.ts` or `archive.ts`; a new page is a function in `src/pages/` and a line in `app.tsx`.
 
-## Core Architecture & Hard Invariants
+## What must stay true
 
-- **Clean replacement:** Delete superseded paths/flags/shims in the same change. Keep storage (`lib/db.ts`, `lib/cloudflare/database.ts`), API (`lib/api/handler.ts`), analytics (`lib/analytics/draw-snapshot.ts`), transport (`cloudflare/worker.ts`, `lib/cloudflare/api-transport.ts`), and UI (`src/`, `components/`) separate.
-- **SQLite & DO limits:** Compound `SELECT` in Durable Objects supports **at most 5 terms** (only `test:cloudflare` catches a 6th). New `db/migrations/*.sql` must also be added to `cloudflare/data-object.ts` (`migration-list.test.ts`). Only audit/log retention, `privacy:subject --erase`, expired `rate_limit_windows`, rebuilt `number_pair_frequency`, and `.tmp/e2e` fixtures use `DELETE`. Keep CAIXA network fetches outside SQLite write transactions.
-- **Security, CSP & Privacy:** Per-request CSP nonces (`buildCsp` + `buildApiSecurityHeaders` in `lib/security/csp.ts`), zero `unsafe-inline` or server `style=` props, no `zod` in client bundles, `security:csp:edge` after edge changes. The visitor's address comes **only** from `cf-connecting-ip`. The SQL limiter in `lib/rate-limit.ts` (`100 req/min`) and `clientIdHash` key by `/64` IPv6 / IPv4 network (`rateLimitSubject`). `IP_HASH_SECRET` (>= 32 chars) is always required, in development too. An unknown API path is logged as `/api/*`, never as the visitor typed it. Sync `docs/PRIVACY.md`, `docs/LGPD-COMPLIANCE.md`, `lib/i18n.ts`, and `components/storage-disclosure.tsx` on storage/collection changes; preserve crawler/search rules in [`docs/CHATGPT-SEARCH.md`](docs/CHATGPT-SEARCH.md).
-- **UI & Analytics invariants:** pages are finished HTML with no hydration: `src/server.tsx` + `src/lib/render-page.tsx` render, `src/client.ts` + `src/lib/site-controls.ts` run every site-wide control through `data-action`, and only `#generator` is a React island (`src/generator-island.tsx`; its text lives in `lib/i18n-generator.ts`), so handlers or hooks in any other component do nothing; links are plain `<a href>` with no prefetch (an uncached page view spends the API quota); new text characters go in `scripts/fonts/subset.py`; archive loaders finish before `head()`/`notFound()`; `buildPageMetadata`; `Mega da Virada` via `lib/analytics/mega-da-virada.ts` (not `special_draw` alone); `OPTIMIZED_MAX_BUDGET` (R$ 20.000); semantic tokens only (`src/styles/globals.css`, verify 4.5:1 contrast on dual-purpose `--primary`/`--destructive`); `lang="pt-BR"` in `src/routes/__root.tsx`. Update `.cursor/rules/*.mdc` when changing this contract.
+- **Archive.** Contest N is line N of `data/draws.jsonl`. Lines are only added, at the end, by `bun run draws:pull`, which refuses an incomplete answer from CAIXA. CAIXA refuses requests from Cloudflare (HTTP 403): that is not worked around, so new draws reach the site only with a release.
+- **Figures.** Dates, money, counts and plurals go through `src/format.ts`, which also keeps a number and its noun on one line. Pages with figures carry `<Note />` (nothing here predicts anything) and `<Source />`.
+- **Nothing moves.** Not while a page arrives, not when its font does, not after a click. Whatever comes later has its place from the start: `auto-fill` and not `auto-fit`, fixed shares for table columns, a button that keeps its width while it answers. A heading stays hidden until something follows it, because its lines depend on all its words, so never make one the last thing in its parent. `tests/site/check.ts` cuts every page into pieces and measures it.
+- **One answer per page.** Styles and scripts travel inside the HTML; the only other request is the font. Browser code lives in `src/client/` and nowhere else: a handler or hook in a page component does nothing. The check allows 10,000 compressed bytes a page.
+- **Policy.** The Content-Security-Policy lists the hash of each inline script and style, and Trusted Types refuse every string that would become script. No `style=`, no `innerHTML`, nothing from another host.
+- **`no-transform`** in `Cache-Control` keeps Cloudflare from adding its own scripts to the pages. It also turns off its compression, so `compress` in `app.tsx` names the encoding itself.
+- **Privacy.** The site does not record who visits it (a failure is logged with the page's address and nothing about the visitor), and the generator's budget never leaves the browser. Changing either needs the owner's decision, and `src/pages/privacy.tsx` and `docs/LGPD-COMPLIANCE.md` in the same change.
+- **Old records.** Versions 1 and 2 left request records in the Durable Object `MegaSenaData`. `src/retention.ts` deletes them on their published dates. The class, its name, its storage and `IP_HASH_SECRET` stay until `/api/health` answers `"nextCleanupAt": null`; removing one earlier would delete the records early or make a person's records impossible to find. No other address touches the object.
+- **State machines.** `specs/theme.tla.ts` runs `src/client/theme.ts`, and `specs/retention.tla` describes `src/retention.ts`. Change the model with the code.
+- **Dates of change.** `lastmod` in the sitemap is the day a page last changed: a contest or year changes when the next draw arrives, and then never again.
+
+## Working here
+
+- `pnpm` installs (never `npm`, `yarn` or `bun install`), Bun runs. A version less than a day old is refused (`pnpm-workspace.yaml`); that is on purpose.
+- Colours only through the variables at the top of `src/styles.css`. A new character in a heading goes into `scripts/font.py` first.
+- Prefer deleting. No compatibility layers, options nobody uses, or wrappers around one call. Comments say what the code cannot.
+- A bug starts with a failing check. Unit tests are for code that can be wrong in a way that reading does not show (`cccc` above 5, or a regular expression), written as properties over random archives (`tests/arbitrary.ts`). Everything a visitor can see or do is checked in the built site (`tests/site/check.ts`).
+
+**Done** means `bun run gate` passes; it is also all that CI runs. After a visible change, look at the page too, at 390 and 1440 px, light and dark.

@@ -7,6 +7,55 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-24
+
+Os sorteios agora vão dentro do site. Cada página é montada na hora, em cerca de 1 ms, sem consultar banco, cache ou outro serviço. A primeira visita baixa 68% menos bytes que na 2.1.0 (15,4 KB em vez de 48,7 KB; no gerador, 16,8 KB em vez de 112,4 KB), aparece cerca de 37% mais cedo numa conexão lenta, e nada muda de lugar na tela. O site deixou de gravar quem o visita. Os endereços das páginas são os mesmos.
+
+### Muda para quem usa a API
+
+- **Removido**: `POST /api/generate-bets`. O gerador faz a conta no navegador.
+- **Removido**: campos que descreviam o banco. Em `/api/health` saem `uptime`, `database.connected`, `database.minTotalDraws`, `database.dataReady` e `scheduler`, e entra `retention.nextCleanupAt`; nas leituras do arquivo sai `archive.lastModified`; nos erros saem `requestId` e `timestamp`.
+- **Modificado**: `lastModified` é o dia do sorteio que mudou a página pela última vez, e não mais a hora em que o banco foi gravado.
+- **Removido**: o limite de 100 requisições por minuto e os cabeçalhos `X-RateLimit-*`, `X-Request-Id` e CORS.
+- As demais rotas `GET` continuam com os mesmos endereços e dados, e agora aceitam `304` como as páginas.
+
+### Privacidade
+
+- **Modificado**: o site não grava mais endereço, nem como pseudônimo, nem o que foi consultado. O orçamento e as apostas do gerador não saem do navegador. A política de privacidade foi reescrita.
+- **Modificado**: os registros gravados até a versão 2 continuam no banco privado até vencer o prazo com que foram coletados (30 ou 400 dias). É só para isso que o banco ainda existe.
+- **Removido**: o aviso de armazenamento da primeira visita. O único valor guardado no navegador é o tema, e só se o botão for usado.
+- **Corrigido**: a Cloudflare acrescentava às páginas o script de analytics dela, que a política de privacidade dizia não existir. `no-transform` e a nova política de segurança impedem isso.
+- **Corrigido**: a Cloudflare guardava por 7 dias o registro de uma em cada dez visitas, com o endereço de quem visitou, e perdia nove em cada dez falhas. Agora guarda todas as falhas e nenhuma visita.
+- **Corrigido**: `bun run privacy:subject` só achava os registros gravados desde a 1.18.0. Agora procura os três formatos que o pseudônimo do endereço já teve, também para um IPv4 que o servidor recebeu em forma de IPv6.
+
+### Aparência e uso
+
+- **Modificado**: desenho novo, com títulos em Archivo, linhas finas no lugar de cartões e o campo das sessenta dezenas como marca do site. "Dashboard" virou "Painel".
+- **Modificado**: o gerador recalcula enquanto o orçamento é digitado, sem botão de enviar, e funciona sem conexão depois de aberto.
+- **Corrigido**: nas estratégias balanceada e Fibonacci, as apostas repetiam dezenas antes de usar todas as da estratégia. Agora cobrem todas as que o orçamento permite, e só saem da estratégia quando ela quase não tem combinação nova.
+- **Modificado**: páginas de concurso, ano, número, Mega da Virada e estatísticas foram enxugadas. Saíram repetições: o campo no painel, as tabelas que copiavam os gráficos, os rótulos por linha e a data de "base atualizada". A tabela de prêmios marca ganhador e valor de cada faixa; os sorteios mostram o prêmio ou "Acumulou" sob as dezenas; números seguidos aparecem como "50–55".
+- **Modificado**: o botão de tema volta a seguir o sistema quando a escolha é igual à dele.
+- **Corrigido**: a página de um concurso dizia que "100%" ou "0%" dos sorteios anteriores tinham soma menor, por arredondamento. Agora conta quantos são. Percentuais pequenos aparecem como "< 0,1%", e não como zero. Um percentual exatamente no meio de dois valores, como 24,15%, sobe em vez de descer.
+- **Corrigido**: deslocamentos ao carregar e ao usar. Cada página é conferida cortada em vários pontos, em celular e computador, e depois de cada interação. Um título só aparece quando está inteiro.
+- **Corrigido**: prêmios acima de R$ 1 bilhão, textos ampliados a 200% e telas de 320 px não cortam nem empurram mais nada.
+- **Corrigido**: no iPhone, links e botões respondem ao toque; o orçamento é selecionado ao tocar no campo; as barras do navegador seguem o tema.
+- **Corrigido**: com duas abas abertas, uma podia mostrar um tema diferente do escolhido. O menu do celular ficava aberto ao voltar de uma página ou ao girar um tablet. "Copiado" sumia cedo num segundo toque.
+
+### Endereços
+
+- **Modificado**: um endereço com maiúsculas, zeros à esquerda ou barras a mais leva ao certo com `301`, e os domínios alternativos levam à mesma página no principal.
+- **Modificado**: a imagem de compartilhamento padrão é `/og-default.png`, e as dos concursos têm o desenho do site. Os endereços antigos redirecionam.
+- **Modificado**: toda página pode ser guardada pelo navegador, que pergunta se mudou e recebe `304` até a versão seguinte.
+- **Modificado**: os dados estruturados descrevem só o que a página mostra: a trilha de navegação, o site na home e o conjunto de dados em `/resultados`. Saíram `FAQPage`, `WebApplication`, `Organization`, as datas por página, as palavras-chave e as cópias `twitter:` do título, da descrição e da imagem.
+
+### Interno
+
+- React, TanStack, Tailwind, o cache de borda, as migrações SQL, o limitador, a auditoria e o agendador saíram. O código foi de 27.148 para cerca de 5.450 linhas, com os testes, e as dependências diretas, de 42 para 15. Uma só vai para produção, o Hono.
+- Os concursos ficam em `data/draws.jsonl`, uma linha cada. `bun run draws:pull` acrescenta os novos.
+- TypeScript 7, oxlint e o testador do Bun. Cada defeito já corrigido no projeto virou um teste de propriedade ou deixou de ser possível, e cada teste mostrou que falha quando o defeito que ele procura é plantado. O CI é um job só, de menos de um minuto.
+- `bun run test:formal` verifica o botão de tema, com duas abas, e a limpeza diária dos registros antigos, com falhas.
+- Saíram o IndexNow (`seo:indexnow`), os fluxos do Argent, o React Doctor, as regras do Cursor, `docs/learn/`, `docs/perf/`, `docs/formal/` e as cópias em Markdown da política de privacidade e dos termos, que agora só existem nas páginas.
+
 ## [2.1.0] - 2026-12-23
 
 As páginas chegam prontas do servidor e não carregam mais React: a primeira visita baixa cerca de 84% menos bytes, sem deslocamento de layout ao carregar. As URLs, os metadados e o contrato da API continuam os mesmos.
