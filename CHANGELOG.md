@@ -7,6 +7,10 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [3.0.1] - 2026-12-24
+
+- **Removido**: `megasena-analyzer.online` e o `www` dele, cujo registro venceu. Já não respondiam, e faziam o deploy terminar com erro. Os outros três domínios alternativos continuam levando ao principal.
+- **Corrigido**: a fonte, as imagens, o manifesto e o `security.txt` vinham sem `X-Content-Type-Options: nosniff`, que as páginas já tinham. `bun run deploy:verify` agora confere isso no que está no ar.
 - **Corrigido**: `bun run deploy:verify` parava no primeiro domínio alternativo que não respondesse, sem dizer o resultado do resto. Agora diz qual não respondeu e julga os outros.
 
 ## [3.0.0] - 2026-12-24

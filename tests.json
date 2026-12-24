@@ -1,5 +1,5 @@
 {
-  "release": "3.0.0",
+  "release": "3.0.1",
   "command": "bun run gate",
   "checks": {
     "lint": "pass",
@@ -12,17 +12,11 @@
     "teardown": "pass"
   },
   "review": {
-    "first round": "three reviews; every finding fixed or declined with a reason",
-    "second round": "refused the erasure tool; both findings fixed and tested against the code of the old versions",
-    "last look": "accepted by a reviewer on another model, before the release"
-  },
-  "production": {
-    "released": "2026-12-24",
-    "checked live": "version, draws, security policy, compression, second visit, six pages in a browser at two sizes",
-    "open": "megasena-analyzer.online has expired, so `cf deploy` and `deploy:verify` end with an error until it is renewed or leaves src/domains.json"
+    "3.0.0": "three reviews; every finding fixed or declined with a reason, then accepted by a reviewer on another model",
+    "3.0.1": "see the tag"
   },
   "notCovered": [
-    "the first daily cleanup of the old records on the production database (due 2026-12-25)",
+    "the first daily cleanup on the production database (due 2026-12-25); it was rehearsed in workerd on the tables of version 2, started by an alarm",
     "touch feel, tap highlight and safe areas on a real phone",
     "the erasure request through the Cloudflare API"
   ]
