@@ -90,7 +90,8 @@ because the site is one thing and half of it would not be worth releasing.
 4. Reached: 27,148 to about 5,450 lines, tests included.
 5. Reached: properties over random archives and budgets, and the generator used without a network.
 6. Reached for the gate and CI. The second review refused the erasure tool; what it found is fixed and
-   tested against the code of the old versions. There was no third review.
+   tested against the code of the old versions. A last reviewer, on another model, accepted the
+   release and asked for the two limits of the search that `docs/DEPLOY.md` now states.
 
 ## Risks
 

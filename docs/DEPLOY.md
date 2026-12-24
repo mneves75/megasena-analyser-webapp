@@ -91,6 +91,11 @@ jq '{durable_object_name: "megasena", jurisdiction: "none", queries: .}' <arquiv
 
 A resposta só vale como evidência se `result.error` não existir e se uma nova contagem der zero. O lote procura todos os formatos que os registros já tiveram ([LGPD](LGPD-COMPLIANCE.md#2-registro-dos-tratamentos-art-37)). Os testes o executam num SQLite com registros de várias pessoas; o envio pela API ainda não foi exercitado com uma conta.
 
+Um endereço não é uma pessoa, e o que o lote acha tem dois limites:
+
+- **Pode trazer registros de outras pessoas.** Quem usa a mesma conexão tem o mesmo endereço IPv4. Em IPv6, os registros desde a 1.18.0 guardam só a rede (`/64`), igual para todos os aparelhos de uma casa. Antes de entregar ou apagar, confirme com o titular quem mais usava a conexão no período. Na dúvida, não entregue os registros.
+- **Zero pode não ser o fim da busca.** Até a 1.17.4, o endereço IPv6 foi gravado como o servidor o recebeu. O lote procura a forma que você digitou e a forma curta padrão. Se a pessoa tiver o endereço escrito de outro jeito (com zeros ou letras maiúsculas), repita com `--ip` para cada um.
+
 A Cloudflare permite restaurar o banco a qualquer ponto dos últimos 30 dias. Não há motivo para isso: os sorteios não estão mais ali. Se alguém restaurar, refaça as eliminações concluídas desde o ponto restaurado.
 
 ## Domínios

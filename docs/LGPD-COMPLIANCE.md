@@ -38,7 +38,7 @@ Os identificadores são os mesmos desde a primeira versão deste registro.
 | Da 1.7.0, 21 de maio de 2026, à 1.17.4 | O mesmo | O endereço inteiro, como o servidor o recebeu |
 | Antes da 1.7.0 | `sha256:<hash>`, sem segredo nem janela | O endereço inteiro, como o servidor o recebeu |
 
-Um servidor pode receber um IPv4 vestido de IPv6 (`::ffff:203.0.113.10`). O comando procura as duas formas, qualquer que seja a que o titular informar.
+Um servidor pode receber um IPv4 vestido de IPv6 (`::ffff:203.0.113.10`). O comando procura as duas formas, qualquer que seja a que o titular informar. O pseudônimo é de uma conexão, não de uma pessoa: veja [os limites da busca](DEPLOY.md#pedidos-de-titulares) antes de entregar ou apagar registros.
 
 A 1.18 também podia gravar `salted-sha256:`, com um valor aleatório que se perdia a cada reinício, quando não havia segredo configurado: esses ninguém consegue ligar a uma pessoa. O formato sem segredo nem valor aleatório pode ser revertido por quem testar todos os endereços IPv4. Não se sabe se restam registros dessa época no banco de produção; se restarem, vencem até 25 de junho de 2027.
 
