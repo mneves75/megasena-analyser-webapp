@@ -227,6 +227,10 @@ test.concurrent('the colours a visitor picks are there from the first frame of t
   await other.getByRole('button', { name: 'Alternar tema' }).click();
   expect(await paper(other)).toBe(LIGHT);
   await page.waitForFunction((colour) => getComputedStyle(document.body).backgroundColor === colour, LIGHT);
+
+  // A message can arrive after a newer choice: what is kept counts (specs/theme.tla.ts).
+  await page.evaluate(() => dispatchEvent(new StorageEvent('storage', { key: 'megasena-theme', newValue: 'dark' })));
+  expect(await paper(page)).toBe(LIGHT);
 });
 
 test.concurrent('the colours follow the system until one is picked, even with storage turned off', async () => {
@@ -266,6 +270,10 @@ test.concurrent('the phone menu opens over the page and closes every way it shou
 
   await button.click();
   await page.touchscreen.tap(180, 700);
+  expect(await menu.isVisible()).toBe(false);
+  // The browser shows a page again as it was left, so the menu closes on leaving.
+  await button.click();
+  await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
   expect(await menu.isVisible()).toBe(false);
   expect(await trouble()).toEqual([]);
 
@@ -414,11 +422,19 @@ test.concurrent('bets can be copied, one or all', async () => {
   expect(await copied()).toBe(bets.join('\n'));
   expect(await all.textContent()).toBe('Copiado');
   expect((await all.boundingBox())!.width).toBe(wide);
-  await page.clock.runFor(2000);
+  // A second press is answered for as long as the first.
+  await page.clock.runFor(1500);
+  await all.click();
+  await page.clock.runFor(1500);
+  expect(await all.textContent()).toBe('Copiado');
+  await page.clock.runFor(500);
   expect(await all.textContent()).toBe('Copiar todas');
 
-  await page.locator('.bets button').last().click();
+  const one = page.locator('.bets button').last();
+  await all.click();
+  await one.click();
   expect(await copied()).toBe(bets.at(-1)!);
+  expect([await all.textContent(), await one.textContent()]).toEqual(['Copiar todas', 'Copiado']);
 
   await page.evaluate(() => Object.defineProperty(navigator.clipboard, 'writeText', { value: () => Promise.reject(new Error('denied')) }));
   await all.click();
