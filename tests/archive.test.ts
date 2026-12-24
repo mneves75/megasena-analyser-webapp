@@ -107,7 +107,8 @@ test('the statistics page gives each share as it is, rounded once', async () => 
         return found > 0 && tenths === 0 ? '&lt; 0,1%' : `${Math.floor(tenths / 10)},${tenths % 10}%`;
       })
     )));
-  }), { numRuns: 30 });
+  // Of the first 2000 draws, 24.15% and 17.65% lie exactly between two figures.
+  }), { numRuns: 30, examples: [[draws.slice(0, 2000)]] });
 });
 
 /** Every page that has a date of its own in the sitemap. */

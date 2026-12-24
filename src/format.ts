@@ -12,8 +12,10 @@ export const fixed = (value: number, digits: 0 | 1 | 2) => value.toFixed(digits)
 export const number = (value: number) => fixed(value, 2).replace(/,?0{1,2}$/, '');
 /** "R$ 1.234,50", which never breaks after the sign. An average has no cents. */
 export const money = (value: number, digits: 0 | 2 = 2) => `R$\u00a0${fixed(value, digits)}`;
+/** 24.2 for 483 of 2000. Rounded once and as a whole number: 24.15 itself is a little less than that in binary. */
+export const percentage = (part: number, whole: number, digits: 0 | 1 | 2) => Math.round((part * 100 * 10 ** digits) / whole) / 10 ** digits;
 /** "11,8%" */
-export const percent = (part: number, whole: number, digits: 0 | 1 | 2 = 1) => `${fixed((part / whole) * 100, digits)}%`;
+export const percent = (part: number, whole: number, digits: 0 | 1 | 2 = 1) => `${fixed(percentage(part, whole, digits), digits)}%`;
 
 /** "2026-12-15" as "15/12/2026" */
 export const date = (iso: string) => iso.split('-').toReversed().join('/');
