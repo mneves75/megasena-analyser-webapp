@@ -50,7 +50,7 @@ export interface Column<Row> {
 
 /** The first column names the row. */
 export const Table = <Row,>({ caption, columns, rows }: { caption: string; columns: readonly Column<Row>[]; rows: readonly Row[] }) => (
-  <table>
+  <div class="table"><table>
     <caption>{caption}</caption>
     <colgroup>{columns.map(({ width }) => <col width={`${width}%`} />)}</colgroup>
     <thead><tr>{columns.map(({ head, right }) => <th scope="col" class={right ? 'r' : undefined}>{head}</th>)}</tr></thead>
@@ -62,7 +62,7 @@ export const Table = <Row,>({ caption, columns, rows }: { caption: string; colum
         </tr>
       ))}
     </tbody>
-  </table>
+  </table></div>
 );
 
 /** The numbers of a draw, and under or beside them what it paid. */

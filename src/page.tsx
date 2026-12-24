@@ -98,6 +98,8 @@ function Head({ page, inline }: { page: Page; inline: Inline }) {
       <meta name="description" content={page.description} />
       <meta name="robots" content="max-image-preview:large" />
       <meta name="format-detection" content="telephone=no" />
+      <meta name="theme-color" content="#fafbfc" media="(prefers-color-scheme:light)" />
+      <meta name="theme-color" content="#0e1316" media="(prefers-color-scheme:dark)" />
       <link rel="icon" href="/icon.png" type="image/png" />
       <link rel="apple-touch-icon" href="/apple-icon.png" />
       <link rel="manifest" href="/manifest.json" />
@@ -140,8 +142,8 @@ const Footer = () => (
   <footer>
     <nav class="links" aria-label="Rodapé">{FOOTER.map(([name, path]) => <a href={path}>{name}</a>)}</nav>
     <p>
-      <strong>Jogo responsável.</strong> Apostas em loterias são proibidas para menores de 18 anos (ECA, art. 81).
-      Se o jogo virou um problema, ligue para o CVV no 188 (24h, gratuito) ou procure{' '}
+      <strong>Jogo responsável.</strong> Apostas em loterias são proibidas para menores de 18&nbsp;anos (ECA, art.&nbsp;81).
+      Se o jogo virou um problema, ligue para o CVV no <a href="tel:188">188</a> (24h, gratuito) ou procure{' '}
       <a href="https://www.jogadoresanonimos.com.br">Jogadores Anônimos</a>. Veja também o{' '}
       <a href="https://www.gov.br/fazenda/pt-br/composicao/orgaos/secretaria-de-premios-e-apostas/jogo-responsavel">guia de jogo responsável do governo federal</a>.
     </p>

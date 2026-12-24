@@ -10,8 +10,8 @@ const WEEKDAYS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'q
 export const fixed = (value: number, digits: 0 | 1 | 2) => value.toFixed(digits).replace('.', ',').replaceAll(/\B(?=(?:\d{3})+(?:,|$))/g, '.');
 /** "3.099" and "183,07": no more decimals than the value has, up to two. */
 export const number = (value: number) => fixed(value, 2).replace(/,?0{1,2}$/, '');
-/** "R$ 1.234,50", which never breaks after the sign. */
-export const money = (value: number) => `R$\u00a0${fixed(value, 2)}`;
+/** "R$ 1.234,50", which never breaks after the sign. An average has no cents. */
+export const money = (value: number, digits: 0 | 2 = 2) => `R$\u00a0${fixed(value, digits)}`;
 /** "11,8%" */
 export const percent = (part: number, whole: number, digits: 0 | 1 | 2 = 1) => `${fixed((part / whole) * 100, digits)}%`;
 
@@ -30,17 +30,15 @@ export const dezenas = (values: readonly number[]) => list(values.map(dezena));
 export const list = (items: readonly string[]) =>
   (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} e ${items.at(-1)}`);
 
-/** "1 vez", "365 vezes" */
-export const plural = (count: number, one: string, many: string) => `${number(count)} ${count === 1 ? one : many}`;
+/** "1 vez", "365 vezes". A line never ends between the count and what it counts. */
+export const plural = (count: number, one: string, many: string) => `${number(count)}\u00a0${count === 1 ? one : many}`;
 export const times = (count: number) => plural(count, 'vez', 'vezes');
 export const contests = (count: number) => plural(count, 'concurso', 'concursos');
 
 /** One sentence about the main prize of a draw. */
 export function senaOutcome({ sena: { winners, prize } }: Draw): string {
   if (winners === 0) return 'Acumulou: nenhuma aposta acertou as seis dezenas.';
-  return winners === 1
-    ? `1 aposta acertou as seis dezenas e recebeu ${money(prize)}.`
-    : `${number(winners)} apostas acertaram as seis dezenas e receberam ${money(prize)} cada.`;
+  return `${plural(winners, 'aposta acertou as seis dezenas e recebeu', 'apostas acertaram as seis dezenas e receberam')} ${money(prize)}${winners === 1 ? '' : ' cada'}.`;
 }
 
 /** The main prize of a draw, for a table cell. */

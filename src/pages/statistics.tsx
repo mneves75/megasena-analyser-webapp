@@ -92,10 +92,10 @@ export function statisticsPage(archive: Archive): Page {
             <div>
               <h3>Dezenas por atraso</h3>
               <Columns bars={[
-                { name: 'Recente', value: recent, text: plural(recent, 'dezena', 'dezenas') },
-                { name: 'Normal', value: normal, text: plural(normal, 'dezena', 'dezenas') },
-                { name: 'Longo', value: overdue, text: plural(overdue, 'dezena', 'dezenas') },
-                { name: 'Muito longo', value: critical, text: plural(critical, 'dezena', 'dezenas') },
+                { name: 'Recente', value: recent, text: String(recent) },
+                { name: 'Normal', value: normal, text: String(normal) },
+                { name: 'Longo', value: overdue, text: String(overdue) },
+                { name: 'Muito longo', value: critical, text: String(critical) },
               ]} />
               <p class="source">
                 Recente: até 5 concursos. Normal: até o intervalo médio da própria dezena. Longo: até 50% acima dele. Muito
@@ -190,15 +190,15 @@ export function statisticsPage(archive: Archive): Page {
           <div class="pair">
             <div>
               <h3>Acima da média</h3>
-              <Ranking rows={prizes(archive).luckyNumbers} value={(row) => row.averagePrizeSena} detail={(row) => `${money(row.averagePrizeSena)} · ${fixed(row.correlationScore, 2)}×`} />
+              <Ranking rows={prizes(archive).luckyNumbers} value={(row) => row.averagePrizeSena} detail={(row) => `${money(row.averagePrizeSena, 0)} · ${fixed(row.correlationScore, 2)}×`} />
             </div>
             <div>
               <h3>Abaixo da média</h3>
-              <Ranking rows={prizes(archive).unluckyNumbers} value={(row) => row.averagePrizeSena} detail={(row) => `${money(row.averagePrizeSena)} · ${fixed(row.correlationScore, 2)}×`} />
+              <Ranking rows={prizes(archive).unluckyNumbers} value={(row) => row.averagePrizeSena} detail={(row) => `${money(row.averagePrizeSena, 0)} · ${fixed(row.correlationScore, 2)}×`} />
             </div>
           </div>
           <Note>
-            Média dos concursos com ganhador em que a dezena saiu, comparada com a de todos ({money(summary(archive).averagePrizeSena)}).
+            Média dos concursos com ganhador em que a dezena saiu, comparada com a de todos ({money(summary(archive).averagePrizeSena, 0)}).
             O valor do prêmio depende do acúmulo e do número de ganhadores, não dos números sorteados: a diferença é
             coincidência.
           </Note>

@@ -84,6 +84,8 @@ async function copy(button: HTMLButtonElement): Promise<void> {
 }
 
 form.addEventListener('input', generate);
+// The next amount replaces the last one, which nobody has to delete with a thumb. Safari places the caret after `focus`.
+budget.addEventListener('focus', () => setTimeout(() => budget.select()));
 form.addEventListener('submit', (event) => {
   event.preventDefault();
   generate();

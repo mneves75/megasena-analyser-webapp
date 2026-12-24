@@ -19,7 +19,8 @@ export function contestPage(archive: Archive, contest: number): Page | null {
   const low = numbers.filter((value) => value <= 30).length;
   const primes = numbers.filter((value) => PRIMES.includes(value));
   const repeated = numbers.filter((value) => previous?.numbers.includes(value));
-  const consecutive = numbers.filter((value) => numbers.includes(value + 1));
+  const runs = numbers.filter((value) => numbers.includes(value + 1) && !numbers.includes(value - 1))
+    .map((start) => `${dezena(start)}–${dezena(numbers.find((end) => end > start && !numbers.includes(end + 1))!)}`);
   const comeback = numberHistory.reduce((longest, entry) => (
     (entry.previous?.drawsBetween ?? 0) > (longest.previous?.drawsBetween ?? 0) ? entry : longest));
 
@@ -60,10 +61,10 @@ export function contestPage(archive: Archive, contest: number): Page | null {
         </div>
         <div class="pair">
           <Section id="premiacao" title="Premiação">
-            <Table caption={`Premiação do concurso ${contest}`} rows={tiers} columns={[
-              { head: 'Faixa', width: 21, cell: ({ name, hits }) => <>{name}<small>{hits} acertos</small></> },
-              { head: 'Apostas ganhadoras', width: 27, right: true, cell: ({ tier }) => (tier.winners === 0 ? 'Nenhuma' : number(tier.winners)) },
-              { head: 'Prêmio por aposta', width: 52, right: true, cell: ({ tier, none }) => (tier.winners === 0 ? none : money(tier.prize)) },
+            <Table caption={`Premiação do concurso ${contest}: apostas ganhadoras em cada faixa e o prêmio de cada uma`} rows={tiers} columns={[
+              { head: 'Faixa', width: 22, cell: ({ name, hits }) => <>{name}<small>{hits} acertos</small></> },
+              { head: 'Apostas', width: 24, right: true, cell: ({ tier }) => number(tier.winners) },
+              { head: 'Prêmio por aposta', width: 54, right: true, cell: ({ tier, none }) => (tier.winners === 0 ? none : money(tier.prize)) },
             ]} />
             <Facts facts={amounts.flatMap(([term, amount]) => (amount === null ? [] : [{ term, value: money(amount) }]))} />
           </Section>
@@ -78,21 +79,21 @@ export function contestPage(archive: Archive, contest: number): Page | null {
               { term: 'Baixas e altas', value: `${plural(low, 'baixa', 'baixas')} · ${plural(6 - low, 'alta', 'altas')}`, hint: 'Baixas vão de 01 a 30; altas, de 31 a 60.' },
               { term: 'Números primos', value: primes.length === 0 ? 'Nenhum' : `${primes.length} (${dezenas(primes)})` },
               { term: 'Repetidas do concurso anterior', value: !previous ? '—' : dezenas(repeated) || 'Nenhuma', hint: previous ? undefined : 'Este é o primeiro concurso do arquivo.' },
-              { term: 'Dezenas consecutivas', value: list(consecutive.map((value) => `${dezena(value)}–${dezena(value + 1)}`)) || 'Nenhuma' },
+              { term: 'Dezenas consecutivas', value: list(runs) || 'Nenhuma' },
             ]} />
           </Section>
         </div>
         <Section id="historico" title="As dezenas no histórico até este concurso">
           <p>Quantas vezes cada dezena tinha saído até o concurso {contest}, e há quantos concursos ela não aparecia antes deste sorteio.</p>
           <Table caption={`Histórico das dezenas até o concurso ${contest}`} rows={numberHistory} columns={[
-            { head: 'Dezena', width: 18, cell: (entry) => <NumberLink of={entry.number} /> },
-            { head: 'Vezes sorteada', width: 24, right: true, cell: (entry) => number(entry.timesDrawn) },
+            { head: 'Dezena', width: 17, cell: (entry) => <NumberLink of={entry.number} /> },
+            { head: 'Vezes sorteada', width: 23, right: true, cell: (entry) => number(entry.timesDrawn) },
             {
               head: 'Aparição anterior',
               width: 35,
               cell: ({ previous: before }) => (before ? <><ContestLink of={before.contestNumber} /><small>{date(before.drawDate)}</small></> : 'Primeira vez'),
             },
-            { head: 'Concursos sem sair', width: 23, right: true, cell: ({ previous: before }) => (before ? number(before.drawsBetween) : '—') },
+            { head: 'Concursos sem sair', width: 25, right: true, cell: ({ previous: before }) => (before ? number(before.drawsBetween) : '—') },
           ]} />
         </Section>
         <Pager

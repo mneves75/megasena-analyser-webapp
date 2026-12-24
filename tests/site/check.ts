@@ -28,7 +28,7 @@ const NO_PAGE = '/nada';
 
 const server = serve();
 const base = (await server.ready).href.slice(0, -1);
-const browser = await chromium.launch(process.env['CI'] ? { channel: 'chrome' } : {});
+const browser = await chromium.launch({ ...process.env['CI'] && { channel: 'chrome' }, ignoreDefaultArgs: ['--hide-scrollbars'] });
 afterAll(() => Promise.all([browser.close(), server.dispose()]));
 
 /** What a page saw of itself. It is kept on `window`, where the tests read it. */
@@ -36,7 +36,11 @@ interface Seen { shifts: string[]; paper: string; copied: string }
 type Watched = typeof window & { seen: Seen };
 
 /** Runs in every page before anything else. */
-function watch(): void {
+function watch(device: Device): void {
+  // On most computers a scrollbar takes room from the page.
+  const scrollbar = new CSSStyleSheet();
+  scrollbar.replaceSync('::-webkit-scrollbar { width: 15px }');
+  if (device === 'desktop') document.adoptedStyleSheets = [scrollbar];
   const seen: Seen = { shifts: [], paper: '', copied: '' };
   Object.assign(window, { seen });
   const name = (node: Node | null) => {
@@ -44,7 +48,9 @@ function watch(): void {
     return element ? `${element.tagName.toLowerCase()} "${element.textContent.trim().slice(0, 30)}"` : 'something removed';
   };
   new PerformanceObserver((list) => {
-    for (const { value, sources } of list.getEntries() as (PerformanceEntry & { value: number; sources: { node: Node | null }[] })[]) {
+    for (const { value, sources } of list.getEntries() as (PerformanceEntry & { value: number; sources: { node: Node | null; previousRect: DOMRect; currentRect: DOMRect }[] })[]) {
+      // A text on the right side grows to the left when a packet ended inside it. Then the box is where it was.
+      if (sources.length > 0 && sources.every(({ previousRect, currentRect }) => JSON.stringify(previousRect) === JSON.stringify(currentRect))) continue;
       seen.shifts.push(`${value.toFixed(4)} ${sources.map(({ node }) => name(node)).join(', ')}`);
     }
   }).observe({ type: 'layout-shift', buffered: true });
@@ -60,7 +66,7 @@ function watch(): void {
 /** A new visitor. `trouble` is all that went wrong until it is asked for: errors, requests to other sites, and things that moved. */
 async function arrive(device: Device, { slow = false, ...options }: BrowserContextOptions & { slow?: boolean } = {}) {
   const context = await browser.newContext({ ...DEVICES[device], locale: 'pt-BR', reducedMotion: 'reduce', ...options });
-  await context.addInitScript(watch);
+  await context.addInitScript(watch, device);
   const page = await context.newPage();
   const complaints: string[] = [];
   page.on('console', (message) => {
@@ -151,7 +157,22 @@ const movesWhileArriving = (page: Page) => page.evaluate(() => {
   return [...moved].map(([name, distance]) => `${name} by ${Math.round(distance)}px`);
 });
 
-const width = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth);
+/** What does not fit: boxes past the edge of the screen, and words that leave their block. What scrolls in its own place may do both. */
+const spills = (page: Page) => page.evaluate(() => {
+  const nearest = (element: Element, is: (style: CSSStyleDeclaration) => boolean): Element | null =>
+    is(getComputedStyle(element)) ? element : element.parentElement && nearest(element.parentElement, is);
+  const words = document.createRange();
+  return [...document.body.querySelectorAll('*')].filter((element) => {
+    if (!element.checkVisibility() || element.closest('caption, svg, select') || nearest(element, ({ overflowX }) => overflowX === 'auto')) return false;
+    const block = nearest(element, ({ display }) => display !== 'inline')!.getBoundingClientRect();
+    return block.right > document.documentElement.clientWidth + 1 || [...element.childNodes].some((node) => {
+      if (!(node instanceof Text) || !node.data.trim()) return false;
+      words.selectNode(node);
+      const { left, right } = words.getBoundingClientRect();
+      return left < block.left - 1 || right > block.right + 1;
+    });
+  }).map((element) => `${element.tagName.toLowerCase()} "${element.textContent.trim().slice(0, 30)}"`);
+});
 
 test.concurrent.each([...PAGES, NO_PAGE].flatMap((path) => BOTH.map((device) => [path, device] as const)))('%s holds still, fits and reads well on a %s', async (path, device) => {
   const visitor = looking[device].pop() ?? await arrive(device, { slow: true });
@@ -159,11 +180,14 @@ test.concurrent.each([...PAGES, NO_PAGE].flatMap((path) => BOTH.map((device) => 
   await page.goto(base + path);
   expect(await trouble()).toEqual([]);
   expect(await inaccessible(page)).toEqual([]);
-  expect(await width(page)).toBeLessThanOrEqual(DEVICES[device].viewport.width);
+  expect(await spills(page)).toEqual([]);
   if (device === 'phone') {
     expect(await lettersMissing(page)).toBe('');
-    await page.setViewportSize({ width: 320, height: 640 });
-    expect(await width(page)).toBeLessThanOrEqual(320);
+    // The smallest phone, and a common one with its text twice as large: all is measured in text.
+    for (const size of [320, 195]) {
+      await page.setViewportSize({ width: size, height: 640 });
+      expect([size, await spills(page)]).toEqual([size, []]);
+    }
     await page.setViewportSize(DEVICES.phone.viewport);
   }
   expect(await movesWhileArriving(page)).toEqual([]);
@@ -210,13 +234,19 @@ test.concurrent('the pictures for messages and home screens are there, in their 
 });
 
 const paper = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+/** The colour asked of the browser's own bars. */
+const bars = (page: Page) => page.evaluate(() => {
+  const asked = [...document.querySelectorAll<HTMLMetaElement>('[name=theme-color]')].find(({ media }) => matchMedia(media).matches)!;
+  asked.style.color = asked.content;
+  return getComputedStyle(asked).color;
+});
 const LIGHT = 'rgb(250, 251, 252)';
 const DARK = 'rgb(14, 19, 22)';
 
 test.concurrent('the colours a visitor picks are there from the first frame of the next page, and in other tabs', async () => {
   await using visitor = await visit('phone', '/');
   const { page, trouble } = visitor;
-  expect(await paper(page)).toBe(LIGHT);
+  expect([await paper(page), await bars(page)]).toEqual([LIGHT, LIGHT]);
   await page.getByRole('button', { name: 'Alternar tema' }).click();
   expect(await paper(page)).toBe(DARK);
   expect(await trouble()).toEqual([]);
@@ -236,7 +266,7 @@ test.concurrent('the colours a visitor picks are there from the first frame of t
 test.concurrent('the colours follow the system until one is picked, even with storage turned off', async () => {
   await using visitor = await visit('phone', NO_PAGE, { colorScheme: 'dark' });
   const { page, trouble } = visitor;
-  expect(await paper(page)).toBe(DARK);
+  expect([await paper(page), await bars(page)]).toEqual([DARK, DARK]);
   await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get: () => { throw new DOMException('denied', 'SecurityError'); } }));
   await page.goto(`${base}/`);
   await page.getByRole('button', { name: 'Alternar tema' }).click();
@@ -364,6 +394,10 @@ test.concurrent.each(BOTH)('the generator answers every form with bets that add 
   };
 
   await check(5000);
+  await budget.click();
+  await page.waitForFunction(() => (document.activeElement as HTMLInputElement).selectionStart === 0);
+  await page.keyboard.type('70');
+  await check(7000);
   for (const preset of await page.getByRole('group', { name: 'Valores rápidos' }).getByRole('button').all()) {
     await preset.click();
     const reais = Number(await preset.getAttribute('value'));
@@ -413,7 +447,9 @@ test.concurrent('bets can be copied, one or all', async () => {
   await using visitor = await visit('phone', '/dashboard/generator');
   const { page } = visitor;
   const copied = () => page.evaluate(() => (window as Watched).seen.copied);
-  await page.clock.install();
+  // Only `runFor` moves this clock, however slow the machine is.
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(60_000);
   const bets = await page.locator('.bets .six').allTextContents();
   const all = page.locator('[data-copy="Copiar todas"]');
   const wide = (await all.boundingBox())!.width;

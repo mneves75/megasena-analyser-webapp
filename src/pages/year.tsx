@@ -1,6 +1,6 @@
 /** `/resultados/:year`: every draw of one year. */
 import { yearPage as yearFacts, type Archive } from '../archive';
-import { contests, date, dezenas, money, number, plural, times } from '../format';
+import { contests, date, dezenas, money, plural, times } from '../format';
 import type { Page } from '../page';
 import { DrawsTable, Note, Pager, Section, Title } from '../ui';
 
@@ -13,7 +13,6 @@ export function yearPage(archive: Archive, year: number): Page | null {
   const last = draws[0]!;
   const first = draws.at(-1)!;
   const won = draws.filter((draw) => !draw.accumulated);
-  const accumulated = draws.length - won.length;
   const biggest = won.toSorted((a, b) => b.sena.prize - a.sena.prize)[0];
 
   const counts = [...Map.groupBy(draws.flatMap((draw) => draw.numbers), (value) => value)]
@@ -21,7 +20,7 @@ export function yearPage(archive: Archive, year: number): Page | null {
   const most = Math.max(...counts.map(({ count }) => count));
   const top = counts.filter(({ count }) => count === most).map(({ value }) => value).toSorted((a, b) => a - b);
   const listed = dezenas(top.slice(0, TOP_NUMBERS_LISTED));
-  const rolled = `${number(accumulated)} ${accumulated === 1 ? 'acumulou' : 'acumularam'}`;
+  const rolled = plural(draws.length - won.length, 'acumulou', 'acumularam');
 
   return {
     path: `/resultados/${year}`,
