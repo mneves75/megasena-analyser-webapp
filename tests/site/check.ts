@@ -261,6 +261,10 @@ test.concurrent('the colours a visitor picks are there from the first frame of t
   // A message can arrive after a newer choice: what is kept counts (specs/theme.tla.ts).
   await page.evaluate(() => dispatchEvent(new StorageEvent('storage', { key: 'megasena-theme', newValue: 'dark' })));
   expect(await paper(page)).toBe(LIGHT);
+
+  // Back at the colours of the system there is no choice left to keep, and the page follows the system again.
+  await page.emulateMedia({ colorScheme: 'dark' });
+  expect(await paper(page)).toBe(DARK);
 });
 
 test.concurrent('the colours follow the system until one is picked, even with storage turned off', async () => {
