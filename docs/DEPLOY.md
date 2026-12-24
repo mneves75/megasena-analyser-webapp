@@ -124,6 +124,7 @@ Depois, confirme o `410`, a ausência do namespace e a saúde da produção. O p
 ## Quando algo parece errado
 
 - **Versão antiga no ar:** `cf workers deployments list` mostra qual recebe o tráfego.
+- **`cf deploy` termina com `Can't infer zone from route`:** a versão já está no ar, mas um domínio de `src/domains.json` não está mais na conta, em geral porque venceu. Renove-o ou tire-o da lista, e rode `deploy:verify`.
 - **Último concurso atrasado:** o site só conhece os concursos da versão publicada ([Concursos novos](#concursos-novos)).
 - **`deploy:verify` acusa código que não é do site:** alguma opção da zona (Web Analytics, Bot Fight Mode, Rocket Loader, ofuscação de e-mail) está alterando a página apesar do `no-transform`.
 - **A política de segurança não é a do site:** procure uma regra que defina `Content-Security-Policy` em Transform Rules ou Page Shield.

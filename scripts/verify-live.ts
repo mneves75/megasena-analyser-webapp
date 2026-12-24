@@ -51,8 +51,14 @@ export async function verify(base: string): Promise<string[]> {
   if (base.startsWith('https:')) must(headers.get('Strict-Transport-Security')?.includes('max-age=31536000'), 'Falta HSTS.');
   if (new URL(base).hostname === primaryDomain) {
     await Promise.all(redirectDomains.map(async (alias) => {
-      const moved = await get(`https://${alias}/numeros/7?a=b`);
-      must(moved.status === 301 && moved.headers.get('Location') === `https://${primaryDomain}/numeros/7?a=b`, `${alias} não leva ao mesmo endereço no domínio principal.`);
+      const address = '/numeros/7?a=b';
+      try {
+        const moved = await get(`https://${alias}${address}`);
+        must(moved.status === 301 && moved.headers.get('Location') === `https://${primaryDomain}${address}`, `${alias} não leva ao mesmo endereço no domínio principal.`);
+      } catch (error) {
+        // A domain that expired, or a connection that dropped: the others are still judged.
+        problems.push(`${alias} não respondeu (${String(error)}).`);
+      }
     }));
   }
   return problems;

@@ -7,6 +7,8 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+- **Corrigido**: `bun run deploy:verify` parava no primeiro domínio alternativo que não respondesse, sem dizer o resultado do resto. Agora diz qual não respondeu e julga os outros.
+
 ## [3.0.0] - 2026-12-24
 
 Os sorteios agora vão dentro do site. Cada página é montada na hora, em cerca de 1 ms, sem consultar banco, cache ou outro serviço. A primeira visita baixa 68% menos bytes que na 2.1.0 (15,4 KB em vez de 48,7 KB; no gerador, 16,8 KB em vez de 112,4 KB), aparece cerca de 37% mais cedo numa conexão lenta, e nada muda de lugar na tela. O site deixou de gravar quem o visita. Os endereços das páginas são os mesmos.
