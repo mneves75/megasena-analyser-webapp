@@ -38,7 +38,7 @@ export const termsPage = (): Page => ({
       <h2>3. Sua responsabilidade</h2>
       <p>Ao usar esta ferramenta, você declara que:</p>
       <ul>
-        <li>Tem 18 anos ou mais</li>
+        <li>Tem 18&nbsp;anos ou mais</li>
         <li>Entende que loteria é jogo de azar</li>
         <li>Aceita total responsabilidade por suas decisões de apostas</li>
         <li>Apostará apenas valores que pode perder</li>
@@ -59,7 +59,7 @@ export const termsPage = (): Page => ({
       <h2>5. Jogo responsável</h2>
       <p>Se você ou alguém próximo está enfrentando problemas com jogos de azar:</p>
       <ul>
-        <li><strong>CVV:</strong> 188 (24h, gratuito)</li>
+        <li><strong>CVV:</strong> <a href="tel:188">188</a> (24h, gratuito)</li>
         <li><strong>Jogadores Anônimos:</strong> <a href="https://www.jogadoresanonimos.com.br">jogadoresanonimos.com.br</a></li>
       </ul>
 

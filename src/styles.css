@@ -121,7 +121,8 @@ section > .pair { gap: 2rem 4rem; }
 .prose { max-width: 44rem; }
 .prose > * + * { margin-top: 1rem; }
 .prose h2 { margin-top: 2.5rem; }
-.prose ul { padding-left: 1.25rem; list-style: disc; }
+.prose :is(ul, ol) { padding-left: 1.25rem; list-style: disc; }
+.prose ol { list-style: decimal; }
 .prose li + li { margin-top: 0.5rem; }
 
 .note, pre { padding: 1rem 1.25rem; border-radius: 0.5rem; background: var(--tint); }
