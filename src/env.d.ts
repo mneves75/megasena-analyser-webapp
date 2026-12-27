@@ -1,6 +1,6 @@
 /** What the build turns into text. */
 
-declare module '*?raw' {
+declare module '*.txt' {
   const text: string;
   export default text;
 }

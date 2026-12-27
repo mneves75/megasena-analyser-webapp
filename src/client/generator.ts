@@ -23,6 +23,8 @@ function describe({ numbers, cost, completed }: Bet): string {
 }
 
 function show(bets: readonly Bet[], cents: number): void {
+  // "Copiado" was said of the bets that leave now.
+  endAnswer();
   const multiple = bets.filter(({ numbers }) => numbers.length > 6).length;
   const simple = bets.length - multiple;
   const cost = bets.reduce((total, bet) => total + bet.cost, 0);

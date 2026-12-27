@@ -20,14 +20,15 @@ export function yearPage(archive: Archive, year: number): Page | null {
   const most = Math.max(...counts.map(({ count }) => count));
   const top = counts.filter(({ count }) => count === most).map(({ value }) => value).toSorted((a, b) => a - b);
   const listed = dezenas(top.slice(0, TOP_NUMBERS_LISTED));
+  const only = draws.length === 1;
   const rolled = plural(draws.length - won.length, 'acumulou', 'acumularam');
 
   return {
     path: `/resultados/${year}`,
-    title: draws.length === 1
-      ? `Resultado da Mega-Sena ${year}: o único concurso do ano`
+    title: only
+      ? `Resultado da Mega-Sena ${year}: concurso ${first.contestNumber}`
       : `Resultados da Mega-Sena ${year}: todos os ${draws.length} concursos`,
-    description: `${contests(draws.length)} da Mega-Sena em ${year}, do ${first.contestNumber} ao ${last.contestNumber}: dezenas, ganhadores e prêmios de cada sorteio. ${rolled}.`,
+    description: `${contests(draws.length)} da Mega-Sena em ${year}, ${only ? `o ${first.contestNumber}` : `do ${first.contestNumber} ao ${last.contestNumber}`}: dezenas, ganhadores e prêmios de cada sorteio. ${rolled}.`,
     name: String(year),
     parents: [['Resultados', '/resultados']],
     content: (
@@ -35,8 +36,8 @@ export function yearPage(archive: Archive, year: number): Page | null {
         <header class="stack">
           <Title text={`Resultados da Mega-Sena em ${year}`} />
           <p class="lead">
-            Em {year}, a Mega-Sena teve {contests(draws.length)}, do {first.contestNumber} ({date(first.drawDate)}) ao{' '}
-            {last.contestNumber} ({date(last.drawDate)}). {plural(won.length, 'concurso teve', 'concursos tiveram')} ganhador
+            Em {year}, a Mega-Sena teve {contests(draws.length)}, {only ? 'o' : 'do'} {first.contestNumber} ({date(first.drawDate)})
+            {!only && ` ao ${last.contestNumber} (${date(last.drawDate)})`}. {plural(won.length, 'concurso teve', 'concursos tiveram')} ganhador
             na sena e {rolled}.
             {biggest && ` O maior prêmio por aposta foi de ${money(biggest.sena.prize)}, no concurso ${biggest.contestNumber}.`}{' '}
             {top.length === 1

@@ -2,16 +2,17 @@
 import { expect, test } from 'bun:test';
 import * as fc from 'fast-check';
 import { renderToString } from 'hono/jsx/dom/server';
-import lines from '../data/draws.jsonl?raw';
+import lines from '../data/draws.txt';
 import { drawPage, draws, megaDaViradaEdition, numberPage, years, type Archive, type Draw } from '../src/archive';
-import { isDay, NUMBERS } from '../src/format';
+import { isDay, NUMBERS, senaResult } from '../src/format';
 import type { Page } from '../src/page';
 import { contestPage } from '../src/pages/contest';
+import { homePage } from '../src/pages/home';
 import { numberPage as numberHtml } from '../src/pages/number';
 import { statisticsPage } from '../src/pages/statistics';
 import { viradaPage } from '../src/pages/virada';
 import { yearPage } from '../src/pages/year';
-import { delays, pairs, PRIMES } from '../src/stats';
+import { decades, delays, pairs, PRIMES, prizes, streaks, sumStats } from '../src/stats';
 import { sitemapXml } from '../src/text';
 import { archives } from './arbitrary';
 
@@ -75,7 +76,30 @@ test('pairs are compared with chance', async () => {
   }), { numRuns: 5 });
 });
 
+test('lists are in the order they claim and leave nobody out, and figures agree with the ones beside them', async () => {
+  await fc.assert(fc.property(past, (archive) => {
+    const { luckyNumbers, unluckyNumbers } = prizes(archive);
+    const averages = [luckyNumbers.toReversed(), unluckyNumbers].map((rows) => rows.map(({ averagePrizeSena }) => averagePrizeSena));
+    expect(averages).toEqual(averages.map((values) => values.toSorted((a, b) => a - b)));
+
+    const cold = new Set(streaks(archive).coldNumbers.map(({ number }) => number));
+    expect(NUMBERS.filter((number) => !archive.slice(-10).some(has(number)) && !cold.has(number))).toEqual([]);
+    for (const { percentage, expectedPercentage, deviation } of decades(archive)) expect(deviation).toBeCloseTo(percentage - expectedPercentage, 9);
+    // A sum is a whole number, and so is the one that separates some of them from the others.
+    expect(Object.values(sumStats(archive).percentiles).filter((value) => !Number.isInteger(value))).toEqual([]);
+  }), { numRuns: 20, examples: [[draws]] });
+});
+
 const text = ({ title, description, content }: Page) => `${title}\n${description}\n${renderToString(content)}`;
+
+test('the first page says how many bets share a prize, and a year with one draw has no range', async () => {
+  await fc.assert(fc.property(archives, (archive) => {
+    expect(text(homePage(archive))).toContain(senaResult(archive.at(-1)!));
+    for (const { year, drawCount, lastContest } of years(archive)) {
+      if (drawCount === 1) expect(text(yearPage(archive, year)!)).not.toMatch(new RegExp(`ao\\s+${lastContest}\\b|único concurso`));
+    }
+  }), { numRuns: 50 });
+});
 
 test('a contest is described by its own numbers and by what came before it', async () => {
   await fc.assert(fc.property(archives, fc.nat(), (archive, seed) => {

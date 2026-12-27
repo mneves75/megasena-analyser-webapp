@@ -32,7 +32,7 @@ export const price = (size: number) => units(size) * UNIT;
 
 export const limits = (mode: Mode) => ({
   min: price(mode === 'multiple' ? 7 : SIMPLE),
-  max: mode === 'optimized' ? 2_000_000 : 10_000_000,
+  max: { optimized: 2_000_000, simple: MAX_BETS * UNIT, mixed: 10_000_000, multiple: 10_000_000 }[mode],
 });
 
 /** "50", "1.234,5" or "R$ 1.234,56" in cents; `null` if it is not an amount. */
@@ -106,10 +106,10 @@ export function generateBets(
   ranking: readonly number[],
 ): Bet[] {
   const bets: Bet[] = [];
-  const seen = new Set<string>();
   const used = new Set<number>();
   const groups = groupsOf(strategy, ranking);
-  const outside = NUMBERS.filter((number) => !groups.flat().includes(number));
+  const own = groups.flat();
+  const outside = NUMBERS.filter((number) => !own.includes(number));
 
   /** Takes numbers that no earlier bet has first: that is what makes the bets cover as much as planned. */
   const pick = (from: readonly number[], count: number) => {
@@ -123,14 +123,14 @@ export function generateBets(
   const choose = (size: number) => groups.toSorted((a, b) => unused(b) - unused(a))
     .flatMap((group, index) => pick(group, Math.ceil((size - index) / groups.length)));
 
-  for (const size of planSizes(budget, mode, groups.flat().length)) {
+  for (const size of planSizes(budget, mode, own.length)) {
     for (let attempt = 0; attempt < TRIES; attempt++) {
-      const chosen = choose(size - Math.min(outside.length, Math.floor(attempt / TRIES_BEFORE_ONE_MORE_FROM_OUTSIDE)));
+      const chosen = choose(Math.min(size, own.length) - Math.min(outside.length, Math.floor(attempt / TRIES_BEFORE_ONE_MORE_FROM_OUTSIDE)));
       const others = pick(outside, size - chosen.length);
       const numbers = [...chosen, ...others].toSorted((a, b) => a - b);
-      const name = numbers.join(' ');
-      if (seen.has(name)) continue;
-      seen.add(name);
+      // Two bets with six numbers in common pay for the same game twice.
+      const taken = new Set(numbers);
+      if (bets.some((bet) => bet.numbers.filter((number) => taken.has(number)).length >= SIMPLE)) continue;
       numbers.forEach((number) => used.add(number));
       bets.push({ numbers, cost: price(size), completed: others.length > 0 });
       break;

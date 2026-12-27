@@ -1,5 +1,5 @@
 /**
- * Looks at the production build the way visitors get it: from workerd, in Chromium, over a slow
+ * Looks at the production build the way visitors get it: from workerd, in Chrome, over a slow
  * connection with no cache, on a phone and on a desktop. Then it uses the site as they do.
  *
  *   bun run build:cloudflare:production && bun run test:site
@@ -28,7 +28,7 @@ const NO_PAGE = '/nada';
 
 const server = serve();
 const base = (await server.ready).href.slice(0, -1);
-const browser = await chromium.launch({ ...process.env['CI'] && { channel: 'chrome' }, ignoreDefaultArgs: ['--hide-scrollbars'] });
+const browser = await chromium.launch({ channel: 'chrome', ignoreDefaultArgs: ['--hide-scrollbars'] });
 afterAll(() => Promise.all([browser.close(), server.dispose()]));
 
 /** What a page saw of itself. */
@@ -543,6 +543,9 @@ test.concurrent('an amount outside the limits is explained and changes nothing',
   await page.getByLabel('Divisão do orçamento').selectOption('multiple');
   expect(await page.locator('form small').textContent()).toStartWith('De R$\u00a042,00');
   expect(await budget.evaluate((input: HTMLInputElement) => input.checkValidity())).toBe(false);
+  // It makes two hundred bets at most, and more money would only be left over.
+  await page.getByLabel('Divisão do orçamento').selectOption('simple');
+  expect(await page.locator('form small').textContent()).toEndWith('a R$\u00a01.200,00.');
   expect(await trouble()).toEqual([]);
 });
 
@@ -573,10 +576,16 @@ test.concurrent('bets can be copied, one or all', async () => {
   expect(await all.textContent()).toBe('Copiar todas');
   expect(await said()).toBe('');
 
+  // The answer is about the bets that were copied, and not about the ones that took their place.
+  await all.click();
+  await page.getByRole('button', { name: 'Gerar outras apostas' }).click();
+  expect([await all.textContent(), await said()]).toEqual(['Copiar todas', '']);
+  const others = await page.locator('.bets .six').allTextContents();
+
   const one = page.locator('.bets button').last();
   await all.click();
   await one.click();
-  expect(await copied()).toBe(bets.at(-1)!);
+  expect(await copied()).toBe(others.at(-1)!);
   expect([await all.textContent(), await one.textContent()]).toEqual(['Copiar todas', 'Copiado']);
 
   await page.evaluate(() => Object.defineProperty(navigator.clipboard, 'writeText', { value: () => Promise.reject(new Error('denied')) }));

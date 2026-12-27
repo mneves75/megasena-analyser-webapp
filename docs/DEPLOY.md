@@ -50,7 +50,7 @@ A CAIXA recusa pedidos vindos da Cloudflare (HTTP 403). Rode numa rede em que el
 
 ```bash
 bun run draws:pull
-git diff --stat data/draws.jsonl
+git diff --stat data/draws.txt
 ```
 
 O comando acrescenta uma linha por concurso e para na primeira resposta incompleta, por exemplo quando o rateio ainda não saiu; rode de novo mais tarde. O diff só pode ter linhas novas no fim. Depois, [publique uma versão](#publicar-uma-versão).

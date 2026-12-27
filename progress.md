@@ -1,4 +1,38 @@
-# Progress: release 3.0.0
+# Progress
+
+## 3.0.2: what was measured, and what was left
+
+| | 3.0.1 | 3.0.2 |
+| --- | --- | --- |
+| Memory of the Worker at its start | 4.60 MB | 2.66 MB |
+| The same after 33 pages | 6.17 MB | 4.23 MB |
+| Start and first page, in Node (median of 25, side by side) | 11.4 ms | 10.9 ms |
+| Start and statistics page | 22.2 ms | 21.1 ms |
+| Compressed bytes of the first page | 6,894 | 6,894 |
+| Every check, on a desktop | not possible: the test browser drew no frames | 14 s |
+
+There is no 100x left, nor half of the bytes. A page arrives in the time a static file of the same site
+takes, and it fits in the first round trip. Half of a first visit would mean doing without the typeface.
+
+The next two draws were rehearsed at their worst: a prize above a billion for one bet, 988,888 winning
+bets in a tier, a prize shared by 222, and a year with one draw. That is how the prize that left its
+table was found.
+
+State that nobody had written down, with the steps that broke it:
+
+1. *Fixed.* "Copiar todas" is pressed and says "Copiado". New bets are generated. The button still said
+   "Copiado", over bets that were never copied.
+2. *Left.* "Copiar todas" is pressed, the browser takes its time, new bets are generated, and then the
+   browser answers. The button says "Copiado", which is true of the bets that were there. It lasts 2 s.
+
+The daily cleanup of the old records runs in production: on 26 and 27 December `nextCleanupAt` had moved to the
+next day, and the log had no failure.
+
+Looked at and left: "Gerar outras apostas" gives the same bet again when the hottest or coldest numbers make
+a single one, because there is only one such bet. A client that lists an encoding only to refuse it
+(`br;q=0`) gets it anyway; no browser does that.
+
+# Release 3.0.0
 
 Plan: [`plans/009-site-from-its-own-archive.md`](plans/009-site-from-its-own-archive.md). Checks: [`tests.json`](tests.json).
 

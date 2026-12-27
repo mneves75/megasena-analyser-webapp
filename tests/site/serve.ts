@@ -27,8 +27,8 @@ export function serve(port = 0): Miniflare {
     compatibilityFlags,
     port,
     modulesRoot: BUNDLE,
-    modules: ['index.js', ...readdirSync(`${BUNDLE}/assets`).filter((file) => file.endsWith('.js')).map((file) => `assets/${file}`)]
-      .map((file) => ({ type: 'ESModule' as const, path: `${BUNDLE}/${file}` })),
+    modules: ['index.js', ...readdirSync(`${BUNDLE}/assets`).filter((file) => !file.endsWith('.map')).map((file) => `assets/${file}`)]
+      .map((file) => ({ type: file.endsWith('.txt') ? 'Text' as const : 'ESModule' as const, path: `${BUNDLE}/${file}` })),
     bindings: Object.fromEntries(Object.entries(env).flatMap(([name, { value }]) => (value === undefined ? [] : [[name, value]]))),
     assets: { directory: `${OUTPUT}/assets`, binding: 'ASSETS', routerConfig: { has_user_worker: true } },
     durableObjects: { DATA: { className: 'MegaSenaData', useSQLite: true } },

@@ -1,10 +1,10 @@
 /**
  * Every Mega-Sena contest, and what the archive pages say about it.
  *
- * The archive is `data/draws.jsonl`, bundled with the site: one `Draw` to a line, and new ones only
+ * The archive is `data/draws.txt`, bundled with the site: one `Draw` to a line, and new ones only
  * at the end. Every page is a pure function of it, and nothing is ever read from a database.
  */
-import lines from '../data/draws.jsonl?raw';
+import lines from '../data/draws.txt';
 import { NUMBERS } from './format';
 
 export const FIRST_YEAR = 1996;

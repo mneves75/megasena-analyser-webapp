@@ -9,7 +9,8 @@ const CHECKS = {
   types: 'bun run typecheck',
   tests: 'bun run test',
   formal: 'bun run test:formal',
-  secrets: 'gitleaks git --redact --no-banner',
+  // gitleaks passes when git cannot read the history.
+  secrets: 'git rev-parse --quiet --verify HEAD && gitleaks git --redact --no-banner',
   audit: 'pnpm audit',
   // The build that would be deployed is the one that runs and is looked at.
   site: 'bun run build:cloudflare:production && bun run test:site',

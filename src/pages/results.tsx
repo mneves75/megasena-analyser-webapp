@@ -60,7 +60,7 @@ export function resultsPage(archive: Archive): Page {
         </Section>
         <Section id="anos" title="Resultados por ano">
           <Tiles items={years} cell={({ year, firstContest, lastContest }) => (
-            <><a href={`/resultados/${year}`}>{year}</a><small>{firstContest} a {lastContest}</small></>
+            <><a href={`/resultados/${year}`}>{year}</a><small>{firstContest}{lastContest > firstContest && ` a ${lastContest}`}</small></>
           )} />
           <p class="source">Abaixo de cada ano, o primeiro e o último concurso.</p>
         </Section>

@@ -8,10 +8,12 @@ const strategies = fc.constantFrom<Strategy[]>('balanced', 'hot', 'cold', 'rando
 const forms = fc.constantFrom<Mode[]>('optimized', 'simple', 'mixed', 'multiple').chain((mode) => {
   const { min, max } = limits(mode);
   // Small budgets are where the rules pull against each other.
-  const budget = fc.oneof(fc.integer({ min, max: 60_000 }), fc.integer({ min, max: Math.min(max, 500_000) }));
+  const budget = fc.oneof(fc.integer({ min, max: 60_000 }), fc.integer({ min, max }));
   return fc.record({ mode: fc.constant(mode), strategy: strategies, budget });
 });
 const rankings = fc.shuffledSubarray(NUMBERS, { minLength: 60 });
+
+const count = <T>(items: readonly T[], matches: (item: T) => boolean) => items.filter(matches).length;
 
 /** How many different bets of `size` numbers there are among `from`. */
 const combinations = (from: number, size: number): number => (size === 0 ? 1 : (combinations(from - 1, size - 1) * from) / size);
@@ -21,20 +23,30 @@ const ownNumbers = (strategy: Strategy, ranking: readonly number[]): readonly nu
   balanced: NUMBERS, random: NUMBERS, hot: ranking.slice(0, 30), cold: ranking.slice(30), fibonacci: [1, 2, 3, 5, 8, 13, 21, 34, 55],
 })[strategy];
 
-test('bets never cost more than the budget, and no number or bet repeats', async () => {
+test('bets never cost more than the budget, and no game of six is paid for twice', async () => {
   await fc.assert(fc.property(forms, rankings, (form, ranking) => {
     const bets = generateBets(form, ranking);
     expect(bets.length).toBeGreaterThan(0);
     expect(bets.length).toBeLessThanOrEqual(200);
     expect(bets.reduce((total, { cost }) => total + cost, 0)).toBeLessThanOrEqual(form.budget);
-    expect(new Set(bets.map(({ numbers }) => numbers.join())).size).toBe(bets.length);
+    bets.forEach(({ numbers }, index) => {
+      const twice = bets.slice(0, index).filter((earlier) => count(numbers, (number) => earlier.numbers.includes(number)) >= 6);
+      expect([numbers, ...twice.map((bet) => bet.numbers)]).toEqual([numbers]);
+    });
+    if (form.mode === 'simple') expect(bets.map(({ numbers }) => numbers.length)).toEqual(Array(Math.floor(form.budget / price(6))).fill(6));
     for (const { numbers, cost } of bets) {
       expect(cost).toBe(price(numbers.length));
       expect(numbers.every((number, index) => Number.isInteger(number) && number > (numbers[index - 1] ?? 0) && number <= 60)).toBe(true);
-      if (form.mode === 'simple') expect(numbers).toHaveLength(6);
       if (form.mode === 'multiple') expect(numbers.length).toBeGreaterThan(6);
     }
-  }), { numRuns: 60 });
+  }), {
+    numRuns: 60,
+    examples: [
+      [{ mode: 'optimized', strategy: 'fibonacci', budget: 50_000 }, [...NUMBERS]],
+      [{ mode: 'optimized', strategy: 'fibonacci', budget: 2_000_000 }, [...NUMBERS]],
+      [{ mode: 'mixed', strategy: 'hot', budget: 10_000_000 }, [...NUMBERS]],
+    ],
+  });
 });
 
 test('bets cover all they can of their strategy, and say when they had to take a number from outside', async () => {
@@ -47,10 +59,11 @@ test('bets cover all they can of their strategy, and say when they had to take a
     bets.forEach(({ numbers, completed }, index) => {
       const outside = numbers.filter((number) => !own.includes(number)).length;
       expect(completed).toBe(outside > 0);
-      // It stays in the strategy while new bets are easy to find there. After that one number from outside
-      // is enough for thousands, unless the bet is larger than the strategy.
-      const isEasy = index < combinations(own.length, numbers.length) / 4;
-      expect(outside).toBeLessThanOrEqual(isEasy ? 0 : Math.max(1, numbers.length - own.length));
+      // Simple bets stay in the strategy while new ones are easy to find there, and after that one number
+      // from outside is enough for thousands. Beside a multiple one, a bet may repeat only five of its numbers.
+      const isEasy = index < combinations(own.length, 6) / 4;
+      const most = bets.every((bet) => bet.numbers.length === 6) ? Number(!isEasy) : numbers.length - 4;
+      expect(outside).toBeLessThanOrEqual(index === 0 ? Math.max(0, numbers.length - own.length) : most);
       const half = numbers.length / 2;
       if (form.strategy === 'balanced') expect([Math.floor(half), Math.ceil(half)]).toContain(numbers.filter((number) => ranking.indexOf(number) < 30).length);
     });

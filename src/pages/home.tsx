@@ -1,6 +1,6 @@
 /** `/`: the latest draw, what the site is and the questions people ask. */
 import type { Archive } from '../archive';
-import { contests, date, extreme, senaPrize } from '../format';
+import { contests, date, extreme, senaResult } from '../format';
 import { NAME, ORIGIN, url, type Page } from '../page';
 import { frequencies } from '../stats';
 import { Facts, Field, Source, Title } from '../ui';
@@ -64,7 +64,7 @@ export function homePage(archive: Archive): Page {
           <Field struck={latest.numbers} label={`Dezenas sorteadas no concurso ${contest}`} />
           <div class="stack">
             <p class="lead">Concurso {contest}, sorteado em {date(latest.drawDate)}.</p>
-            <Facts facts={[{ term: 'Prêmio da sena', value: senaPrize(latest) }]} />
+            <Facts facts={[{ term: 'Prêmio da sena', value: senaResult(latest) }]} />
             <p><a href={`/concurso/${contest}`}>Ganhadores e rateio do concurso {contest}</a></p>
             <p class="actions">
               <a class="button" href="/resultados">Ver resultados</a>

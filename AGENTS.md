@@ -11,14 +11,14 @@ Text for visitors is **pt-BR**, plain, and never suggests that a draw can be pre
 One Cloudflare Worker answers every address from the archive bundled with it:
 
 ```text
-data/draws.jsonl → src/archive.ts → src/stats.ts → src/pages/*.tsx, src/api.ts → src/app.tsx → src/worker.ts
+data/draws.txt → src/archive.ts → src/stats.ts → src/pages/*.tsx, src/api.ts → src/app.tsx → src/worker.ts
 ```
 
 Pages and API answers are pure functions of the draws, computed when asked for in about a millisecond. That is why there is no database, cache, session or scheduler on this path. A new fact is a function in `stats.ts` or `archive.ts`; a new page is a function in `src/pages/` and a line in `app.tsx`.
 
 ## What must stay true
 
-- **Archive.** Contest N is line N of `data/draws.jsonl`. Lines are only added, at the end, by `bun run draws:pull`, which refuses an incomplete answer from CAIXA. CAIXA refuses requests from Cloudflare (HTTP 403): that is not worked around, so new draws reach the site only with a release.
+- **Archive.** Contest N is line N of `data/draws.txt`. Lines are only added, at the end, by `bun run draws:pull`, which refuses an incomplete answer from CAIXA. CAIXA refuses requests from Cloudflare (HTTP 403): that is not worked around, so new draws reach the site only with a release.
 - **Figures.** Dates, money, counts and plurals go through `src/format.ts`, which also keeps a number and its noun on one line. Pages with figures carry `<Note />` (nothing here predicts anything) and `<Source />`.
 - **Nothing moves.** Not while a page arrives, not when its font does, not after a click. Whatever comes later has its place from the start: `auto-fill` and not `auto-fit`, fixed shares for table columns, a button that keeps its width while it answers. A heading stays hidden until something follows it, because its lines depend on all its words, so never make one the last thing in its parent. `tests/site/check.ts` cuts every page into pieces and measures it.
 - **One answer per page.** Styles and scripts travel inside the HTML; the only other request is the font. Browser code lives in `src/client/` and nowhere else: a handler or hook in a page component does nothing. The check allows 10,000 compressed bytes a page.
