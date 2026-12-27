@@ -9,7 +9,7 @@ No ar em [megasena-analyzer.com.br](https://megasena-analyzer.com.br).
 O site é um Worker da Cloudflare que leva o arquivo de sorteios dentro dele. Cada página é calculada a partir desse arquivo quando alguém a pede, em cerca de 1 ms. Não há banco de dados, cache nem agendador nesse caminho.
 
 ```text
-data/draws.jsonl ─> src/archive.ts ─> src/stats.ts ─> src/pages/*.tsx ─> HTML
+data/draws.txt ─> src/archive.ts ─> src/stats.ts ─> src/pages/*.tsx ─> HTML
  um concurso por linha      leitura         contas          páginas
 ```
 
@@ -38,7 +38,7 @@ Abra `http://localhost:3000`. O aviso sobre `IP_HASH_SECRET` pode ser ignorado: 
 | `bun run lint`, `typecheck`, `test` | oxlint, TypeScript e os testes de unidade |
 | `bun run test:site` | O site construído, num navegador: cada página e cada uso, no celular e no computador. Precisa de `bun run build:cloudflare:production` antes |
 | `bun run test:formal` | Os modelos TLA+ de `specs/` |
-| `bun run draws:pull` | Acrescenta a `data/draws.jsonl` os concursos que a CAIXA publicou |
+| `bun run draws:pull` | Acrescenta a `data/draws.txt` os concursos que a CAIXA publicou |
 | `bun run deploy:verify` | Confere o que está no ar |
 | `bun run privacy:subject` | Conta, exporta ou apaga os registros antigos de uma pessoa ([LGPD](docs/LGPD-COMPLIANCE.md)) |
 | `bun run scripts/pictures.ts` | Redesenha os ícones e as peças dos cards sociais |
@@ -47,7 +47,7 @@ Abra `http://localhost:3000`. O aviso sobre `IP_HASH_SECRET` pode ser ignorado: 
 ## Estrutura
 
 ```text
-data/draws.jsonl   Todos os concursos, um por linha
+data/draws.txt     Todos os concursos, um por linha
 src/
   archive.ts       Leitura do arquivo e consultas por concurso, ano e número
   stats.ts         Estatísticas

@@ -1,10 +1,6 @@
 [run]
 noOrphans = true
 
-# The archive is imported as text, as Vite does with `?raw`.
-[loader]
-".jsonl" = "text"
-
 [test]
 # For each file. The cards are drawn in the browser check, and of the scripts only the parts
 # that decide something are tested here.

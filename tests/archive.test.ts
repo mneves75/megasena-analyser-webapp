@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test';
 import * as fc from 'fast-check';
 import { renderToString } from 'hono/jsx/dom/server';
-import lines from '../data/draws.jsonl?raw';
+import lines from '../data/draws.txt';
 import { drawPage, draws, megaDaViradaEdition, numberPage, years, type Archive, type Draw } from '../src/archive';
 import { isDay, NUMBERS } from '../src/format';
 import type { Page } from '../src/page';

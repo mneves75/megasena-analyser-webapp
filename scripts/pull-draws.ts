@@ -1,5 +1,5 @@
 /**
- * Adds to `data/draws.jsonl` the contests CAIXA has published since its last line.
+ * Adds to `data/draws.txt` the contests CAIXA has published since its last line.
  *
  *   bun run draws:pull
  *
@@ -81,7 +81,7 @@ if (import.meta.main) {
     // oxlint-disable-next-line no-await-in-loop -- one request at a time, a second apart
     last = toDraw(await read(`/${last.contestNumber + 1}`), last);
     const line = JSON.stringify(last);
-    appendFileSync(`${import.meta.dirname}/../data/draws.jsonl`, `${line}\n`);
+    appendFileSync(`${import.meta.dirname}/../data/draws.txt`, `${line}\n`);
     console.log(line);
   }
   console.log(`O arquivo vai até o concurso ${last.contestNumber}.`);
