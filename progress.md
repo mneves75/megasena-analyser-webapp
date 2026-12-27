@@ -25,6 +25,9 @@ State that nobody had written down, with the steps that broke it:
 2. *Left.* "Copiar todas" is pressed, the browser takes its time, new bets are generated, and then the
    browser answers. The button says "Copiado", which is true of the bets that were there. It lasts 2 s.
 
+The daily cleanup of the old records runs in production: on 26 and 27 December `nextCleanupAt` had moved to the
+next day, and the log had no failure.
+
 Looked at and left: "Gerar outras apostas" gives the same bet again when the hottest or coldest numbers make
 a single one, because there is only one such bet. A client that lists an encoding only to refuse it
 (`br;q=0`) gets it anyway; no browser does that.

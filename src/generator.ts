@@ -129,7 +129,8 @@ export function generateBets(
       const others = pick(outside, size - chosen.length);
       const numbers = [...chosen, ...others].toSorted((a, b) => a - b);
       // Two bets with six numbers in common pay for the same game twice.
-      if (bets.some((bet) => bet.numbers.filter((number) => numbers.includes(number)).length >= SIMPLE)) continue;
+      const taken = new Set(numbers);
+      if (bets.some((bet) => bet.numbers.filter((number) => taken.has(number)).length >= SIMPLE)) continue;
       numbers.forEach((number) => used.add(number));
       bets.push({ numbers, cost: price(size), completed: others.length > 0 });
       break;

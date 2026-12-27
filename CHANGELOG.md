@@ -17,7 +17,7 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 - **Corrigido**: "Copiado" some quando as apostas copiadas dão lugar a outras.
 - **Modificado**: a divisão "só simples" aceita até R$ 1.200,00, o preço das 200 apostas que ela faz no máximo. Acima disso o dinheiro só sobrava.
 - **API**: em `/api/statistics`, `streaks.coldNumbers` traz todas as dezenas frias, e não só 15, e os percentis da soma são sempre números inteiros.
-- **Desempenho**: os sorteios vão ao lado do código do Worker, e não dentro dele. A memória inicial cai de 4,6 para 2,7 MB, e a partida fica de 5 a 8% mais rápida. O arquivo agora é `data/draws.txt`.
+- **Desempenho**: os sorteios vão ao lado do código do Worker, e não dentro dele. A memória inicial cai de 4,6 para 2,7 MB, e a partida fica cerca de 5% mais rápida. O arquivo agora é `data/draws.txt`.
 - **Dependências**: todas nas versões mais recentes.
 
 ## [3.0.1] - 2026-12-24
