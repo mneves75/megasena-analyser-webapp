@@ -20,4 +20,9 @@ Each was measured or looked up first. If the reason no longer holds, it is worth
 | Holding the first paint until the page is whole (`rel="expect"`) | Chrome 159 counts an element as there at its opening tag, so it still paints half a heading. Hiding a heading until something follows it works in every browser and holds nothing else back |
 | WebMCP attributes on the generator | Only in an origin trial of one browser |
 | Smooth scrolling between sections | Made each jump take 0.6 to 1.3 s |
+| Minifying the Worker | Saves 0.17 of its 4.2 MB of memory and no time that can be measured, and the errors it logs become unreadable |
+| The archive packed as rows without field names | Would save about 2 MB of memory and no time. `data/draws.txt` would need a decoder and stop being readable |
+| The generator's styles only on its page | 450 bytes less on the others, inside the same round trip, for one more style and hash |
+| Cutting the font again without the characters not in use | 0.7 KB less once, and everyone who already has the font would load it again |
+| Stronger compression of the pages | 8 to 11% fewer bytes, inside the same round trip, for more work on every answer |
 | A scheduled job that asks `/api/health`, in case the cleanup alarm of the old records is lost | Every release asks it, and the alarm is planned before anything that can fail |

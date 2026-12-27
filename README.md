@@ -36,7 +36,7 @@ Abra `http://localhost:3000`. O aviso sobre `IP_HASH_SECRET` pode ser ignorado: 
 | `bun run dev` | O site com recarga automática |
 | `bun run gate` | Tudo o que precisa passar antes de publicar, ao mesmo tempo. Aceita nomes: `bun run gate lint tests` |
 | `bun run lint`, `typecheck`, `test` | oxlint, TypeScript e os testes de unidade |
-| `bun run test:site` | O site construído, num navegador: cada página e cada uso, no celular e no computador. Precisa de `bun run build:cloudflare:production` antes |
+| `bun run test:site` | O site construído, num navegador: cada página e cada uso, no celular e no computador. Precisa do Google Chrome instalado e de `bun run build:cloudflare:production` antes |
 | `bun run test:formal` | Os modelos TLA+ de `specs/` |
 | `bun run draws:pull` | Acrescenta a `data/draws.txt` os concursos que a CAIXA publicou |
 | `bun run deploy:verify` | Confere o que está no ar |
@@ -71,7 +71,7 @@ docs/              Publicação, segurança, LGPD, incidentes e busca
 
 ## Gerador de apostas
 
-Quatro divisões do orçamento (otimizada, só simples, mista e uma múltipla) e cinco escolhas de dezenas (balanceada, quentes, frias, aleatória e Fibonacci). A otimizada cobre o máximo de dezenas, depois gasta o máximo do orçamento e depois usa o mínimo de apostas; aceita de R$ 6,00 a R$ 20.000,00. As outras vão até R$ 100.000,00, com no máximo 200 apostas. Nenhuma opção aumenta a chance de ganhar.
+Quatro divisões do orçamento (otimizada, só simples, mista e uma múltipla) e cinco escolhas de dezenas (balanceada, quentes, frias, aleatória e Fibonacci). A otimizada cobre o máximo de dezenas, depois gasta o máximo do orçamento e depois usa o mínimo de apostas; aceita de R$ 6,00 a R$ 20.000,00. A mista e a múltipla vão até R$ 100.000,00, e só simples, até R$ 1.200,00: são no máximo 200 apostas. Duas apostas nunca têm seis dezenas em comum, porque o mesmo jogo seria pago duas vezes. Nenhuma opção aumenta a chance de ganhar.
 
 ## API
 

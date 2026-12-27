@@ -1,5 +1,5 @@
 /**
- * Looks at the production build the way visitors get it: from workerd, in Chromium, over a slow
+ * Looks at the production build the way visitors get it: from workerd, in Chrome, over a slow
  * connection with no cache, on a phone and on a desktop. Then it uses the site as they do.
  *
  *   bun run build:cloudflare:production && bun run test:site

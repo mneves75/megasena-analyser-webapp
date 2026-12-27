@@ -7,6 +7,19 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [3.0.2] - 2026-12-27
+
+- **Corrigido**: o gerador podia cobrar duas vezes pelo mesmo jogo, com uma aposta simples que já estava dentro de uma múltipla da lista. Acontecia sempre em Fibonacci com R$ 500,00. Agora duas apostas nunca têm seis dezenas em comum, e o gasto continua o mesmo.
+- **Corrigido**: a página inicial e o card social chamavam de "Prêmio da sena" o que cada aposta recebeu. A página agora diz quantas dividiram, e o card diz "Prêmio por aposta".
+- **Corrigido**: um prêmio acima de R$ 1 bilhão saía da tabela do concurso em celulares com fonte larga.
+- **Corrigido**: a página de um ano com um só concurso dizia "do 3101 ao 3101" e "o único concurso do ano".
+- **Corrigido**: em Estatísticas, "Abaixo da média" segue o prêmio médio também entre valores que arredondam igual, e o desvio de cada faixa bate com o percentual ao lado.
+- **Corrigido**: "Copiado" some quando as apostas copiadas dão lugar a outras.
+- **Modificado**: a divisão "só simples" aceita até R$ 1.200,00, o preço das 200 apostas que ela faz no máximo. Acima disso o dinheiro só sobrava.
+- **API**: em `/api/statistics`, `streaks.coldNumbers` traz todas as dezenas frias, e não só 15, e os percentis da soma são sempre números inteiros.
+- **Desempenho**: os sorteios vão ao lado do código do Worker, e não dentro dele. A memória inicial cai de 4,6 para 2,7 MB, e a partida fica de 5 a 8% mais rápida. O arquivo agora é `data/draws.txt`.
+- **Dependências**: todas nas versões mais recentes.
+
 ## [3.0.1] - 2026-12-24
 
 - **Removido**: `megasena-analyzer.online` e o `www` dele, cujo registro venceu. Já não respondiam, e faziam o deploy terminar com erro. Os outros três domínios alternativos continuam levando ao principal.

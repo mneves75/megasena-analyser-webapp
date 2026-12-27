@@ -62,10 +62,11 @@ export function contestPage(archive: Archive, contest: number): Page | null {
         </div>
         <div class="pair">
           <Section id="premiacao" title="Premiação">
+            {/* The shares leave room for a prize above a billion, in a wide font on a narrow phone. */}
             <Table caption={`Premiação do concurso ${contest}: apostas ganhadoras em cada faixa e o prêmio de cada uma`} rows={tiers} columns={[
-              { head: 'Faixa', width: 22, cell: ({ name, hits }) => <>{name}<small>{hits} acertos</small></> },
+              { head: 'Faixa', width: 19, cell: ({ name, hits }) => <>{name}<small>{hits} acertos</small></> },
               { head: 'Apostas', width: 24, right: true, cell: ({ tier }) => number(tier.winners) },
-              { head: 'Prêmio por aposta', width: 54, right: true, cell: ({ tier, none }) => (tier.winners === 0 ? none : money(tier.prize)) },
+              { head: 'Prêmio por aposta', width: 57, right: true, cell: ({ tier, none }) => (tier.winners === 0 ? none : money(tier.prize)) },
             ]} />
             <Facts facts={amounts.flatMap(([term, amount]) => (amount === null ? [] : [{ term, value: money(amount) }]))} />
           </Section>
