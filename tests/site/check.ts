@@ -28,7 +28,7 @@ const NO_PAGE = '/nada';
 
 const server = serve();
 const base = (await server.ready).href.slice(0, -1);
-const browser = await chromium.launch({ ...process.env['CI'] && { channel: 'chrome' }, ignoreDefaultArgs: ['--hide-scrollbars'] });
+const browser = await chromium.launch({ channel: 'chrome', ignoreDefaultArgs: ['--hide-scrollbars'] });
 afterAll(() => Promise.all([browser.close(), server.dispose()]));
 
 /** What a page saw of itself. */
