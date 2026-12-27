@@ -80,13 +80,14 @@ export const delayDistribution = perArchive((archive) => {
 export const decades = perArchive((archive) => DECADES.map((first) => {
   const numbers = numberSummaries(archive).slice(first - 1, first + 9);
   const totalOccurrences = total(numbers.map(({ frequency }) => frequency));
-  const expected = 100 / DECADES.length;
+  const share = percentage(totalOccurrences, archive.length * 6, 2);
+  const expected = round(100 / DECADES.length);
   return {
     decade: `${String(first).padStart(2, '0')}-${first + 9}`,
     totalOccurrences,
-    percentage: percentage(totalOccurrences, archive.length * 6, 2),
-    expectedPercentage: round(expected),
-    deviation: round((totalOccurrences / (archive.length * 6)) * 100 - expected),
+    percentage: share,
+    expectedPercentage: expected,
+    deviation: round(share - expected),
     topNumbers: numbers.map(({ number, frequency }) => ({ number, frequency })).toSorted((a, b) => b.frequency - a.frequency).slice(0, 3),
   };
 }));
@@ -106,7 +107,7 @@ export const pairs = perArchive((archive) => {
     }
   });
   const drawn = (number: number) => appearances(archive)[number]!.length;
-  return Array.from(counts.keys())
+  return Array.from(counts.keys()).filter((key) => counts[key]! > 0)
     .toSorted((a, b) => counts[b]! - counts[a]! || a - b)
     .slice(0, 50)
     .map((key) => {
@@ -165,12 +166,7 @@ export const sumStats = perArchive((archive) => {
   for (const sum of sums) counts.set(sum, (counts.get(sum) ?? 0) + 1);
   const mean = total(sums) / sums.length;
   const sorted = sums.toSorted((a, b) => a - b);
-  const percentile = (share: number) => {
-    const position = (share / 100) * (sorted.length - 1);
-    const low = sorted[Math.floor(position)]!;
-    const high = sorted[Math.ceil(position)]!;
-    return low + (high - low) * (position % 1);
-  };
+  const percentile = (share: number) => sorted[Math.round((share / 100) * (sorted.length - 1))]!;
   return {
     distribution: [...counts].map(([sum, count]) => ({ sum, count })).toSorted((a, b) => a.sum - b.sum),
     mean: round(mean),
@@ -199,7 +195,7 @@ export const streaks = perArchive((archive) => {
   return {
     hotNumbers: all.filter(({ trend }) => trend === 'hot').slice(0, 15),
     // None of them came up in the ten draws, so there is no coldest one.
-    coldNumbers: all.filter(({ trend }) => trend === 'cold').slice(0, 15),
+    coldNumbers: all.filter(({ trend }) => trend === 'cold'),
   };
 });
 
@@ -219,10 +215,10 @@ export const prizes = perArchive((archive) => {
       correlationScore: round(sena.average / overall),
       prizeDrawCount: sena.count,
     };
-  }).toSorted((a, b) => b.correlationScore - a.correlationScore);
+  }).toSorted((a, b) => b.averagePrizeSena - a.averagePrizeSena);
   return {
     luckyNumbers: all.filter(({ correlationScore }) => correlationScore > 1).slice(0, 15),
-    unluckyNumbers: all.filter(({ correlationScore }) => correlationScore < 1).toSorted((a, b) => a.correlationScore - b.correlationScore).slice(0, 15),
+    unluckyNumbers: all.filter(({ correlationScore }) => correlationScore < 1).slice(-15).toReversed(),
   };
 });
 

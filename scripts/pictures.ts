@@ -46,7 +46,7 @@ const row = ([name, { y, height, signs }]: [string, (typeof LETTERING)[keyof typ
 const atlas = [
   text('Mega-Sena', PLACES.date.x, PLACES.contest.y, 'contest'),
   ...Array.from({ length: 6 }, (_, index) => disc(PLACES.disc.size, PLACES.disc.x + index * PLACES.disc.step, PLACES.disc.y)),
-  text('Prêmio da sena', PLACES.prize.x, PLACES.prize.y - 52, 'soft small'),
+  text('Prêmio por aposta', PLACES.prize.x, PLACES.prize.y - 52, 'soft small'),
   text('megasena-analyzer.com.br', 698, PLACES.prize.y, 'soft small'),
   ...Object.entries(LETTERING).map(row),
 ].join('');
@@ -54,7 +54,7 @@ const shared = mark(76, 116, 72, 150)
   + text('Mega-Sena Analyzer', 72, 400, 'contest')
   + text('Resultados, estatísticas e gerador de apostas', 72, 500, 'soft');
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ channel: 'chrome' });
 
 async function draw(name: string, html: string, width: number, height: number): Promise<void> {
   const page = await browser.newPage({ viewport: { width, height } });

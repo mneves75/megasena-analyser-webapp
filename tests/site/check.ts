@@ -543,6 +543,9 @@ test.concurrent('an amount outside the limits is explained and changes nothing',
   await page.getByLabel('Divisão do orçamento').selectOption('multiple');
   expect(await page.locator('form small').textContent()).toStartWith('De R$\u00a042,00');
   expect(await budget.evaluate((input: HTMLInputElement) => input.checkValidity())).toBe(false);
+  // It makes two hundred bets at most, and more money would only be left over.
+  await page.getByLabel('Divisão do orçamento').selectOption('simple');
+  expect(await page.locator('form small').textContent()).toEndWith('a R$\u00a01.200,00.');
   expect(await trouble()).toEqual([]);
 });
 
@@ -573,10 +576,16 @@ test.concurrent('bets can be copied, one or all', async () => {
   expect(await all.textContent()).toBe('Copiar todas');
   expect(await said()).toBe('');
 
+  // The answer is about the bets that were copied, and not about the ones that took their place.
+  await all.click();
+  await page.getByRole('button', { name: 'Gerar outras apostas' }).click();
+  expect([await all.textContent(), await said()]).toEqual(['Copiar todas', '']);
+  const others = await page.locator('.bets .six').allTextContents();
+
   const one = page.locator('.bets button').last();
   await all.click();
   await one.click();
-  expect(await copied()).toBe(bets.at(-1)!);
+  expect(await copied()).toBe(others.at(-1)!);
   expect([await all.textContent(), await one.textContent()]).toEqual(['Copiar todas', 'Copiado']);
 
   await page.evaluate(() => Object.defineProperty(navigator.clipboard, 'writeText', { value: () => Promise.reject(new Error('denied')) }));
