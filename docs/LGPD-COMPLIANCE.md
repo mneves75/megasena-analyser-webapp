@@ -1,17 +1,18 @@
 # LGPD: tratamentos e estado de conformidade
 
-**Última atualização:** 2026-12-24
+**Última atualização:** 2026-12-30
 **Lei:** nº 13.709/2018 (LGPD). **Autoridade:** ANPD.
 
 Este é o registro dos tratamentos de dados pessoais (Art. 37). A política pública é a página [`/privacy`](../src/pages/privacy.tsx), e os direitos do titular estão em `/privacy/direitos`, no mesmo arquivo: não há outra cópia desses textos. Mudou o tratamento, mudam a página e este documento juntos.
 
 ## 1. Resumo
 
-Desde a versão 3, o site não grava quem o visita. Não há cadastro, cookies, analytics nem formulário que envie dados, e o gerador de apostas roda inteiro no navegador. Restam três tratamentos:
+Desde a versão 3, o site não grava quem o visita. Não há cadastro, cookies nem formulário que envie dados, e o gerador de apostas roda inteiro no navegador. Em produção, a versão 3.1.0 adicionou medição de audiência própria e sem cookies (Dataflare em `/_glass`, projeto `megasena-analyzer`). Restam quatro tratamentos:
 
 1. a Cloudflare, que entrega o site, processa os dados da conexão, e uma falha do site fica registrada por até 7 dias com o endereço da página;
-2. a preferência de tema fica no navegador do visitante;
-3. os registros técnicos gravados até a versão 2 aguardam o fim do prazo para serem eliminados.
+2. medição de audiência agregada e sem cookies (Dataflare em `/_glass`): visualizações de página, Web Vitals e erros de JavaScript, sem `distinct_id`, `user_id` ou `session_id`, sem cookies, sem `localStorage`, sem query/hash, sem cliques e sem replay;
+3. a preferência de tema fica no navegador do visitante;
+4. os registros técnicos gravados até a versão 2 aguardam o fim do prazo para serem eliminados.
 
 Um IP pseudonimizado continua sendo dado pessoal enquanto puder ser revertido (Art. 12 e Art. 13, § 4º), então os registros antigos seguem protegidos pela lei até o último ser eliminado.
 
@@ -27,6 +28,7 @@ Os identificadores são os mesmos desde a primeira versão deste registro.
 | T4 | Preferência de tema | `megasena-theme`: `light` ou `dark`, só se o visitante usar o botão | Lembrar a escolha | Art. 7º, IX | Até o visitante voltar às cores do sistema ou limpar os dados do site | Navegador do titular; não sai dele |
 | T5 | Entrega do site pela Cloudflare | IP, navegador, página pedida e demais dados da conexão | Entrega, proteção e diagnóstico | Art. 7º, IX e Art. 33 | Falhas do site: até 7 dias, com o endereço da página e o erro. O registro de cada visita está desligado. Demais, conforme a Cloudflare | Rede global da Cloudflare |
 | T6 | Cópias do banco num servidor VPS de recuperação, **se ainda existirem** | Cópia de T1 e T2 | Continuidade | Art. 7º, IX | 7 dias, conforme a política pública | Provedor de VPS |
+| T7 | Medição de audiência sem cookies (Dataflare em `/_glass`, apenas produção) | Caminho da página (sem query/hash), origem de referenciador externo, Web Vitals e erros de JavaScript; `distinct_id`, `user_id` e `session_id` limpos em `beforeSend`; sem replay, cliques ou flags | Contar visitas e detectar falhas de desempenho/execução | Art. 7º, IX | Conforme retenção do hub Dataflare | Infraestrutura própria (Cloudflare) |
 
 **A confirmar pelo controlador (T6):** nenhum código deste repositório copia registros para fora da Cloudflare, mas a política ainda declara o servidor e os backups de sete dias. Enquanto a declaração existir, o item fica aqui. É preciso confirmar se há cópias, até quando ficam e como um registro eliminado é retirado delas.
 

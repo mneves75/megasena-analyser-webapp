@@ -2,7 +2,7 @@
 import { NAME, type Page } from '../page';
 
 const CHANNEL = 'privacidade@megasena-analyzer.com.br';
-const UPDATED = '24 de dezembro de 2026';
+const UPDATED = '30 de dezembro de 2026';
 
 const REQUEST = `Olá, em conformidade com o Art. 18 da LGPD, solicito o exercício do seguinte direito:
 [descreva o direito].
@@ -21,15 +21,17 @@ const Channel = () => <a href={`mailto:${CHANNEL}`}>{CHANNEL}</a>;
 export const privacyPage = (): Page => ({
   path: '/privacy',
   title: `Política de Privacidade | ${NAME}`,
-  description: 'Política de privacidade do Mega-Sena Analyzer: o site não grava quem o visita, não usa cookies e não mede audiência.',
+  description: 'Política de privacidade do Mega-Sena Analyzer: sem cadastro, sem cookies e com medição de audiência agregada e própria.',
   name: 'Política de privacidade',
   content: (
     <article class="prose">
       <h1>Política de Privacidade</h1>
       <p class="source">Última atualização: {UPDATED}</p>
       <p class="note">
-        <strong>Resumo: não gravamos quem visita o site.</strong> Sem cadastro, sem cookies e sem medição de
-        audiência. O gerador de apostas funciona inteiro no seu navegador. A Cloudflare, que entrega o site, processa os dados técnicos da conexão.
+        <strong>Resumo: não gravamos quem visita o site.</strong> Sem cadastro e sem cookies. Usamos medição de audiência própria
+        e sem cookies (Dataflare em <code>/_glass</code>) para contar visitas e erros técnicos, sem identificadores pessoais,
+        sem gravação de sessão e sem rastreamento de cliques. O gerador de apostas funciona inteiro no seu navegador. A Cloudflare,
+        que entrega o site, processa os dados técnicos da conexão.
       </p>
 
       <h2>Controlador e Encarregado (DPO)</h2>
@@ -45,7 +47,7 @@ export const privacyPage = (): Page => ({
         <li>CPF, RG ou documentos</li>
         <li>Dados financeiros ou de pagamento</li>
         <li>Dados sensíveis (Art.&nbsp;5º, II: saúde, biometria, religião etc.)</li>
-        <li>Histórico de navegação para perfilização, publicidade ou medição de audiência</li>
+        <li>Histórico de navegação para perfilização ou publicidade</li>
         <li>Cookies ou pixels de terceiros</li>
         <li>O orçamento e as apostas do gerador, que não saem do seu navegador</li>
         <li>Dados de crianças ou adolescentes (uso restrito a maiores de 18&nbsp;anos)</li>
@@ -62,16 +64,23 @@ export const privacyPage = (): Page => ({
         sido lido. O site não usa mais esse valor.
       </p>
 
-      <h2>3. Dados processados para entregar o site</h2>
+      <h2>3. Dados processados para entregar e medir o site</h2>
       <p>
-        As páginas e a API não gravam endereço IP, identificador nem o que você consultou. A exceção é uma falha do site: o
+        As páginas e a API não gravam endereço IP nem identificadores pessoais. A exceção é uma falha do site: o
         endereço da página que falhou e o erro ficam registrados por até 7&nbsp;dias, para podermos corrigir.
+      </p>
+      <p>
+        Em produção, usamos medição de audiência própria e sem cookies (Dataflare, servida no mesmo domínio em{' '}
+        <code>/_glass</code>) para contar visualizações de página, métricas de desempenho (Web Vitals) e erros de JavaScript.
+        Não gravamos cookies nem <code>localStorage</code>, removemos parâmetros de consulta e âncoras das URLs, enviamos apenas
+        a origem de referenciadores externos, limpamos identificadores de usuário e sessão antes do envio e não ativamos
+        gravação de sessão, cliques nem feature flags.
       </p>
       <p>
         Para entregar e proteger o site, a Cloudflare processa os dados da conexão, como endereço IP, navegador e página
         pedida, conforme a <a href="https://www.cloudflare.com/privacypolicy/">política de privacidade dela</a>.
       </p>
-      <p>Base legal: Art.&nbsp;7º, IX da LGPD, legítimo interesse do controlador na entrega e na segurança do serviço.</p>
+      <p>Base legal: Art.&nbsp;7º, IX da LGPD, legítimo interesse do controlador na entrega, medição agregada e segurança do serviço.</p>
 
       <h2>4. Registros antigos e eliminação</h2>
       <p>

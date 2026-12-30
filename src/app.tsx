@@ -45,6 +45,7 @@ const tidy = (path: string) => `/${path.toLowerCase().split('/').filter(Boolean)
   .map((part) => (/^\d+$/.test(part) ? part.replace(/^0+(?=\d)/, '') : part)).join('/')}`;
 
 const isProduction = (c: Context<AppEnv>) => c.env.DEPLOYMENT_STAGE === 'production';
+const ANALYTICS_HOSTS = new Set([primaryDomain, ...redirectDomains, 'bolao.megasena-analyzer.com.br']);
 
 function redirect(c: Context, path: string, origin = c.req.url) {
   const target = new URL(origin);
@@ -61,8 +62,9 @@ const hash = async (code: string) =>
 /** Only this build's own scripts and styles run, each known by its hash. */
 const pagePolicy = async ({ early, script, generator, styles }: Inline) => [
   "default-src 'none'",
-  `script-src ${(await Promise.all([early, script, generator, SPECULATION].map(hash))).join(' ')}`,
+  `script-src 'self' ${(await Promise.all([early, script, generator, SPECULATION].map(hash))).join(' ')}`,
   `style-src ${await hash(styles)}`,
+  "connect-src 'self'",
   "font-src 'self'",
   "img-src 'self'",
   "manifest-src 'self'",
@@ -128,14 +130,15 @@ const compress: MiddlewareHandler<AppEnv> = async (c, next) => {
 /** The number in the address, or 0, which no page has. */
 const from = (c: Context, name: string) => integer(c.req.param(name) ?? '') ?? 0;
 
-export async function createApp(inline: Inline) {
+export async function createApp(inline: Inline, analyticsScript = '') {
   const app = new Hono<AppEnv>();
   const policy = await pagePolicy(inline);
 
   const show = (c: Context<AppEnv>, page: Page | null, status: 200 | 404 | 500 = 200) => {
     if (!page) return c.notFound();
+    const analytics = isProduction(c) && ANALYTICS_HOSTS.has(new URL(c.req.url).hostname);
     c.header('Content-Security-Policy', policy);
-    return c.html(<Document page={page} inline={inline} />, status);
+    return c.html(<Document page={page} inline={inline} analytics={analytics} />, status);
   };
 
   app.use(protect, compress, revalidate, admit);
@@ -171,6 +174,12 @@ export async function createApp(inline: Inline) {
   app.get('/robots.txt', (c) => c.text(isProduction(c)
     ? `User-Agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${ORIGIN}/sitemap.xml\n`
     : 'User-Agent: *\nDisallow: /\n'));
+  app.get('/glass-boot.js', (c) => {
+    if (!analyticsScript) return c.notFound();
+    c.header('Content-Type', 'application/javascript; charset=utf-8');
+    c.header('Cache-Control', 'public, max-age=3600, no-transform');
+    return c.body(analyticsScript);
+  });
   app.get('/llms.txt', (c) => c.text(llmsText(draws)));
   app.get('/sitemap.xml', (c) => {
     c.header('Content-Type', 'application/xml; charset=utf-8');

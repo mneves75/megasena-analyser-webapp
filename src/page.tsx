@@ -85,7 +85,7 @@ function Sharing({ path, page }: { path: string; page: Page }) {
   );
 }
 
-function Head({ page, inline }: { page: Page; inline: Inline }) {
+function Head({ page, inline, analytics = false }: { page: Page; inline: Inline; analytics?: boolean | undefined }) {
   const links = trail(page);
   return (
     <head>
@@ -94,6 +94,12 @@ function Head({ page, inline }: { page: Page; inline: Inline }) {
       <meta name="text-scale" content="scale" />
       <title>{page.title}</title>
       <link rel="preload" href="/fonts/archivo-1.woff2" as="font" type="font/woff2" crossorigin="" />
+      {analytics && (
+        <>
+          <script defer src="/_glass/s.js" referrerpolicy="no-referrer" fetchpriority="low" />
+          <script defer src="/glass-boot.js" referrerpolicy="no-referrer" fetchpriority="low" />
+        </>
+      )}
       <script dangerouslySetInnerHTML={{ __html: inline.early }} />
       <style dangerouslySetInnerHTML={{ __html: inline.styles }} />
       <meta name="description" content={page.description} />
@@ -157,13 +163,13 @@ const Footer = () => (
   </footer>
 );
 
-export function Document({ page, inline }: { page: Page; inline: Inline }) {
+export function Document({ page, inline, analytics = false }: { page: Page; inline: Inline; analytics?: boolean | undefined }) {
   const links = trail(page);
   return (
     <>
       {raw('<!doctype html>')}
       <html lang="pt-BR">
-        <Head page={page} inline={inline} />
+        <Head page={page} inline={inline} analytics={analytics} />
         <body>
           <a class="skip" href="#main">Pular para o conteúdo</a>
           <Header page={page} />

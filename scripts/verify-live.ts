@@ -36,6 +36,7 @@ export async function verify(base: string): Promise<string[]> {
   must(policy.startsWith("default-src 'none'") && !policy.includes('unsafe'), 'A CSP não é a do site.');
   const inline = [...html.matchAll(/<(?:script|style)(?<attributes>[^>]*)>(?<code>.*?)<\/(?:script|style)>/gs)].map(({ groups }) => groups!);
   must(inline.length > 0 && inline.every(({ attributes, code }) => attributes!.includes('ld+json')
+    || (code === '' && (attributes!.includes('src="/_glass/s.js"') || attributes!.includes('src="/glass-boot.js"')))
     || (!attributes!.includes('src=') && policy.includes(createHash('sha256').update(code!).digest('base64')))), 'A página tem código que não é do site.');
   must(!headers.has('Set-Cookie'), 'A resposta grava um cookie.');
   must(headers.get('Cache-Control')?.includes('no-transform'), 'Cache-Control deixa a Cloudflare alterar a página.');

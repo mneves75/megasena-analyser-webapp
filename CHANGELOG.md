@@ -7,6 +7,12 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-30
+
+- **Adicionado**: medição de audiência própria e sem cookies via Dataflare (`/_glass`, projeto `megasena-analyzer`), restrita aos hosts de produção. Sem cookies, sem `localStorage`, sem gravação de sessão, sem captura de cliques e sem feature flags; query/hash são removidos das URLs, referenciadores externos são reduzidos à origem, `distinct_id`/`user_id`/`session_id` são limpos em `beforeSend`, e `fetch`/`sendBeacon` para `/_glass` usam `referrerPolicy: 'no-referrer'`.
+- **Atualizado**: política de privacidade (`/privacy`) e registro LGPD (`docs/LGPD-COMPLIANCE.md`).
+- **Segurança**: `Content-Security-Policy` passa a incluir `script-src 'self'` (junto aos hashes existentes) e `connect-src 'self'`, mantendo `require-trusted-types-for 'script'` e `trusted-types 'none'`. `bun run deploy:verify` permite apenas `<script defer src="/_glass/s.js">` sem corpo inline.
+
 ## [3.0.2] - 2026-12-27
 
 - **Corrigido**: o gerador podia cobrar duas vezes pelo mesmo jogo, com uma aposta simples que já estava dentro de uma múltipla da lista. Acontecia sempre em Fibonacci com R$ 500,00. Agora duas apostas nunca têm seis dezenas em comum, e o gasto continua o mesmo.
