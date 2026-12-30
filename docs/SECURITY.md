@@ -1,13 +1,13 @@
 # Segurança
 
-O site publica resultados oficiais. Não tem contas, não recebe dados do visitante e não consulta banco nenhum para montar uma página. O que precisa de proteção são os segredos, a integridade do que vai ao ar e os registros pseudonimizados que sobraram das versões 1 e 2.
+O site publica resultados oficiais. Não tem contas nem formulários que enviem dados, e não consulta banco nenhum para montar uma página. O que precisa de proteção são os segredos, a integridade do que vai ao ar e os registros pseudonimizados que sobraram das versões 1 e 2.
 
 Para relatar uma falha, use o contato de [`security.txt`](../public/.well-known/security.txt).
 
 ## O que o Worker aceita (`src/app.tsx`)
 
 - Só `GET` e `HEAD`; o resto recebe `405`.
-- Nada do que o visitante manda é guardado, com uma exceção: quando o site falha, o endereço da página e o erro ficam até 7 dias nos Workers Logs. A Cloudflare não registra as visitas (`invocationLogs: false`). Cada parte variável de um endereço tem formato e limites próprios; o que foge deles recebe `404`, ou `400` na API.
+- O Worker deste repositório não guarda nada do que o visitante manda, com uma exceção: quando o site falha, o endereço da página e o erro ficam até 7 dias nos Workers Logs. A Cloudflare não registra as visitas (`invocationLogs: false`). Cada parte variável de um endereço tem formato e limites próprios; o que foge deles recebe `404`, ou `400` na API.
 - Um redirecionamento nunca leva a outro site: o destino é sempre o próprio endereço ou o domínio principal, e o caminho entra separado do domínio.
 - O servidor não consulta serviço nenhum. A CAIXA só é lida por `scripts/pull-draws.ts`, numa máquina, e cada concurso é conferido antes de entrar no arquivo.
 - `/api/health` é o único endereço que fala com o Durable Object. Ele pergunta quando é a próxima limpeza e não recebe nada do visitante.
@@ -16,8 +16,8 @@ Para relatar uma falha, use o contato de [`security.txt`](../public/.well-known/
 
 Toda página sai com uma política de segurança (CSP) que começa em `default-src 'none'`:
 
-- só rodam os scripts e estilos deste build, cada um identificado pelo hash do conteúdo; não há `unsafe-inline`, `unsafe-eval` nem código de terceiros;
-- a página não pode enviar nada a ninguém: não há `connect-src` nem `form-action`;
+- os scripts e estilos dentro da página só rodam se o hash do conteúdo for o deste build; de fora dela, só scripts do próprio domínio (`script-src 'self'`), que são os dois da medição de audiência. Não há `unsafe-inline`, `unsafe-eval` nem código de outro domínio;
+- a página só pode enviar dados ao próprio domínio (`connect-src 'self'`), e o único destino usado é a medição de audiência sem cookies em `/_glass` ([o que ela envia](LGPD-COMPLIANCE.md)). Nenhum formulário pode enviar nada (`form-action 'none'`);
 - `require-trusted-types-for 'script'` impede que texto vire código.
 
 Vão junto `nosniff` (também nos arquivos estáticos, por `public/_headers`), `X-Frame-Options: DENY`, COOP, CORP, `Permissions-Policy` e, em HTTPS, HSTS de um ano. `Cache-Control: no-transform` impede a Cloudflare de acrescentar scripts dela.

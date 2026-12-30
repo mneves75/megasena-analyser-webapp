@@ -22,7 +22,7 @@ Uma requisição feita por nós não prova o acesso de um crawler. A prova são 
 
 ## Visitas vindas do ChatGPT
 
-O site não tem analytics e não guarda de onde a visita veio, então não há como atribuí-las. Um sistema de analytics exigiria nova análise de privacidade ([LGPD-COMPLIANCE.md](LGPD-COMPLIANCE.md#4-base-legal)) e a revisão da política pública. Nesse caso, só `utm_source=chatgpt.com` conta como ChatGPT, e valores parecidos ficam como desconhecidos.
+Desde a 3.1.0, a medição de audiência envia só a origem do site de onde a visita veio, e uma visita com origem `https://chatgpt.com` conta como ChatGPT. O número fica abaixo do real: o `utm_source=chatgpt.com` é removido antes do envio, com o resto da consulta, e uma visita sem origem fica como desconhecida. Guardar o `utm_source` exigiria nova análise de privacidade ([LGPD-COMPLIANCE.md](LGPD-COMPLIANCE.md#4-base-legal)) e a revisão da política pública.
 
 ## Medir citações
 
@@ -44,4 +44,4 @@ Anote em local privado: `checked_at,query_id,run,surface,search_enabled,language
 | --- | --- |
 | Acesso de crawler da OpenAI | Não verificado: exige eventos da Cloudflare |
 | Citações | Não medido: a amostra de 5 × 3 respostas ainda não foi feita |
-| Visitas vindas do ChatGPT | Não medido: não há analytics |
+| Visitas vindas do ChatGPT | Medição parcial desde a 3.1.0, pela origem da visita; ainda não consultada |
