@@ -26,7 +26,7 @@ Pages and API answers are pure functions of the draws, computed when asked for i
 - **`no-transform`** in `Cache-Control` keeps Cloudflare from adding its own scripts to the pages. It also turns off its compression, so `compress` in `app.tsx` names the encoding itself.
 - **Privacy.** The site does not record who visits it. It counts page views, Web Vitals and JavaScript errors with Dataflare (`src/client/analytics.ts`), only on the production hosts and without cookies, storage, clicks, replay, query strings or any id of a visitor. A failure is logged with the page's address and nothing about the visitor, and the generator's budget never leaves the browser. Changing either needs the owner's decision, and `src/pages/privacy.tsx` and `docs/LGPD-COMPLIANCE.md` in the same change.
 - **Old records.** Versions 1 and 2 left request records in the Durable Object `MegaSenaData`. `src/retention.ts` deletes them on their published dates. The class, its name, its storage and `IP_HASH_SECRET` stay until `/api/health` answers `"nextCleanupAt": null`; removing one earlier would delete the records early or make a person's records impossible to find. No other address touches the object.
-- **State machines.** `specs/theme.tla.ts` runs `src/client/theme.ts`, and `specs/retention.tla` describes `src/retention.ts`. Change the model with the code.
+- **State machines.** `specs/theme.tla.ts` runs `src/client/theme.ts`, `specs/clipboard.tla.ts` runs `src/client/clipboard.ts`, and `specs/retention.tla` describes `src/retention.ts`. Change the model with the code.
 - **Dates of change.** `lastmod` in the sitemap is the day a page last changed: a contest or year changes when the next draw arrives, and then never again.
 
 ## Working here

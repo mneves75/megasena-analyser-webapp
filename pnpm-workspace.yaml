@@ -7,3 +7,5 @@ allowBuilds:
   # They only offer to install an agent skill; the model checker works without it.
   everystate: false
   skills: false
+overrides:
+  ws: '>=8.23.4'

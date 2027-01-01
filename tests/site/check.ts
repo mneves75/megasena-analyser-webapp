@@ -34,7 +34,7 @@ afterAll(() => Promise.all([browser.close(), server.dispose()]));
 /** What a page saw of itself. */
 interface Seen { shifts: string[]; paper: string; copied: string }
 declare global {
-  interface Window { seen: Seen; axe: typeof axe }
+  interface Window { seen: Seen; axe: typeof axe; resolveCopy: (index: number) => Promise<void> }
 }
 interface LayoutShift extends PerformanceEntry {
   value: number;
@@ -290,6 +290,7 @@ test.concurrent('the check of a release passes here, and notices a script added 
     'Cache-Control deixa a Cloudflare alterar a página.',
     'Uma segunda visita baixa a página de novo.',
     'A página não chega comprimida.',
+    '/glass-boot.js não chega como script com nosniff.',
   ]);
 });
 
@@ -587,6 +588,29 @@ test.concurrent('bets can be copied, one or all', async () => {
   await one.click();
   expect(await copied()).toBe(others.at(-1)!);
   expect([await all.textContent(), await one.textContent()]).toEqual(['Copiar todas', 'Copiado']);
+
+  // Slow clipboard writes must never mark new bets or clobber a newer copy.
+  await page.clock.runFor(2000);
+  await page.evaluate(() => {
+    const pending: (() => void)[] = [];
+    Object.assign(window, { resolveCopy: async (index: number) => { pending[index]?.(); await Promise.resolve(); await Promise.resolve(); } });
+    Object.defineProperty(navigator.clipboard, 'writeText', {
+      configurable: true,
+      value: () => new Promise<void>((resolve) => { pending.push(resolve); }),
+    });
+  });
+  await all.click();
+  await page.getByRole('button', { name: 'Gerar outras apostas' }).click();
+  await page.evaluate(() => window.resolveCopy(0));
+  expect([await all.textContent(), await said()]).toEqual(['Copiar todas', '']);
+
+  const fresh = page.locator('.bets button').last();
+  await fresh.click();
+  await all.click();
+  await page.evaluate(() => window.resolveCopy(2));
+  expect([await all.textContent(), await fresh.textContent()]).toEqual(['Copiado', 'Copiar']);
+  await page.evaluate(() => window.resolveCopy(1));
+  expect([await all.textContent(), await fresh.textContent()]).toEqual(['Copiado', 'Copiar']);
 
   await page.evaluate(() => Object.defineProperty(navigator.clipboard, 'writeText', { value: () => Promise.reject(new Error('denied')) }));
   await all.click();

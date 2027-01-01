@@ -96,9 +96,11 @@ test('the first page says how many bets share a prize, and a year with one draw 
   await fc.assert(fc.property(archives, (archive) => {
     expect(text(homePage(archive))).toContain(senaResult(archive.at(-1)!));
     for (const { year, drawCount, lastContest } of years(archive)) {
-      if (drawCount === 1) expect(text(yearPage(archive, year)!)).not.toMatch(new RegExp(`ao\\s+${lastContest}\\b|único concurso`));
+      const html = text(yearPage(archive, year)!);
+      expect(html).not.toMatch(/\b0\s+acumularam\b/i);
+      if (drawCount === 1) expect(html).not.toMatch(new RegExp(`ao\\s+${lastContest}\\b|único concurso|maior prêmio|dezenas que mais saíram no ano`, 'i'));
     }
-  }), { numRuns: 50 });
+  }), { numRuns: 50, examples: [[draws]] });
 });
 
 test('a contest is described by its own numbers and by what came before it', async () => {

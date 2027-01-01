@@ -4,6 +4,7 @@
  */
 import { dezena, money, plural } from '../format';
 import { generateBets, limits, parseBudget, type Bet, type Mode, type Strategy } from '../generator';
+import { beginCopy, completeCopy, createClipboardState, expireCopy, invalidateCopy } from './clipboard';
 
 const tool = document.querySelector<HTMLElement>('#tool')!;
 const form = tool.querySelector('form')!;
@@ -23,7 +24,9 @@ function describe({ numbers, cost, completed }: Bet): string {
 }
 
 function show(bets: readonly Bet[], cents: number): void {
-  // "Copiado" was said of the bets that leave now.
+  // "Copiado" was said of the bets that leave now, and any pending write belongs to them too.
+  invalidateCopy(clipboard);
+  clearTimeout(answerTimer);
   endAnswer();
   const multiple = bets.filter(({ numbers }) => numbers.length > 6).length;
   const simple = bets.length - multiple;
@@ -65,28 +68,37 @@ function generate(): void {
 }
 
 /** Gives the last button that was pressed its name back. One answer ends before the next begins. */
+const clipboard = createClipboardState<HTMLButtonElement>();
 let endAnswer = () => {};
 let answerTimer = 0;
 
 async function copy(button: HTMLButtonElement): Promise<void> {
   const from = button.closest('li') ?? list;
-  let answer = 'Copiado';
+  const text = [...from.querySelectorAll('.six')].map((numbers) => numbers.textContent).join('\n');
+  const token = beginCopy(clipboard);
+  let ok = true;
   try {
-    await navigator.clipboard.writeText([...from.querySelectorAll('.six')].map((numbers) => numbers.textContent).join('\n'));
+    await navigator.clipboard.writeText(text);
   } catch {
-    answer = 'Não copiado';
+    ok = false;
   }
+  if (!button.isConnected) return;
+  const feedback = completeCopy(clipboard, token, button, ok);
+  if (!feedback) return;
   clearTimeout(answerTimer);
   endAnswer();
   // The answer is shorter than the name, and the button keeps its size.
   button.style.width = getComputedStyle(button).width;
-  spoken.textContent = button.textContent = answer;
+  button.textContent = feedback.answer;
+  spoken.textContent = feedback.spoken;
   endAnswer = () => {
     spoken.textContent = '';
     button.textContent = button.dataset['copy']!;
     button.style.width = '';
   };
-  answerTimer = window.setTimeout(endAnswer, 2000);
+  answerTimer = window.setTimeout(() => {
+    if (expireCopy(clipboard, token)) endAnswer();
+  }, 2000);
 }
 
 form.addEventListener('input', generate);

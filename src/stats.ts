@@ -2,7 +2,7 @@
  * What the archive says about numbers in general, for the dashboard, the statistics page
  * and their API. It all describes past draws; none of it says anything about the next one.
  */
-import { appearances, archiveState, numberSummaries, perArchive, total, type Archive, type Draw } from './archive';
+import { appearances, archiveState, drawSums, numberSummaries, perArchive, total, type Archive, type Draw } from './archive';
 import { percentage } from './format';
 
 export const PRIMES: readonly number[] = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59];
@@ -98,16 +98,24 @@ export const pairs = perArchive((archive) => {
   const counts = new Uint32Array(6061);
   const latest = new Uint32Array(6061);
   archive.forEach(({ numbers }, position) => {
-    for (const low of numbers) {
-      for (const high of numbers) {
-        if (low >= high) continue;
-        counts[low * 100 + high]!++;
-        latest[low * 100 + high] = position;
+    for (let i = 0; i < numbers.length; i++) {
+      const base = numbers[i]! * 100;
+      for (let j = i + 1; j < numbers.length; j++) {
+        const key = base + numbers[j]!;
+        counts[key]!++;
+        latest[key] = position;
       }
     }
   });
+  const keys: number[] = [];
+  for (let low = 1; low < 60; low++) {
+    const base = low * 100;
+    for (let high = low + 1; high <= 60; high++) {
+      if (counts[base + high]! > 0) keys.push(base + high);
+    }
+  }
   const drawn = (number: number) => appearances(archive)[number]!.length;
-  return Array.from(counts.keys()).filter((key) => counts[key]! > 0)
+  return keys
     .toSorted((a, b) => counts[b]! - counts[a]! || a - b)
     .slice(0, 50)
     .map((key) => {
@@ -161,18 +169,36 @@ export const primes = perArchive((archive) => {
 });
 
 export const sumStats = perArchive((archive) => {
-  const counts = new Map<number, number>();
-  const sums = archive.map((draw) => total(draw.numbers));
-  for (const sum of sums) counts.set(sum, (counts.get(sum) ?? 0) + 1);
-  const mean = total(sums) / sums.length;
-  const sorted = sums.toSorted((a, b) => a - b);
+  const sums = drawSums(archive);
+  const counts = new Uint32Array(346);
+  let sumTotal = 0;
+  for (const sum of sums) {
+    counts[sum]!++;
+    sumTotal += sum;
+  }
+  const mean = sumTotal / sums.length;
+  const sorted = sums.toSorted();
   const percentile = (share: number) => sorted[Math.round((share / 100) * (sorted.length - 1))]!;
+  let variance = 0;
+  for (const sum of sums) variance += (sum - mean) ** 2;
+  const distribution: { sum: number; count: number }[] = [];
+  let mode = 0;
+  let modeCount = -1;
+  for (let sum = 21; sum <= 345; sum++) {
+    const count = counts[sum]!;
+    if (count === 0) continue;
+    distribution.push({ sum, count });
+    if (count > modeCount) {
+      mode = sum;
+      modeCount = count;
+    }
+  }
   return {
-    distribution: [...counts].map(([sum, count]) => ({ sum, count })).toSorted((a, b) => a.sum - b.sum),
+    distribution,
     mean: round(mean),
     median: percentile(50),
-    mode: [...counts].reduce((most, entry) => (entry[1] > most[1] ? entry : most))[0],
-    stdDev: round(Math.sqrt(total(sums.map((sum) => (sum - mean) ** 2)) / sums.length)),
+    mode,
+    stdDev: round(Math.sqrt(variance / sums.length)),
     percentiles: { p5: percentile(5), p25: percentile(25), p50: percentile(50), p75: percentile(75), p95: percentile(95) },
     minSum: sorted[0]!,
     maxSum: sorted.at(-1)!,
@@ -201,19 +227,50 @@ export const streaks = perArchive((archive) => {
 
 /** The average prize of the draws each number was in, against the average of all draws. */
 export const prizes = perArchive((archive) => {
-  const overall = prizesPaid(archive, 'sena').average;
+  let overallCount = 0;
+  let overallCents = 0;
+  const senaCount = new Uint32Array(61);
+  const quinaCount = new Uint32Array(61);
+  const senaCents = new Float64Array(61);
+  const quinaCents = new Float64Array(61);
+  for (let i = 0; i < archive.length; i++) {
+    const draw = archive[i]!;
+    const hasSena = draw.sena.winners > 0;
+    const hasQuina = draw.quina.winners > 0;
+    if (!hasSena && !hasQuina) continue;
+    const sc = hasSena ? Math.round(draw.sena.prize * 100) : 0;
+    const qc = hasQuina ? Math.round(draw.quina.prize * 100) : 0;
+    if (hasSena) {
+      overallCount++;
+      overallCents += sc;
+    }
+    const nums = draw.numbers;
+    for (let j = 0; j < 6; j++) {
+      const n = nums[j]!;
+      if (hasSena) {
+        senaCount[n]!++;
+        senaCents[n]! += sc;
+      }
+      if (hasQuina) {
+        quinaCount[n]!++;
+        quinaCents[n]! += qc;
+      }
+    }
+  }
+  const overall = overallCount === 0 ? 0 : overallCents / overallCount / 100;
   const all = numberSummaries(archive).map(({ number, frequency }) => {
-    const withNumber = appearances(archive)[number]!.map((position) => archive[position]!);
-    const sena = prizesPaid(withNumber, 'sena');
-    const quina = prizesPaid(withNumber, 'quina');
+    const sc = senaCount[number]!;
+    const qc = quinaCount[number]!;
+    const senaAverage = sc === 0 ? 0 : senaCents[number]! / sc / 100;
+    const quinaAverage = qc === 0 ? 0 : quinaCents[number]! / qc / 100;
     return {
       number, frequency,
-      averagePrizeSena: round(sena.average),
-      averagePrizeQuina: round(quina.average),
-      totalWinsSena: sena.count,
-      totalWinsQuina: quina.count,
-      correlationScore: round(sena.average / overall),
-      prizeDrawCount: sena.count,
+      averagePrizeSena: round(senaAverage),
+      averagePrizeQuina: round(quinaAverage),
+      totalWinsSena: sc,
+      totalWinsQuina: qc,
+      correlationScore: round(senaAverage / overall),
+      prizeDrawCount: sc,
     };
   }).toSorted((a, b) => b.averagePrizeSena - a.averagePrizeSena);
   return {

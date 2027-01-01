@@ -1,5 +1,5 @@
 {
-  "release": "3.0.2",
+  "release": "3.1.1",
   "command": "bun run gate",
   "checks": {
     "lint": "pass",
@@ -14,10 +14,12 @@
   "review": {
     "3.0.0": "three reviews; every finding fixed or declined with a reason, then accepted by a reviewer on another model",
     "3.0.1": "see the tag",
-    "3.0.2": "an audit by another model, whose findings are fixed or listed in progress.md, and a review of the change"
+    "3.0.2": "an audit by another model, whose findings are fixed or listed in progress.md, and a review of the change",
+    "3.1.1": "cross-model review, security deploy gate, and formal verification of specs/clipboard.tla.ts"
   },
   "notCovered": [
     "touch feel, tap highlight and safe areas on a real phone",
-    "the erasure request through the Cloudflare API"
+    "the erasure request through the Cloudflare API",
+    "cccc cognitive complexity scan (binary not installed on this host)"
   ]
 }

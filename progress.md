@@ -1,5 +1,31 @@
 # Progress
 
+## 3.1.1: contest 3100, clipboard state machine, baseline fixes and hot paths
+
+- **Archive updated:** `data/draws.txt` now runs through contest `3100` (Mega da Virada 2026, drawn `2027-01-01`), adding the 1-draw year `2027` (`tests/pages.ts` now includes the latest year dynamically).
+- **Fixed:**
+  1. Year page copy for 1-draw years (uses `senaOutcome(first)` instead of repeating `maior prêmio` / `dezenas que mais saíram`) and 0-rollover phrasing (`nenhum acumulou` instead of `0 acumularam`).
+  2. Async clipboard race left open in 3.0.2: explicit generation-token state machine in `src/client/clipboard.ts`, wired into `src/client/generator.ts` (including `!button.isConnected` and VoiceOver `\u00a0` repeat deduplication), formally verified in `specs/clipboard.tla.ts` (`1,442` states, `536` distinct states, negative control caught `neverShowsStaleCopiedAfterRegenerate`).
+  3. Baseline `test:site` Linux failures on `9b34cd6`: `.facts div` switched to `align-items: start` with `.facts dt { line-height: 1.625 }` (fixes 2 px `dt` shift under Liberation Sans), and `text-rendering: geometricPrecision` on `.bets .six` and `.facts dt + dd` (fixes FreeType hinting rounding digit `2` to `10 px` vs `11 px` in Archivo).
+  4. `pnpm audit` baseline failure (4 high devDep CVEs in `ws@8.23.1`): fixed via `overrides: { ws: '>=8.23.4' }` in `pnpm-workspace.yaml` (0 vulnerabilities).
+- **Dependencies:** updated `hono` (`5.0.6` -> `5.0.7`), `@cloudflare/workers-types` (`5.20261223.1` -> `5.20261229.1`), `oxlint` (`1.99.0` -> `1.100.0`), `tla` (`0.0.28` -> `0.0.37`). `hono@5.0.8` was intentionally left out because it was published 2.5h before release (blocked by `minimumReleaseAge: 1440` and not a security fix). `bun-version: 1.5.0` stayed in CI because `bun-v1.5.0` is the latest public `oven-sh/bun` tag.
+
+| Benchmark (Bun, median) | Baseline (9b34cd6) | 3.1.1 |
+| --- | --- | --- |
+| `drawPage(3099)` uncached | 0.701 ms | 0.550 ms |
+| `pairs(archive)` uncached | 2.144 ms | 2.016 ms |
+| `sumStats(archive)` uncached | 2.344 ms | 0.602 ms |
+| `prizes(archive)` side-by-side (warmed summary) | 1.756 ms | 0.502 ms |
+| SSR `/dashboard/statistics` | 6.463 ms | 5.259 ms |
+| Memory init / after 33–34 paths (`heapUsed`) | 1.54 / 4.16 MB | 1.54 / 4.23 MB |
+| Largest page brotli (`/dashboard/statistics`) | 9,668 B | 9,768 B |
+
+- **Left open:**
+  - `Uint16Array.from(archive, fn)` hit a 23 ms slow path in Bun/JSC; replaced with an indexed `for` loop (`0.550 ms`).
+  - `cccc` is not installed on this machine; complexity of changed functions was inspected manually.
+  - Touch feel, tap highlight, and safe areas on a real phone hardware device were not tested.
+  - Deterministic vs. LLM audit: no calculation here fits a non-deterministic LLM (every number is an exact count, prize, or combinatorial optimization).
+
 ## 3.0.2: what was measured, and what was left
 
 | | 3.0.1 | 3.0.2 |

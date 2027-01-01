@@ -49,6 +49,11 @@ export async function verify(base: string): Promise<string[]> {
   const expires = Date.parse(/^Expires: (.+)$/m.exec(await contact.text())?.[1] ?? '');
   must(expires > Date.now() + 30 * DAY, 'security.txt vence em menos de 30 dias.');
 
+  const boot = await get('/glass-boot.js');
+  must(boot.status === 200
+    && (boot.headers.get('Content-Type')?.startsWith('application/javascript') ?? false)
+    && boot.headers.get('X-Content-Type-Options') === 'nosniff', '/glass-boot.js não chega como script com nosniff.');
+
   // Cloudflare serves these without the app.
   const files = [...new Bun.Glob('**/[!_]*').scanSync({ cwd: `${import.meta.dirname}/../public`, dot: true })];
   const wrong = await Promise.all(files.map(async (file) => {
