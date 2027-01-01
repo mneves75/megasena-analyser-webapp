@@ -7,6 +7,15 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+## [3.1.1] - 2027-01-01
+
+- **Dados**: concurso `3100` (Mega da Virada 2026, sorteado em `01/01/2027`: `05, 15, 35, 49, 54, 59`, 7 apostas ganhadoras na sena com R$ 129.299.651,00 cada) incluído em `data/draws.txt`.
+- **Corrigido**: ano com um só concurso não repete mais o maior prêmio nem as dezenas mais sorteadas e não escreve mais `0 acumularam` (em anos com vários concursos e zero acúmulos, escreve `nenhum acumulou` / `Nenhum acumulou.`).
+- **Corrigido**: máquina de estados explícita em `src/client/clipboard.ts` elimina a corrida assíncrona do botão de copiar após gerar novas apostas ou clicar em dois botões em sequência, com verificação formal em `specs/clipboard.tla.ts` e aviso sem repetição silenciosa para VoiceOver (`\u00a0` em mensagens consecutivas idênticas).
+- **Corrigido**: alinhamento vertical de `.facts dt` (`align-items: start`, `line-height: 1.625`) elimina salto de 2 px no carregamento em fontes de sistema Linux (`Liberation Sans`), e `text-rendering: geometricPrecision` nos números tabulares da Archivo elimina largura desigual do dígito `2` sob hinting do FreeType.
+- **Desempenho**: `drawSums` pré-calculado em `Uint16Array` com laço indexado em `src/archive.ts`, `pairs` em triângulo superior e `prizes` em passagem única com arrays tipados em `src/stats.ts`, mantendo paridade byte a byte nas 34 respostas verificadas (`sumStats` 3,9× e `prizes` 3,5× mais rápidos em benchmark local).
+- **Testes e verificação**: cobertura de testes e checagem ao vivo para `/glass-boot.js` e exclusão da medição em staging; `tests/pages.ts` inclui automaticamente o ano mais recente (`/resultados/2027`).
+- **Dependências e segurança**: `hono` `5.0.7`, `@cloudflare/workers-types` `5.20261229.1`, `oxlint` `1.100.0`, `tla` `0.0.37` e override `ws >= 8.23.4` em `pnpm-workspace.yaml` para corrigir 4 vulnerabilidades altas em dependências de desenvolvimento (`pnpm audit` zerado). `hono@5.0.8` ficou retido pela política de 24 h (`minimumReleaseAge: 1440`).
 - **Documentação**: o guia dos agentes, a página de segurança e a de busca no ChatGPT descrevem a medição de audiência da 3.1.0. Diziam ainda que o site não media nada e que uma página não podia enviar dados.
 
 ## [3.1.0] - 2026-12-30

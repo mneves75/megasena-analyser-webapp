@@ -38,6 +38,13 @@ export async function verify(base: string): Promise<string[]> {
   must(inline.length > 0 && inline.every(({ attributes, code }) => attributes!.includes('ld+json')
     || (code === '' && (attributes!.includes('src="/_glass/s.js"') || attributes!.includes('src="/glass-boot.js"')))
     || (!attributes!.includes('src=') && policy.includes(createHash('sha256').update(code!).digest('base64')))), 'A página tem código que não é do site.');
+  const hasGlass = inline.some(({ attributes, code }) => code === '' && attributes!.includes('src="/_glass/s.js"'));
+  const hasBoot = inline.some(({ attributes, code }) => code === '' && attributes!.includes('src="/glass-boot.js"'));
+  const expectAnalytics = new URL(base).hostname === primaryDomain;
+  must(
+    hasGlass === expectAnalytics && hasBoot === expectAnalytics,
+    expectAnalytics ? 'A página de produção não inclui os scripts de medição.' : 'A página fora de produção inclui scripts de medição.',
+  );
   must(!headers.has('Set-Cookie'), 'A resposta grava um cookie.');
   must(headers.get('Cache-Control')?.includes('no-transform'), 'Cache-Control deixa a Cloudflare alterar a página.');
   must((await get('/', { 'If-None-Match': headers.get('ETag') ?? '' })).status === 304, 'Uma segunda visita baixa a página de novo.');
@@ -48,6 +55,11 @@ export async function verify(base: string): Promise<string[]> {
   const contact = await get('/.well-known/security.txt');
   const expires = Date.parse(/^Expires: (.+)$/m.exec(await contact.text())?.[1] ?? '');
   must(expires > Date.now() + 30 * DAY, 'security.txt vence em menos de 30 dias.');
+
+  const boot = await get('/glass-boot.js');
+  must(boot.status === 200
+    && (boot.headers.get('Content-Type')?.startsWith('application/javascript') ?? false)
+    && boot.headers.get('X-Content-Type-Options') === 'nosniff', '/glass-boot.js não chega como script com nosniff.');
 
   // Cloudflare serves these without the app.
   const files = [...new Bun.Glob('**/[!_]*').scanSync({ cwd: `${import.meta.dirname}/../public`, dot: true })];

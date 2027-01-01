@@ -76,6 +76,12 @@ test('pairs are compared with chance', async () => {
   }), { numRuns: 5 });
 });
 
+const round2 = (value: number) => Math.round(value * 100) / 100;
+const paidAvg = (rows: readonly Draw[], tier: 'sena' | 'quina') => {
+  const won = rows.filter((draw) => draw[tier].winners > 0);
+  return won.length === 0 ? 0 : won.reduce((acc, draw) => acc + Math.round(draw[tier].prize * 100), 0) / won.length / 100;
+};
+
 test('lists are in the order they claim and leave nobody out, and figures agree with the ones beside them', async () => {
   await fc.assert(fc.property(past, (archive) => {
     const { luckyNumbers, unluckyNumbers } = prizes(archive);
@@ -87,7 +93,26 @@ test('lists are in the order they claim and leave nobody out, and figures agree 
     for (const { percentage, expectedPercentage, deviation } of decades(archive)) expect(deviation).toBeCloseTo(percentage - expectedPercentage, 9);
     // A sum is a whole number, and so is the one that separates some of them from the others.
     expect(Object.values(sumStats(archive).percentiles).filter((value) => !Number.isInteger(value))).toEqual([]);
-  }), { numRuns: 20, examples: [[draws]] });
+    // Mode ties follow first-seen archive order, matching the Map-based reference.
+    const sumCounts = new Map<number, number>();
+    for (const draw of archive) {
+      const value = sum(draw.numbers);
+      sumCounts.set(value, (sumCounts.get(value) ?? 0) + 1);
+    }
+    const expectedMode = [...sumCounts].reduce((best, entry) => (entry[1] > best[1] ? entry : best))[0];
+    expect(sumStats(archive).mode).toBe(expectedMode);
+    // Single-pass typed-array prize averages match a straightforward per-number pass.
+    const overallSena = paidAvg(archive, 'sena');
+    const refPrizes = NUMBERS.map((number) => {
+      const withNumber = archive.filter(has(number));
+      const sena = paidAvg(withNumber, 'sena');
+      return { number, averagePrizeSena: round2(sena), correlationScore: round2(sena / overallSena) };
+    }).toSorted((a, b) => b.averagePrizeSena - a.averagePrizeSena);
+    expect(luckyNumbers.map(({ number, averagePrizeSena }) => [number, averagePrizeSena]))
+      .toEqual(refPrizes.filter(({ correlationScore }) => correlationScore > 1).slice(0, 15).map(({ number, averagePrizeSena }) => [number, averagePrizeSena]));
+    expect(unluckyNumbers.map(({ number, averagePrizeSena }) => [number, averagePrizeSena]))
+      .toEqual(refPrizes.filter(({ correlationScore }) => correlationScore < 1).slice(-15).toReversed().map(({ number, averagePrizeSena }) => [number, averagePrizeSena]));
+  }), { numRuns: 20, examples: [[draws], [draws.slice(0, 606)]] });
 });
 
 const text = ({ title, description, content }: Page) => `${title}\n${description}\n${renderToString(content)}`;
@@ -96,9 +121,11 @@ test('the first page says how many bets share a prize, and a year with one draw 
   await fc.assert(fc.property(archives, (archive) => {
     expect(text(homePage(archive))).toContain(senaResult(archive.at(-1)!));
     for (const { year, drawCount, lastContest } of years(archive)) {
-      if (drawCount === 1) expect(text(yearPage(archive, year)!)).not.toMatch(new RegExp(`ao\\s+${lastContest}\\b|único concurso`));
+      const html = text(yearPage(archive, year)!);
+      expect(html).not.toMatch(/\b0\s+acumularam\b/i);
+      if (drawCount === 1) expect(html).not.toMatch(new RegExp(`ao\\s+${lastContest}\\b|único concurso|maior prêmio|dezenas que mais saíram no ano`, 'i'));
     }
-  }), { numRuns: 50 });
+  }), { numRuns: 50, examples: [[draws]] });
 });
 
 test('a contest is described by its own numbers and by what came before it', async () => {

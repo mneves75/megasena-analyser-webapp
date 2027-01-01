@@ -1,6 +1,6 @@
 /** `/resultados/:year`: every draw of one year. */
 import { yearPage as yearFacts, type Archive } from '../archive';
-import { contests, date, dezenas, money, plural, times } from '../format';
+import { contests, date, dezenas, money, plural, senaOutcome, times } from '../format';
 import type { Page } from '../page';
 import { DrawsTable, Note, Pager, Section, Title } from '../ui';
 
@@ -21,14 +21,18 @@ export function yearPage(archive: Archive, year: number): Page | null {
   const top = counts.filter(({ count }) => count === most).map(({ value }) => value).toSorted((a, b) => a - b);
   const listed = dezenas(top.slice(0, TOP_NUMBERS_LISTED));
   const only = draws.length === 1;
-  const rolled = plural(draws.length - won.length, 'acumulou', 'acumularam');
+  const rolledCount = draws.length - won.length;
+  const rolled = rolledCount === 0 ? 'nenhum acumulou' : plural(rolledCount, 'acumulou', 'acumularam');
+  const rolledSentence = rolledCount === 0 ? 'Nenhum acumulou.' : `${rolled}.`;
 
   return {
     path: `/resultados/${year}`,
     title: only
       ? `Resultado da Mega-Sena ${year}: concurso ${first.contestNumber}`
       : `Resultados da Mega-Sena ${year}: todos os ${draws.length} concursos`,
-    description: `${contests(draws.length)} da Mega-Sena em ${year}, ${only ? `o ${first.contestNumber}` : `do ${first.contestNumber} ao ${last.contestNumber}`}: dezenas, ganhadores e prêmios de cada sorteio. ${rolled}.`,
+    description: only
+      ? `${contests(1)} da Mega-Sena em ${year}, o ${first.contestNumber}: dezenas, ganhadores e prêmios do sorteio. ${senaOutcome(first)}`
+      : `${contests(draws.length)} da Mega-Sena em ${year}, do ${first.contestNumber} ao ${last.contestNumber}: dezenas, ganhadores e prêmios de cada sorteio. ${rolledSentence}`,
     name: String(year),
     parents: [['Resultados', '/resultados']],
     content: (
@@ -36,13 +40,19 @@ export function yearPage(archive: Archive, year: number): Page | null {
         <header class="stack">
           <Title text={`Resultados da Mega-Sena em ${year}`} />
           <p class="lead">
-            Em {year}, a Mega-Sena teve {contests(draws.length)}, {only ? 'o' : 'do'} {first.contestNumber} ({date(first.drawDate)})
-            {!only && ` ao ${last.contestNumber} (${date(last.drawDate)})`}. {plural(won.length, 'concurso teve', 'concursos tiveram')} ganhador
-            na sena e {rolled}.
-            {biggest && ` O maior prêmio por aposta foi de ${money(biggest.sena.prize)}, no concurso ${biggest.contestNumber}.`}{' '}
-            {top.length === 1
-              ? `A dezena que mais saiu no ano foi ${listed} (${times(most)}).`
-              : `As dezenas que mais saíram no ano foram ${listed}${top.length > TOP_NUMBERS_LISTED ? ' e outras' : ''} (${times(most)} cada).`}
+            {only ? (
+              <>Em {year}, a Mega-Sena teve {contests(1)}, o {first.contestNumber} ({date(first.drawDate)}). {senaOutcome(first)}</>
+            ) : (
+              <>
+                Em {year}, a Mega-Sena teve {contests(draws.length)}, do {first.contestNumber} ({date(first.drawDate)})
+                ao {last.contestNumber} ({date(last.drawDate)}). {plural(won.length, 'concurso teve', 'concursos tiveram')} ganhador
+                na sena e {rolled}.
+                {biggest && ` O maior prêmio por aposta foi de ${money(biggest.sena.prize)}, no concurso ${biggest.contestNumber}.`}{' '}
+                {top.length === 1
+                  ? `A dezena que mais saiu no ano foi ${listed} (${times(most)}).`
+                  : `As dezenas que mais saíram no ano foram ${listed}${top.length > TOP_NUMBERS_LISTED ? ' e outras' : ''} (${times(most)} cada).`}
+              </>
+            )}
           </p>
           <p class="source">Fonte: CAIXA Econômica Federal.</p>
         </header>

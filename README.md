@@ -15,7 +15,7 @@ data/draws.txt ─> src/archive.ts ─> src/stats.ts ─> src/pages/*.tsx ─> H
 
 - **Páginas:** HTML pronto, feito com [Hono](https://hono.dev). Estilos e scripts vão dentro da página, então uma visita baixa a página e uma fonte: cerca de 15 KB.
 - **Gerador:** roda inteiro no navegador. O orçamento e as apostas não saem dele.
-- **Privacidade:** o site não grava quem o visita. Os registros que as versões 1 e 2 deixaram são apagados no prazo publicado ([LGPD](docs/LGPD-COMPLIANCE.md)).
+- **Privacidade:** sem cadastro e sem cookies. Em produção, há medição de audiência própria e sem cookies (`/_glass`), sem identificadores pessoais, gravação de sessão ou cliques. Os registros que as versões 1 e 2 deixaram são apagados no prazo publicado ([LGPD](docs/LGPD-COMPLIANCE.md)).
 - **Concursos novos:** entram no arquivo com `bun run draws:pull` e chegam ao site com uma nova versão ([como publicar](docs/DEPLOY.md)).
 
 ## Rodar no seu computador

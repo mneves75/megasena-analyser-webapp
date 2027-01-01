@@ -47,6 +47,16 @@ export function perArchive<T>(compute: (archive: Archive) => T): (archive: Archi
   };
 }
 
+/** Sum of the six numbers for each draw, indexed by draw position. */
+export const drawSums = perArchive((archive) => {
+  const sums = new Uint16Array(archive.length);
+  for (let i = 0; i < archive.length; i++) {
+    const n = archive[i]!.numbers;
+    sums[i] = n[0]! + n[1]! + n[2]! + n[3]! + n[4]! + n[5]!;
+  }
+  return sums;
+});
+
 /** At each number, the positions of the draws it came up in, oldest first. */
 export const appearances = perArchive((archive) => {
   const positions: number[][] = Array.from({ length: NUMBERS.length + 1 }, () => []);
@@ -74,7 +84,7 @@ export function archiveState(archive: Archive): ArchiveState {
 
 /**
  * The edition of the Mega da Virada a draw was: CAIXA's year-end special, the contest
- * ending in 0 or 5 drawn on 31 December since 2009. The 2025 one slipped to 1 January.
+ * ending in 0 or 5 drawn on 31 December since 2009. The 2025 and 2026 editions slipped to 1 January.
  */
 export function megaDaViradaEdition({ contestNumber, drawDate }: Pick<Draw, 'contestNumber' | 'drawDate'>): number | null {
   const year = Number(drawDate.slice(0, 4));
@@ -100,6 +110,9 @@ export function drawPage(archive: Archive, contest: number) {
   const previous = archive[position - 1];
   const next = archive[position + 1];
   const ownSum = total(draw.numbers);
+  const sums = drawSums(archive);
+  let lowerSum = 0;
+  for (let i = 0; i < position; i++) if (sums[i]! < ownSum) lowerSum++;
 
   return {
     draw,
@@ -117,7 +130,7 @@ export function drawPage(archive: Archive, contest: number) {
         previous: before === undefined ? null : { ...reference(archive[before]!), drawsBetween: position - before - 1 },
       };
     }),
-    sumContext: { earlierDraws: position, lowerSum: archive.slice(0, position).filter((earlier) => total(earlier.numbers) < ownSum).length },
+    sumContext: { earlierDraws: position, lowerSum },
   };
 }
 

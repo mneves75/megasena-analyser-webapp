@@ -7,7 +7,7 @@ import { draws } from '../src/archive';
 import { primaryDomain, redirectDomains } from '../src/domains.json';
 import { PAGES } from './pages';
 
-const app = await createApp({ early: 'early', script: 'script', generator: 'generator', styles: 'styles' });
+const app = await createApp({ early: 'early', script: 'script', generator: 'generator', styles: 'styles' }, 'initDataflare();');
 const broken = () => Promise.reject(new Error('a secret detail'));
 const production = { ASSETS: { fetch: broken }, BUILD_ID: 'b1', DEPLOYMENT_STAGE: 'production' };
 const staging = { ...production, DEPLOYMENT_STAGE: 'staging' };
@@ -161,6 +161,47 @@ test('the API answers with the facts of the pages', async () => {
   expect(await ask('trends?numbers=7,5,7')).toMatchObject({ numbers: [7, 5], period: 'yearly' });
   expect(Object.keys(await ask('statistics?pairs=true&sum=1'))).toEqual(['summary', 'frequencies', 'patterns', 'pairs']);
   expect(await ask('health')).toMatchObject({ status: 'healthy', database: { lastContestNumber: NEWEST }, retention: { nextCleanupAt: null } });
+});
+
+test('audience analytics scripts load only in production, and /glass-boot.js is served safely', async () => {
+  const prodHtml = await (await get('/')).text();
+  expect(prodHtml).toContain('src="/_glass/s.js"');
+  expect(prodHtml).toContain('src="/glass-boot.js"');
+  const stagingHtml = await (await get('/', {}, staging)).text();
+  expect(stagingHtml).not.toContain('/_glass/s.js');
+  expect(stagingHtml).not.toContain('/glass-boot.js');
+
+  const boot = await get('/glass-boot.js');
+  expect(boot.status).toBe(200);
+  expect(boot.headers.get('Content-Type')).toBe('application/javascript; charset=utf-8');
+  expect(boot.headers.get('X-Content-Type-Options')).toBe('nosniff');
+  expect(boot.headers.get('Cache-Control')).toContain('no-transform');
+  expect(await boot.text()).toBe('initDataflare();');
+  expect((await get('/glass-boot.js', { headers: { 'If-None-Match': boot.headers.get('ETag')! } })).status).toBe(304);
+});
+
+test('the check of a release requires analytics only on production HTML', async () => {
+  const serve = (base: string, htmlEnv: typeof production) => async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    const { pathname } = new URL(request.url);
+    const file = Bun.file(`public${pathname}`);
+    if (await file.exists()) return new Response(file, { headers: { 'X-Content-Type-Options': 'nosniff', 'Cache-Control': pathname.startsWith('/fonts/') ? 'immutable' : 'no-cache' } });
+    if (pathname === '/' && request.url.startsWith(base)) {
+      const bodyReq = base === HOME ? request : new Request(`${HOME}/`);
+      const body = await (await app.request(bodyReq, {}, base === HOME ? staging : production)).text();
+      const baseRes = await app.request(request, {}, htmlEnv);
+      return new Response(body, { status: baseRes.status, headers: baseRes.headers });
+    }
+    return app.request(request, {}, base === HOME ? production : staging);
+  };
+  const prodSpy = spyOn(globalThis, 'fetch').mockImplementation(Object.assign(serve(HOME, production), { preconnect: fetch.preconnect }));
+  expect(await verify(HOME)).toContain('A página de produção não inclui os scripts de medição.');
+  prodSpy.mockRestore();
+
+  const stagingBase = `https://staging.${primaryDomain}`;
+  const stagingSpy = spyOn(globalThis, 'fetch').mockImplementation(Object.assign(serve(stagingBase, staging), { preconnect: fetch.preconnect }));
+  expect(await verify(stagingBase)).toEqual(['A página fora de produção inclui scripts de medição.']);
+  stagingSpy.mockRestore();
 });
 
 test('the check of a release names a domain that does not answer, and still judges the rest', async () => {
