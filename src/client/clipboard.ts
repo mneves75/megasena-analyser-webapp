@@ -7,6 +7,7 @@ export type CopyAnswer = '' | 'Copiado' | 'Não copiado';
 
 export interface ClipboardState<T> {
   generation: number;
+  activeToken: number;
   active: T | null;
   answer: CopyAnswer;
   lastSpoken: string;
@@ -14,6 +15,7 @@ export interface ClipboardState<T> {
 
 export const createClipboardState = <T>(): ClipboardState<T> => ({
   generation: 0,
+  activeToken: 0,
   active: null,
   answer: '',
   lastSpoken: '',
@@ -34,6 +36,7 @@ export function completeCopy<T>(
   const answer = ok ? 'Copiado' : 'Não copiado';
   // VoiceOver skips identical consecutive live-region messages even after clearing.
   const spoken = answer === state.lastSpoken ? `${answer}\u00a0` : answer;
+  state.activeToken = token;
   state.active = button;
   state.answer = answer;
   state.lastSpoken = spoken;
@@ -41,7 +44,8 @@ export function completeCopy<T>(
 }
 
 export function expireCopy<T>(state: ClipboardState<T>, token: number): boolean {
-  if (token !== state.generation) return false;
+  if (token !== state.activeToken) return false;
+  state.activeToken = 0;
   state.active = null;
   state.answer = '';
   return true;
@@ -49,6 +53,7 @@ export function expireCopy<T>(state: ClipboardState<T>, token: number): boolean 
 
 export function invalidateCopy<T>(state: ClipboardState<T>): void {
   state.generation++;
+  state.activeToken = 0;
   state.active = null;
   state.answer = '';
 }

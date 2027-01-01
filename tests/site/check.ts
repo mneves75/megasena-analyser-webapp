@@ -612,6 +612,17 @@ test.concurrent('bets can be copied, one or all', async () => {
   await page.evaluate(() => window.resolveCopy(1));
   expect([await all.textContent(), await fresh.textContent()]).toEqual(['Copiado', 'Copiar']);
 
+  // Existing feedback must still expire on its timer while a newer write remains pending.
+  await page.clock.runFor(2000);
+  await all.click();
+  await page.evaluate(() => window.resolveCopy(3));
+  expect(await all.textContent()).toBe('Copiado');
+  await fresh.click();
+  await page.clock.runFor(2000);
+  expect([await all.textContent(), await said()]).toEqual(['Copiar todas', '']);
+  await page.evaluate(() => window.resolveCopy(4));
+  expect([await fresh.textContent(), await all.textContent()]).toEqual(['Copiado', 'Copiar todas']);
+
   await page.evaluate(() => Object.defineProperty(navigator.clipboard, 'writeText', { value: () => Promise.reject(new Error('denied')) }));
   await all.click();
   expect(await all.textContent()).toBe('Não copiado');

@@ -17,6 +17,7 @@ let steps = 0;
 let staleShown = false;
 let clobbered = false;
 let clearedEarly = false;
+let stuckActive = false;
 
 export const click = (button: Button) => {
   if (steps >= 3) return;
@@ -63,8 +64,11 @@ export const timerFire = (slot: 'one' | 'two') => {
   else timerTwo = 0;
 
   const wasActive = state.active !== null;
+  const wasDisplayedToken = token === state.activeToken;
   const expired = expireCopy(state, token);
+  if (wasDisplayedToken && (!expired || state.active !== null)) stuckActive = true;
   if (expired && wasActive && token !== activeToken) clearedEarly = true;
+  if (expired) activeToken = 0;
 };
 
 export const neverShowsStaleCopiedAfterRegenerate = () => !staleShown && (state.active === null || activeToken > lastRegenGen);
@@ -72,5 +76,7 @@ export const neverShowsStaleCopiedAfterRegenerate = () => !staleShown && (state.
 export const staleResultNeverClobbersNewerCopy = () => !clobbered;
 
 export const staleTimerNeverClearsNewerFeedback = () => !clearedEarly;
+
+export const displayedFeedbackAlwaysExpiresOnItsTimer = () => !stuckActive;
 
 export const activeAndAnswerAgree = () => (state.active === null) === (state.answer === '');

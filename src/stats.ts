@@ -182,15 +182,19 @@ export const sumStats = perArchive((archive) => {
   let variance = 0;
   for (const sum of sums) variance += (sum - mean) ** 2;
   const distribution: { sum: number; count: number }[] = [];
-  let mode = 0;
-  let modeCount = -1;
+  let maxCount = 0;
   for (let sum = 21; sum <= 345; sum++) {
     const count = counts[sum]!;
     if (count === 0) continue;
     distribution.push({ sum, count });
-    if (count > modeCount) {
+    if (count > maxCount) maxCount = count;
+  }
+  // Preserve first-seen archive order when frequencies tie.
+  let mode = 0;
+  for (const sum of sums) {
+    if (counts[sum] === maxCount) {
       mode = sum;
-      modeCount = count;
+      break;
     }
   }
   return {

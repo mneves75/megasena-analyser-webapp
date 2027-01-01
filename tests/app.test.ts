@@ -180,6 +180,30 @@ test('audience analytics scripts load only in production, and /glass-boot.js is 
   expect((await get('/glass-boot.js', { headers: { 'If-None-Match': boot.headers.get('ETag')! } })).status).toBe(304);
 });
 
+test('the check of a release requires analytics only on production HTML', async () => {
+  const serve = (base: string, htmlEnv: typeof production) => async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    const { pathname } = new URL(request.url);
+    const file = Bun.file(`public${pathname}`);
+    if (await file.exists()) return new Response(file, { headers: { 'X-Content-Type-Options': 'nosniff', 'Cache-Control': pathname.startsWith('/fonts/') ? 'immutable' : 'no-cache' } });
+    if (pathname === '/' && request.url.startsWith(base)) {
+      const bodyReq = base === HOME ? request : new Request(`${HOME}/`);
+      const body = await (await app.request(bodyReq, {}, base === HOME ? staging : production)).text();
+      const baseRes = await app.request(request, {}, htmlEnv);
+      return new Response(body, { status: baseRes.status, headers: baseRes.headers });
+    }
+    return app.request(request, {}, base === HOME ? production : staging);
+  };
+  const prodSpy = spyOn(globalThis, 'fetch').mockImplementation(Object.assign(serve(HOME, production), { preconnect: fetch.preconnect }));
+  expect(await verify(HOME)).toContain('A página de produção não inclui os scripts de medição.');
+  prodSpy.mockRestore();
+
+  const stagingBase = `https://staging.${primaryDomain}`;
+  const stagingSpy = spyOn(globalThis, 'fetch').mockImplementation(Object.assign(serve(stagingBase, staging), { preconnect: fetch.preconnect }));
+  expect(await verify(stagingBase)).toEqual(['A página fora de produção inclui scripts de medição.']);
+  stagingSpy.mockRestore();
+});
+
 test('the check of a release names a domain that does not answer, and still judges the rest', async () => {
   const expired = redirectDomains.at(-1)!;
   const answer = async (input: RequestInfo | URL, init?: RequestInit) => {
