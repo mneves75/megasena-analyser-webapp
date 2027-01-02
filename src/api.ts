@@ -25,15 +25,30 @@ export interface ApiEnv {
 
 export const fail = (c: Context, status: 400 | 404 | 405 | 500, error: string) => c.json({ success: false, error }, status);
 
-/** Weak/strong RFC 9110 `If-None-Match` token match without false-positive substring matches. */
+/** RFC 9110 §8.8.3 / §13.1.2 `If-None-Match` matcher: exact entity-tag list or lone `*`, O(n) with no regex backtracking. */
 export function matchesTag(header: string | undefined, tag: string): boolean {
   if (!header) return false;
-  const weak = `W/${tag}`;
-  for (const part of header.split(',')) {
-    const token = part.trim();
-    if (token === '*' || token === tag || token === weak) return true;
+  const text = header.trim();
+  if (text === '*') return true;
+  let matched = false;
+  let i = 0;
+  const len = text.length;
+  while (i < len) {
+    while (i < len && (text.charCodeAt(i) === 32 || text.charCodeAt(i) === 9)) i++;
+    if (text.startsWith('W/', i)) i += 2;
+    if (text.charCodeAt(i) !== 34) return false;
+    const end = text.indexOf('"', i + 1);
+    if (end === -1) return false;
+    if (text.slice(i, end + 1) === tag) matched = true;
+    i = end + 1;
+    while (i < len && (text.charCodeAt(i) === 32 || text.charCodeAt(i) === 9)) i++;
+    if (i < len) {
+      if (text.charCodeAt(i) !== 44) return false;
+      i++;
+      if (i === len) return false;
+    }
   }
-  return false;
+  return matched;
 }
 
 /** Short-circuits conditional revalidation before heavy body serialization once existence is verified. */

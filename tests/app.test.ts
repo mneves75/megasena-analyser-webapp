@@ -126,7 +126,11 @@ test('a visitor who has the page downloads nothing until the next build', async 
   expect((await get('/api/draws?contest=999999', known)).status).toBe(404);
   expect((await get('/numeros', known, { ...production, BUILD_ID: '' })).status).toBe(200);
   expect((await get('/numeros', { headers: { 'If-None-Match': '*' } })).status).toBe(304);
-  expect((await get('/numeros', { headers: { 'If-None-Match': `prefix${version.replace('W/', '')}` } })).status).toBe(200);
+  expect((await get('/numeros', { headers: { 'If-None-Match': `"a, b", ${version}` } })).status).toBe(304);
+  const raw = version.replace('W/', '');
+  await Promise.all([`prefix${raw}`, `*, ${version}`, `"a,${raw}`, `${version},`, '"unterminated', `${version} trailing`].map(async (bad) => {
+    expect([bad, (await get('/numeros', { headers: { 'If-None-Match': bad } })).status]).toEqual([bad, 200]);
+  }));
 });
 
 test('a failure is recorded for us and told to the visitor without its details', async () => {
