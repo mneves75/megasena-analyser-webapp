@@ -12,7 +12,7 @@ import { numberPage as numberHtml } from '../src/pages/number';
 import { statisticsPage } from '../src/pages/statistics';
 import { viradaPage } from '../src/pages/virada';
 import { yearPage } from '../src/pages/year';
-import { decades, delays, pairs, PRIMES, prizes, streaks, sumStats } from '../src/stats';
+import { decades, delays, pairs, PRIMES, prizes, streaks, sumStats, trends } from '../src/stats';
 import { sitemapXml } from '../src/text';
 import { archives } from './arbitrary';
 
@@ -74,6 +74,10 @@ test('pairs are compared with chance', async () => {
       expect(expectedFrequency).toBeCloseTo(uniform * tilt, 1);
     }
   }), { numRuns: 5 });
+  // Half-way correlation (3.835 -> 3.84) must keep exact operation order without ULP drift.
+  expect(pairs(draws.slice(0, 104)).find(({ pair: [a, b] }) => a === 10 && b === 60)?.correlation).toBe(3.84);
+  expect(years([])).toEqual([]);
+  expect(trends([], [1], 'yearly')).toEqual([]);
 });
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
@@ -113,6 +117,27 @@ test('lists are in the order they claim and leave nobody out, and figures agree 
     expect(unluckyNumbers.map(({ number, averagePrizeSena }) => [number, averagePrizeSena]))
       .toEqual(refPrizes.filter(({ correlationScore }) => correlationScore < 1).slice(-15).toReversed().map(({ number, averagePrizeSena }) => [number, averagePrizeSena]));
   }), { numRuns: 20, examples: [[draws], [draws.slice(0, 606)]] });
+});
+
+const bucketOf = (drawDate: string, period: 'yearly' | 'quarterly' | 'monthly') => (
+  period === 'yearly' ? drawDate.slice(0, 4)
+    : period === 'monthly' ? drawDate.slice(0, 7)
+      : `${drawDate.slice(0, 4)}-Q${Math.ceil(Number(drawDate.slice(5, 7)) / 3)}`
+);
+
+test('trends counts match per-period filtering across yearly, quarterly, and monthly buckets', async () => {
+  await fc.assert(fc.property(
+    archives,
+    fc.uniqueArray(fc.constantFrom(...NUMBERS), { minLength: 1, maxLength: 6 }),
+    fc.constantFrom<'yearly' | 'quarterly' | 'monthly'>('yearly', 'quarterly', 'monthly'),
+    (archive, chosen, period) => {
+      const ref = [...Map.groupBy(archive, (draw) => bucketOf(draw.drawDate, period))].map(([name, rows]) => ({
+        period: name,
+        ...Object.fromEntries(chosen.map((number) => [`num_${number}`, rows.filter(has(number)).length])),
+      }));
+      expect(trends(archive, chosen, period)).toEqual(ref);
+    },
+  ), { numRuns: 30 });
 });
 
 const text = ({ title, description, content }: Page) => `${title}\n${description}\n${renderToString(content)}`;

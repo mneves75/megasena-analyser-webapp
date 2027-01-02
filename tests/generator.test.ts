@@ -102,6 +102,19 @@ test.each<Strategy>(['fibonacci', 'hot', 'random'])('the optimized division is t
   }
 });
 
+test('large optimized budgets chain multiples of every size including non-multiples of 7', () => {
+  for (const [strategy, budget, expected] of [
+    ['fibonacci', 1263 * price(6), [9, 1263 * price(6), -8, 66]],
+    ['balanced', 1716 * price(6), [60, 1716 * price(6), -7, 63]],
+    ['balanced', 3333 * price(6), [60, 3333 * price(6), -7, 67]],
+  ] as const) {
+    const bets = generateBets({ budget, strategy, mode: 'optimized' }, NUMBERS);
+    expect(worth(bets.map(({ numbers }) => numbers.length), ownNumbers(strategy, NUMBERS).length)).toEqual([...expected]);
+  }
+  // Multiples stay ordered largest-first so the deterministic first hot bet takes the largest multiple.
+  expect(generateBets({ budget: 22_800, strategy: 'hot', mode: 'optimized' }, NUMBERS).map(({ numbers }) => numbers.length)).toEqual([8, 7, 6, 6, 6]);
+});
+
 test('a budget is read however a Brazilian writes it, and nothing else is', async () => {
   await fc.assert(fc.property(fc.nat({ max: 10_000_000_00 }), (cents) => {
     const full = money(cents / 100);

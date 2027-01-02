@@ -60,9 +60,15 @@ export const drawSums = perArchive((archive) => {
 /** At each number, the positions of the draws it came up in, oldest first. */
 export const appearances = perArchive((archive) => {
   const positions: number[][] = Array.from({ length: NUMBERS.length + 1 }, () => []);
-  archive.forEach(({ numbers }, position) => {
-    for (const number of numbers) positions[number]!.push(position);
-  });
+  for (let pos = 0; pos < archive.length; pos++) {
+    const nums = archive[pos]!.numbers;
+    positions[nums[0]!]!.push(pos);
+    positions[nums[1]!]!.push(pos);
+    positions[nums[2]!]!.push(pos);
+    positions[nums[3]!]!.push(pos);
+    positions[nums[4]!]!.push(pos);
+    positions[nums[5]!]!.push(pos);
+  }
   return positions;
 });
 
@@ -70,6 +76,27 @@ const reference = ({ contestNumber, drawDate }: Draw) => ({ contestNumber, drawD
 
 /** A page about a draw last changed when the next one arrived and became its link forward. */
 const lastChange = (archive: Archive, position: number) => (archive[position + 1] ?? archive[position]!).drawDate;
+
+/** Parses `YYYY` from the start of an ISO date without allocating a substring. */
+const yearOf = (iso: string) =>
+  (iso.charCodeAt(0) - 48) * 1000
+  + (iso.charCodeAt(1) - 48) * 100
+  + (iso.charCodeAt(2) - 48) * 10
+  + (iso.charCodeAt(3) - 48);
+
+/** Binary search for `target` in a strictly ascending array of draw positions. */
+function findPosition(positions: readonly number[], target: number): number {
+  let lo = 0;
+  let hi = positions.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    const value = positions[mid]!;
+    if (value === target) return mid;
+    if (value < target) lo = mid + 1;
+    else hi = mid - 1;
+  }
+  return -1;
+}
 
 interface ArchiveState {
   totalDraws: number;
@@ -87,18 +114,27 @@ export function archiveState(archive: Archive): ArchiveState {
  * ending in 0 or 5 drawn on 31 December since 2009. The 2025 and 2026 editions slipped to 1 January.
  */
 export function megaDaViradaEdition({ contestNumber, drawDate }: Pick<Draw, 'contestNumber' | 'drawDate'>): number | null {
-  const year = Number(drawDate.slice(0, 4));
-  const edition = { '12-31': year, '01-01': year - 1 }[drawDate.slice(5)];
-  return edition !== undefined && edition >= 2009 && contestNumber % 5 === 0 ? edition : null;
+  if (contestNumber % 5 !== 0) return null;
+  const c5 = drawDate.charCodeAt(5);
+  const c6 = drawDate.charCodeAt(6);
+  const c8 = drawDate.charCodeAt(8);
+  const c9 = drawDate.charCodeAt(9);
+  let edition: number;
+  if (c5 === 49 && c6 === 50 && c8 === 51 && c9 === 49) edition = yearOf(drawDate); // 12-31
+  else if (c5 === 48 && c6 === 49 && c8 === 48 && c9 === 49) edition = yearOf(drawDate) - 1; // 01-01
+  else return null;
+  return edition >= 2009 ? edition : null;
 }
 
-export function megaDaVirada(archive: Archive) {
-  const editions = archive.flatMap((draw) => {
+export const megaDaVirada = perArchive((archive) => {
+  const editions: { edition: number; draw: Draw }[] = [];
+  for (let i = archive.length - 1; i >= 0; i--) {
+    const draw = archive[i]!;
     const edition = megaDaViradaEdition(draw);
-    return edition === null ? [] : [{ edition, draw }];
-  }).toReversed();
+    if (edition !== null) editions.push({ edition, draw });
+  }
   return { lastModified: editions[0]?.draw.drawDate ?? null, editions };
-}
+});
 
 export const total = (values: readonly number[]) => values.reduce((sum, value) => sum + value, 0);
 
@@ -114,6 +150,7 @@ export function drawPage(archive: Archive, contest: number) {
   let lowerSum = 0;
   for (let i = 0; i < position; i++) if (sums[i]! < ownSum) lowerSum++;
 
+  const allAppearances = appearances(archive);
   return {
     draw,
     lastModified: lastChange(archive, position),
@@ -121,8 +158,8 @@ export function drawPage(archive: Archive, contest: number) {
     next: next ? reference(next) : null,
     megaDaViradaEdition: megaDaViradaEdition(draw),
     numberHistory: draw.numbers.map((number) => {
-      const positions = appearances(archive)[number]!;
-      const turn = positions.indexOf(position);
+      const positions = allAppearances[number]!;
+      const turn = findPosition(positions, position);
       const before = positions[turn - 1];
       return {
         number,
@@ -136,26 +173,48 @@ export function drawPage(archive: Archive, contest: number) {
 
 /** The years with draws, newest first. */
 export const years = perArchive((archive) => {
-  const byYear = Map.groupBy(archive, (draw) => Number(draw.drawDate.slice(0, 4)));
-  return [...byYear].map(([year, inYear]) => ({
-    year,
-    drawCount: inYear.length,
-    firstContest: inYear[0]!.contestNumber,
-    lastContest: inYear.at(-1)!.contestNumber,
-    firstDrawDate: inYear[0]!.drawDate,
-    lastDrawDate: inYear.at(-1)!.drawDate,
-  })).toReversed();
+  const len = archive.length;
+  if (len === 0) return [];
+  const list: {
+    year: number;
+    drawCount: number;
+    firstContest: number;
+    lastContest: number;
+    firstDrawDate: string;
+    lastDrawDate: string;
+  }[] = [];
+  let start = 0;
+  let curYear = yearOf(archive[0]!.drawDate);
+  for (let i = 1; i <= len; i++) {
+    const nextYear = i < len ? yearOf(archive[i]!.drawDate) : -1;
+    if (nextYear !== curYear) {
+      const first = archive[start]!;
+      const last = archive[i - 1]!;
+      list.push({
+        year: curYear,
+        drawCount: i - start,
+        firstContest: first.contestNumber,
+        lastContest: last.contestNumber,
+        firstDrawDate: first.drawDate,
+        lastDrawDate: last.drawDate,
+      });
+      start = i;
+      curYear = nextYear;
+    }
+  }
+  return list.toReversed();
 });
 
 export function yearPage(archive: Archive, year: number) {
-  const summary = years(archive).find((candidate) => candidate.year === year);
+  const allYears = years(archive);
+  const summary = allYears.find((candidate) => candidate.year === year);
   if (!summary) return null;
   return {
     year,
     lastModified: lastChange(archive, summary.lastContest - 1),
     draws: archive.slice(summary.firstContest - 1, summary.lastContest).toReversed(),
-    previousYear: years(archive).find((other) => other.year < year)?.year ?? null,
-    nextYear: years(archive).findLast((other) => other.year > year)?.year ?? null,
+    previousYear: allYears.find((other) => other.year < year)?.year ?? null,
+    nextYear: allYears.findLast((other) => other.year > year)?.year ?? null,
   };
 }
 
@@ -165,14 +224,18 @@ export function archiveIndex(archive: Archive) {
 
 /** Every number with its frequency, shared rank and last appearance, in number order. */
 export const numberSummaries = perArchive((archive) => {
-  const counts = NUMBERS.map((number) => appearances(archive)[number]!.length);
-  return NUMBERS.map((number, index) => {
-    const frequency = counts[index]!;
-    const last = appearances(archive)[number]!.at(-1)!;
+  const allAppearances = appearances(archive);
+  const counts = new Uint32Array(61);
+  for (let n = 1; n <= 60; n++) counts[n] = allAppearances[n]!.length;
+  return NUMBERS.map((number) => {
+    const frequency = counts[number]!;
+    let rank = 1;
+    for (let other = 1; other <= 60; other++) if (counts[other]! > frequency) rank++;
+    const last = allAppearances[number]!.at(-1)!;
     return {
       number,
       frequency,
-      rank: 1 + counts.filter((count) => count > frequency).length,
+      rank,
       lastAppearance: { ...reference(archive[last]!), drawsSince: archive.length - 1 - last },
     };
   });
@@ -186,30 +249,50 @@ export function numberPage(archive: Archive, number: number) {
   const summary = numberSummaries(archive)[number - 1];
   if (!summary) return null;
   const positions = appearances(archive)[number]!;
-  const intervals = positions.slice(1).map((position, index) => position - positions[index]!);
-  const companions = new Map<number, number>();
-  for (const position of positions) {
-    for (const other of archive[position]!.numbers) {
-      if (other !== number) companions.set(other, (companions.get(other) ?? 0) + 1);
+  const posLen = positions.length;
+  let longestGap = Math.max(positions[0]!, summary.lastAppearance.drawsSince);
+  const companionCounts = new Uint32Array(61);
+
+  for (let i = 0; i < posLen; i++) {
+    const pos = positions[i]!;
+    if (i > 0) {
+      const gap = pos - positions[i - 1]! - 1;
+      if (gap > longestGap) longestGap = gap;
+    }
+    const nums = archive[pos]!.numbers;
+    for (let j = 0; j < 6; j++) {
+      const other = nums[j]!;
+      if (other !== number) companionCounts[other]!++;
     }
   }
+
+  const companions: { number: number; count: number }[] = [];
+  for (let other = 1; other <= 60; other++) {
+    const count = companionCounts[other]!;
+    if (count > 0) companions.push({ number: other, count });
+  }
+  companions.sort((a, b) => b.count - a.count || a.number - b.number);
 
   return {
     ...summary,
     archive: archiveState(archive),
-    averageInterval: (positions.at(-1)! - positions[0]!) / intervals.length,
+    averageInterval: (positions[posLen - 1]! - positions[0]!) / (posLen - 1),
     /** The longest run of draws without it, counting the start of the archive and the current wait. */
-    longestGap: Math.max(positions[0]!, summary.lastAppearance.drawsSince, ...intervals.map((interval) => interval - 1)),
+    longestGap,
     appearances: positions.slice(-12).toReversed().map((position) => reference(archive[position]!)),
-    companions: [...companions].map(([other, count]) => ({ number: other, count }))
-      .toSorted((a, b) => b.count - a.count || a.number - b.number).slice(0, 6),
+    companions: companions.slice(0, 6),
   };
 }
 
 export function sitemap(archive: Archive) {
+  const len = archive.length;
+  const drawItems: { contestNumber: number; lastModified: string }[] = [];
+  for (let i = 0; i < len; i++) {
+    drawItems.push({ contestNumber: archive[i]!.contestNumber, lastModified: lastChange(archive, i) });
+  }
   return {
     archive: archiveState(archive),
-    draws: archive.map((draw, position) => ({ contestNumber: draw.contestNumber, lastModified: lastChange(archive, position) })),
+    draws: drawItems,
     years: years(archive).map(({ year, lastContest }) => ({ year, lastModified: lastChange(archive, lastContest - 1) })),
     megaDaViradaLastModified: megaDaVirada(archive).lastModified,
   };

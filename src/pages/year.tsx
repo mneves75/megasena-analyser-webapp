@@ -15,10 +15,17 @@ export function yearPage(archive: Archive, year: number): Page | null {
   const won = draws.filter((draw) => !draw.accumulated);
   const biggest = won.toSorted((a, b) => b.sena.prize - a.sena.prize)[0];
 
-  const counts = [...Map.groupBy(draws.flatMap((draw) => draw.numbers), (value) => value)]
-    .map(([value, found]) => ({ value, count: found.length }));
-  const most = Math.max(...counts.map(({ count }) => count));
-  const top = counts.filter(({ count }) => count === most).map(({ value }) => value).toSorted((a, b) => a - b);
+  const freq = new Uint32Array(61);
+  let most = 0;
+  for (let i = 0; i < draws.length; i++) {
+    const nums = draws[i]!.numbers;
+    for (let j = 0; j < 6; j++) {
+      const c = ++freq[nums[j]!]!;
+      if (c > most) most = c;
+    }
+  }
+  const top: number[] = [];
+  for (let n = 1; n <= 60; n++) if (freq[n] === most) top.push(n);
   const listed = dezenas(top.slice(0, TOP_NUMBERS_LISTED));
   const only = draws.length === 1;
   const rolledCount = draws.length - won.length;

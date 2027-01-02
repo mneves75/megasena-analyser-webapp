@@ -110,6 +110,23 @@ test('a visitor who has the page downloads nothing until the next build', async 
   expect((await get('/numeros', known, { ...production, BUILD_ID: 'b2' })).status).toBe(200);
   expect((await get('/nope', known)).status).toBe(404);
   expect((await get('/api/health', known)).status).toBe(200);
+  // Short-circuited 304 avoids ASSETS/PNG work on valid cards, keeps exact headers, and still rejects missing/invalid routes.
+  const ogFresh = await get('/concurso/1/opengraph-image', known);
+  expect([ogFresh.status, ogFresh.headers.get('ETag'), ogFresh.headers.get('Cache-Control'), ogFresh.headers.has('Vary')])
+    .toEqual([304, version, 'public, max-age=604800, no-transform', false]);
+  expect((await get('/concurso/999999/opengraph-image', known)).status).toBe(404);
+  expect((await get('/concurso/999999', known)).status).toBe(404);
+  expect((await get('/resultados/1995', known)).status).toBe(404);
+  expect((await get('/numeros/61', known)).status).toBe(404);
+  await Promise.all(['/sitemap.xml', '/llms.txt', '/robots.txt', '/dashboard/statistics', '/api/trends?numbers=5,10&period=monthly', '/api/statistics?pairs=true', '/api/draws?contest=1', '/api/numbers?n=7'].map(async (path) => {
+    const fresh = await get(path, known);
+    expect([path, fresh.status, fresh.headers.get('ETag'), fresh.headers.get('Vary')]).toEqual([path, 304, version, 'Accept-Encoding']);
+  }));
+  expect((await get('/api/trends?numbers=99', known)).status).toBe(400);
+  expect((await get('/api/draws?contest=999999', known)).status).toBe(404);
+  expect((await get('/numeros', known, { ...production, BUILD_ID: '' })).status).toBe(200);
+  expect((await get('/numeros', { headers: { 'If-None-Match': '*' } })).status).toBe(304);
+  expect((await get('/numeros', { headers: { 'If-None-Match': `prefix${version.replace('W/', '')}` } })).status).toBe(200);
 });
 
 test('a failure is recorded for us and told to the visitor without its details', async () => {

@@ -1,7 +1,7 @@
 /** Every address of the site. Each answer is built from the archive when it is asked for; nothing is stored. */
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
-import { api, fail, integer, type ApiEnv } from './api';
-import { drawPage, draws } from './archive';
+import { api, fail, integer, matchesTag, notModified, type ApiEnv } from './api';
+import { draws, megaDaVirada, years } from './archive';
 import { primaryDomain, redirectDomains } from './domains.json';
 import { Document, ORIGIN, SPECULATION, type Inline, type Page } from './page';
 import { aboutPage } from './pages/about';
@@ -26,6 +26,9 @@ export interface AppEnv {
     /** New on every build, so it is the version of everything the site answers. Empty while developing. */
     BUILD_ID: string;
     DEPLOYMENT_STAGE: string;
+  };
+  Variables: {
+    hostname: string;
   };
 }
 
@@ -78,6 +81,7 @@ const pagePolicy = async ({ early, script, generator, styles }: Inline) => [
 /** One host, and reading only. */
 const admit: MiddlewareHandler<AppEnv> = async (c, next) => {
   const { hostname, pathname } = new URL(c.req.url);
+  c.set('hostname', hostname);
   if (isProduction(c) && redirectDomains.includes(hostname)) return redirect(c, pathname, `https://${primaryDomain}`);
   if (c.req.method === 'GET' || c.req.method === 'HEAD') return next();
   c.header('Allow', 'GET, HEAD');
@@ -110,7 +114,7 @@ const revalidate: MiddlewareHandler<AppEnv> = async (c, next) => {
   const version = `"${c.env.BUILD_ID}"`;
   // Weak, because the same answer leaves compressed or not. The visitor may send it back either way.
   headers.set('ETag', `W/${version}`);
-  if (c.req.header('If-None-Match')?.includes(version)) c.res = new Response(null, { status: 304, headers });
+  if (matchesTag(c.req.header('If-None-Match'), version)) c.res = new Response(null, { status: 304, headers });
 };
 
 /** With `no-transform` Cloudflare leaves the compression to us: the runtime does it when an answer names one. */
@@ -136,52 +140,79 @@ export async function createApp(inline: Inline, analyticsScript = '') {
 
   const show = (c: Context<AppEnv>, page: Page | null, status: 200 | 404 | 500 = 200) => {
     if (!page) return c.notFound();
-    const analytics = isProduction(c) && ANALYTICS_HOSTS.has(new URL(c.req.url).hostname);
+    const analytics = isProduction(c) && ANALYTICS_HOSTS.has(c.get('hostname'));
     c.header('Content-Security-Policy', policy);
     return c.html(<Document page={page} inline={inline} analytics={analytics} />, status);
   };
 
+  /** Short-circuits `304 Not Modified` before rendering HTML once route existence is confirmed. */
+  const render = (c: Context<AppEnv>, build: () => Page | null) =>
+    notModified(c, 'text/html; charset=UTF-8', undefined, policy) ?? show(c, build());
+
   app.use(protect, compress, revalidate, admit);
   app.route('/api', api);
 
-  app.get('/', (c) => show(c, homePage(draws)));
-  app.get('/resultados', (c) => show(c, resultsPage(draws)));
-  app.get('/resultados/:year', (c) => show(c, yearPage(draws, from(c, 'year'))));
-  app.get('/concurso/:contest', (c) => show(c, contestPage(draws, from(c, 'contest'))));
-  app.get('/numeros', (c) => show(c, numbersPage(draws)));
-  app.get('/numeros/:number', (c) => show(c, numberPage(draws, from(c, 'number'))));
-  app.get('/mega-da-virada', (c) => show(c, viradaPage(draws)));
-  app.get('/dashboard', (c) => show(c, dashboardPage(draws)));
-  app.get('/dashboard/statistics', (c) => show(c, statisticsPage(draws)));
-  app.get('/dashboard/generator', (c) => show(c, generatorPage(draws, inline.generator)));
-  app.get('/about', (c) => show(c, aboutPage()));
-  app.get('/terms', (c) => show(c, termsPage()));
-  app.get('/privacy', (c) => show(c, privacyPage()));
-  app.get('/privacy/direitos', (c) => show(c, rightsPage()));
+  app.get('/', (c) => render(c, () => homePage(draws)));
+  app.get('/resultados', (c) => render(c, () => resultsPage(draws)));
+  app.get('/resultados/:year', (c) => {
+    const year = from(c, 'year');
+    if (!years(draws).some((item) => item.year === year)) return c.notFound();
+    return render(c, () => yearPage(draws, year));
+  });
+  app.get('/concurso/:contest', (c) => {
+    const contest = from(c, 'contest');
+    if (!draws[contest - 1]) return c.notFound();
+    return render(c, () => contestPage(draws, contest));
+  });
+  app.get('/numeros', (c) => render(c, () => numbersPage(draws)));
+  app.get('/numeros/:number', (c) => {
+    const num = from(c, 'number');
+    if (num < 1 || num > 60) return c.notFound();
+    return render(c, () => numberPage(draws, num));
+  });
+  app.get('/mega-da-virada', (c) => {
+    if (megaDaVirada(draws).editions.length === 0) return c.notFound();
+    return render(c, () => viradaPage(draws));
+  });
+  app.get('/dashboard', (c) => render(c, () => dashboardPage(draws)));
+  app.get('/dashboard/statistics', (c) => render(c, () => statisticsPage(draws)));
+  app.get('/dashboard/generator', (c) => render(c, () => generatorPage(draws, inline.generator)));
+  app.get('/about', (c) => render(c, aboutPage));
+  app.get('/terms', (c) => render(c, termsPage));
+  app.get('/privacy', (c) => render(c, privacyPage));
+  app.get('/privacy/direitos', (c) => render(c, rightsPage));
 
   app.get('/concurso/:contest/twitter-image', (c) => redirect(c, `/concurso/${c.req.param('contest')}/opengraph-image`));
   app.get('/concurso/:contest/opengraph-image', async (c) => {
-    const page = drawPage(draws, from(c, 'contest'));
-    if (!page) return c.notFound();
+    const draw = draws[from(c, 'contest') - 1];
+    if (!draw) return c.notFound();
+    const cacheControl = 'public, max-age=604800, no-transform';
+    const fresh = notModified(c, 'image/png', cacheControl);
+    if (fresh) return fresh;
     const atlas = await c.env.ASSETS.fetch(new Request(new URL('/og-atlas.png', c.req.url)));
-    c.header('Cache-Control', 'public, max-age=604800, no-transform');
+    c.header('Cache-Control', cacheControl);
     c.header('Content-Type', 'image/png');
     // Loaded with the first card, because it would make every start of the Worker slower.
     const { contestCard } = await import('./og');
-    return c.body(contestCard(new Uint8Array(await atlas.arrayBuffer()), page.draw));
+    return c.body(contestCard(new Uint8Array(await atlas.arrayBuffer()), draw));
   });
 
-  app.get('/robots.txt', (c) => c.text(isProduction(c)
+  app.get('/robots.txt', (c) => notModified(c, 'text/plain; charset=UTF-8') ?? c.text(isProduction(c)
     ? `User-Agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${ORIGIN}/sitemap.xml\n`
     : 'User-Agent: *\nDisallow: /\n'));
   app.get('/glass-boot.js', (c) => {
     if (!analyticsScript) return c.notFound();
+    const cacheControl = 'public, max-age=3600, no-transform';
+    const fresh = notModified(c, 'application/javascript; charset=utf-8', cacheControl);
+    if (fresh) return fresh;
     c.header('Content-Type', 'application/javascript; charset=utf-8');
-    c.header('Cache-Control', 'public, max-age=3600, no-transform');
+    c.header('Cache-Control', cacheControl);
     return c.body(analyticsScript);
   });
-  app.get('/llms.txt', (c) => c.text(llmsText(draws)));
+  app.get('/llms.txt', (c) => notModified(c, 'text/plain; charset=UTF-8') ?? c.text(llmsText(draws)));
   app.get('/sitemap.xml', (c) => {
+    const fresh = notModified(c, 'application/xml; charset=utf-8');
+    if (fresh) return fresh;
     c.header('Content-Type', 'application/xml; charset=utf-8');
     return c.body(sitemapXml(draws));
   });

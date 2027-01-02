@@ -2,26 +2,16 @@
  * What the archive says about numbers in general, for the dashboard, the statistics page
  * and their API. It all describes past draws; none of it says anything about the next one.
  */
-import { appearances, archiveState, drawSums, numberSummaries, perArchive, total, type Archive, type Draw } from './archive';
+import { appearances, archiveState, drawSums, numberSummaries, perArchive, total, type Archive } from './archive';
 import { percentage } from './format';
 
 export const PRIMES: readonly number[] = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59];
+const IS_PRIME = new Uint8Array(61);
+for (const prime of PRIMES) IS_PRIME[prime] = 1;
 const DECADES = [1, 11, 21, 31, 41, 51];
 export const RECENT_DRAWS = 10;
 
 const round = (value: number) => Math.round(value * 100) / 100;
-
-/** In how many of these draws a prize was paid, and the average. Whole cents add up exactly; reais would not. */
-function prizesPaid(draws: readonly Draw[], tier: 'sena' | 'quina') {
-  let count = 0;
-  let cents = 0;
-  for (const draw of draws) {
-    if (draw[tier].winners === 0) continue;
-    count++;
-    cents += Math.round(draw[tier].prize * 100);
-  }
-  return { count, average: count === 0 ? 0 : cents / count / 100 };
-}
 
 /** Every number, the most drawn first; between equals, the lower number first. */
 export const frequencies = perArchive((archive) => numberSummaries(archive)
@@ -31,26 +21,61 @@ export const frequencies = perArchive((archive) => numberSummaries(archive)
   .toSorted((a, b) => b.frequency - a.frequency));
 
 export const summary = perArchive((archive) => {
-  const accumulatedCount = archive.filter((draw) => draw.accumulated).length;
+  let accumulatedCount = 0;
+  let senaCount = 0;
+  let senaCents = 0;
+  let quinaCount = 0;
+  let quinaCents = 0;
+  for (let i = 0; i < archive.length; i++) {
+    const draw = archive[i]!;
+    if (draw.accumulated) accumulatedCount++;
+    if (draw.sena.winners > 0) {
+      senaCount++;
+      senaCents += Math.round(draw.sena.prize * 100);
+    }
+    if (draw.quina.winners > 0) {
+      quinaCount++;
+      quinaCents += Math.round(draw.quina.prize * 100);
+    }
+  }
+  const ranked = frequencies(archive);
   return {
     ...archiveState(archive),
-    mostFrequentNumbers: frequencies(archive).slice(0, 10),
-    leastFrequentNumbers: frequencies(archive).slice(-10).toReversed(),
-    averagePrizeSena: prizesPaid(archive, 'sena').average,
-    averagePrizeQuina: prizesPaid(archive, 'quina').average,
+    mostFrequentNumbers: ranked.slice(0, 10),
+    leastFrequentNumbers: ranked.slice(-10).toReversed(),
+    averagePrizeSena: senaCount === 0 ? 0 : senaCents / senaCount / 100,
+    averagePrizeQuina: quinaCount === 0 ? 0 : quinaCents / quinaCount / 100,
     accumulatedCount,
     accumulationRate: (accumulatedCount / archive.length) * 100,
   };
 });
 
 export const patterns = perArchive((archive) => {
-  const pattern = (type: string, description: string, matches: (numbers: readonly number[]) => boolean) => {
-    const found = archive.filter((draw) => matches(draw.numbers));
-    return { type, description, occurrences: found.length, lastSeen: found.at(-1)?.drawDate ?? null };
-  };
+  let consecutiveCount = 0;
+  let consecutiveLast: string | null = null;
+  let allEvenCount = 0;
+  let allEvenLast: string | null = null;
+  for (let i = 0; i < archive.length; i++) {
+    const draw = archive[i]!;
+    const n = draw.numbers;
+    const n0 = n[0]!;
+    const n1 = n[1]!;
+    const n2 = n[2]!;
+    const n3 = n[3]!;
+    const n4 = n[4]!;
+    const n5 = n[5]!;
+    if (n1 === n0 + 1 || n2 === n1 + 1 || n3 === n2 + 1 || n4 === n3 + 1 || n5 === n4 + 1) {
+      consecutiveCount++;
+      consecutiveLast = draw.drawDate;
+    }
+    if (((n0 | n1 | n2 | n3 | n4 | n5) & 1) === 0) {
+      allEvenCount++;
+      allEvenLast = draw.drawDate;
+    }
+  }
   return [
-    pattern('consecutive', 'Números consecutivos no sorteio', (numbers) => numbers.some((number, index) => numbers[index + 1] === number + 1)),
-    pattern('all_even', 'Todos os números pares', (numbers) => numbers.every((number) => number % 2 === 0)),
+    { type: 'consecutive', description: 'Números consecutivos no sorteio', occurrences: consecutiveCount, lastSeen: consecutiveLast },
+    { type: 'all_even', description: 'Todos os números pares', occurrences: allEvenCount, lastSeen: allEvenLast },
   ];
 });
 
@@ -94,59 +119,87 @@ export const decades = perArchive((archive) => DECADES.map((first) => {
 
 /** The 50 pairs that came up together most often, against what chance alone would give. */
 export const pairs = perArchive((archive) => {
-  // By the lower number times 100 plus the higher: how often a pair came up, and in which draw last.
-  const counts = new Uint32Array(6061);
-  const latest = new Uint32Array(6061);
-  archive.forEach(({ numbers }, position) => {
-    for (let i = 0; i < numbers.length; i++) {
-      const base = numbers[i]! * 100;
-      for (let j = i + 1; j < numbers.length; j++) {
-        const key = base + numbers[j]!;
+  // Compact 60x60 upper triangle: `(low - 1) * 60 + (high - 1)` fits in 14.4 KB (L1 cache).
+  const counts = new Uint32Array(3600);
+  const latest = new Uint32Array(3600);
+  for (let pos = 0; pos < archive.length; pos++) {
+    const nums = archive[pos]!.numbers;
+    for (let i = 0; i < 6; i++) {
+      const base = (nums[i]! - 1) * 60 - 1;
+      for (let j = i + 1; j < 6; j++) {
+        const key = base + nums[j]!;
         counts[key]!++;
-        latest[key] = position;
+        latest[key] = pos;
       }
     }
-  });
-  const keys: number[] = [];
-  for (let low = 1; low < 60; low++) {
-    const base = low * 100;
-    for (let high = low + 1; high <= 60; high++) {
-      if (counts[base + high]! > 0) keys.push(base + high);
+  }
+  let maxFreq = 0;
+  for (let low = 0; low < 59; low++) {
+    const base = low * 60;
+    for (let high = low + 1; high < 60; high++) {
+      const c = counts[base + high]!;
+      if (c > maxFreq) maxFreq = c;
     }
   }
-  const drawn = (number: number) => appearances(archive)[number]!.length;
-  return keys
-    .toSorted((a, b) => counts[b]! - counts[a]! || a - b)
-    .slice(0, 50)
-    .map((key) => {
-      const pair = [Math.floor(key / 100), key % 100] as const;
-      const frequency = counts[key]!;
-      const last = archive[latest[key]!]!;
-      // After the first number, 5 of the 6 places and 59 of the 60 balls are left.
-      const expected = (drawn(pair[0]) * drawn(pair[1]) / archive.length) * (5 / 6) * (60 / 59);
-      return {
-        pair, frequency, expectedFrequency: round(expected), correlation: round(frequency / expected),
-        lastSeenContest: last.contestNumber, lastSeenDate: last.drawDate,
-      };
-    });
+  // Frequency histogram finds the 50th-highest cutoff in O(1770) so only ~50 pairs are sorted.
+  const hist = new Uint16Array(maxFreq + 1);
+  for (let low = 0; low < 59; low++) {
+    const base = low * 60;
+    for (let high = low + 1; high < 60; high++) {
+      const c = counts[base + high]!;
+      if (c > 0) hist[c]!++;
+    }
+  }
+  let cut = 1;
+  for (let f = maxFreq, acc = 0; f >= 1; f--) {
+    acc += hist[f]!;
+    if (acc >= 50) {
+      cut = f;
+      break;
+    }
+  }
+  const keys: number[] = [];
+  for (let low = 0; low < 59; low++) {
+    const base = low * 60;
+    for (let high = low + 1; high < 60; high++) {
+      if (counts[base + high]! >= cut) keys.push(base + high);
+    }
+  }
+  keys.sort((a, b) => counts[b]! - counts[a]! || a - b);
+  const allAppearances = appearances(archive);
+  return keys.slice(0, 50).map((key) => {
+    const low = Math.floor(key / 60) + 1;
+    const high = (key % 60) + 1;
+    const pair = [low, high] as const;
+    const frequency = counts[key]!;
+    const last = archive[latest[key]!]!;
+    // After the first number, 5 of the 6 places and 59 of the 60 balls are left.
+    const expected = (allAppearances[low]!.length * allAppearances[high]!.length / archive.length) * (5 / 6) * (60 / 59);
+    return {
+      pair, frequency, expectedFrequency: round(expected), correlation: round(frequency / expected),
+      lastSeenContest: last.contestNumber, lastSeenDate: last.drawDate,
+    };
+  });
 });
 
-/** How many draws had 0 to 6 numbers of a kind. */
-function countPerDraw(archive: Archive, matches: (number: number) => boolean) {
-  const counts = Array.from({ length: 7 }, (_, count) => ({ count, occurrences: 0 }));
-  for (const draw of archive) counts[draw.numbers.filter(matches).length]!.occurrences++;
-  return counts;
-}
-
-export const parity = perArchive((archive) => countPerDraw(archive, (number) => number % 2 === 0)
-  .map(({ count: evenCount, occurrences }) => ({
-    evenCount,
-    oddCount: 6 - evenCount,
-    occurrences,
-    percentage: percentage(occurrences, archive.length, 2),
-    isBalanced: evenCount >= 2 && evenCount <= 4,
-  }))
-  .toSorted((a, b) => b.occurrences - a.occurrences));
+export const parity = perArchive((archive) => {
+  const buckets = new Uint32Array(7);
+  for (let i = 0; i < archive.length; i++) {
+    const n = archive[i]!.numbers;
+    const evens = 6 - ((n[0]! & 1) + (n[1]! & 1) + (n[2]! & 1) + (n[3]! & 1) + (n[4]! & 1) + (n[5]! & 1));
+    buckets[evens]!++;
+  }
+  return Array.from({ length: 7 }, (_, evenCount) => {
+    const occurrences = buckets[evenCount]!;
+    return {
+      evenCount,
+      oddCount: 6 - evenCount,
+      occurrences,
+      percentage: percentage(occurrences, archive.length, 2),
+      isBalanced: evenCount >= 2 && evenCount <= 4,
+    };
+  }).toSorted((a, b) => b.occurrences - a.occurrences);
+});
 
 export const parityStats = perArchive((archive) => ({
   mostCommon: parity(archive)[0]!,
@@ -155,43 +208,74 @@ export const parityStats = perArchive((archive) => ({
 }));
 
 export const primes = perArchive((archive) => {
-  const distribution = countPerDraw(archive, (number) => PRIMES.includes(number))
-    .map(({ count: primeCount, occurrences }) => ({ primeCount, occurrences, percentage: percentage(occurrences, archive.length, 2) }))
-    .toSorted((a, b) => b.occurrences - a.occurrences);
+  const buckets = new Uint32Array(7);
+  for (let i = 0; i < archive.length; i++) {
+    const n = archive[i]!.numbers;
+    const count = IS_PRIME[n[0]!]! + IS_PRIME[n[1]!]! + IS_PRIME[n[2]!]! + IS_PRIME[n[3]!]! + IS_PRIME[n[4]!]! + IS_PRIME[n[5]!]!;
+    buckets[count]!++;
+  }
+  const distribution = Array.from({ length: 7 }, (_, primeCount) => ({
+    primeCount,
+    occurrences: buckets[primeCount]!,
+    percentage: percentage(buckets[primeCount]!, archive.length, 2),
+  })).toSorted((a, b) => b.occurrences - a.occurrences);
   return {
     totalPrimes: PRIMES.length,
     averagePrimesPerDraw: total(distribution.map(({ primeCount, occurrences }) => primeCount * occurrences)) / archive.length,
     distribution,
     mostCommonCount: distribution[0]!.primeCount,
-    primeFrequencies: frequencies(archive).filter(({ number }) => PRIMES.includes(number)).slice(0, 10)
+    primeFrequencies: frequencies(archive).filter(({ number }) => IS_PRIME[number] === 1).slice(0, 10)
       .map(({ number, frequency }) => ({ number, frequency, isPrime: true })),
   };
 });
 
 export const sumStats = perArchive((archive) => {
   const sums = drawSums(archive);
+  const len = sums.length;
   const counts = new Uint32Array(346);
   let sumTotal = 0;
-  for (const sum of sums) {
+  for (let i = 0; i < len; i++) {
+    const sum = sums[i]!;
     counts[sum]!++;
     sumTotal += sum;
   }
-  const mean = sumTotal / sums.length;
-  const sorted = sums.toSorted();
-  const percentile = (share: number) => sorted[Math.round((share / 100) * (sorted.length - 1))]!;
-  let variance = 0;
-  for (const sum of sums) variance += (sum - mean) ** 2;
+  const mean = sumTotal / len;
+  const i5 = Math.round(0.05 * (len - 1));
+  const i25 = Math.round(0.25 * (len - 1));
+  const i50 = Math.round(0.5 * (len - 1));
+  const i75 = Math.round(0.75 * (len - 1));
+  const i95 = Math.round(0.95 * (len - 1));
   const distribution: { sum: number; count: number }[] = [];
   let maxCount = 0;
-  for (let sum = 21; sum <= 345; sum++) {
+  let minSum = 0;
+  let maxSum = 0;
+  let variance = 0;
+  let p5 = 0;
+  let p25 = 0;
+  let p50 = 0;
+  let p75 = 0;
+  let p95 = 0;
+  for (let sum = 21, seen = 0; sum <= 345; sum++) {
     const count = counts[sum]!;
     if (count === 0) continue;
+    if (minSum === 0) minSum = sum;
+    maxSum = sum;
     distribution.push({ sum, count });
     if (count > maxCount) maxCount = count;
+    const diff = sum - mean;
+    variance += count * diff * diff;
+    const prevSeen = seen;
+    seen += count;
+    if (prevSeen <= i5 && i5 < seen) p5 = sum;
+    if (prevSeen <= i25 && i25 < seen) p25 = sum;
+    if (prevSeen <= i50 && i50 < seen) p50 = sum;
+    if (prevSeen <= i75 && i75 < seen) p75 = sum;
+    if (prevSeen <= i95 && i95 < seen) p95 = sum;
   }
   // Preserve first-seen archive order when frequencies tie.
   let mode = 0;
-  for (const sum of sums) {
+  for (let i = 0; i < len; i++) {
+    const sum = sums[i]!;
     if (counts[sum] === maxCount) {
       mode = sum;
       break;
@@ -200,22 +284,33 @@ export const sumStats = perArchive((archive) => {
   return {
     distribution,
     mean: round(mean),
-    median: percentile(50),
+    median: p50,
     mode,
-    stdDev: round(Math.sqrt(variance / sums.length)),
-    percentiles: { p5: percentile(5), p25: percentile(25), p50: percentile(50), p75: percentile(75), p95: percentile(95) },
-    minSum: sorted[0]!,
-    maxSum: sorted.at(-1)!,
-    totalDraws: archive.length,
+    stdDev: round(Math.sqrt(variance / len)),
+    percentiles: { p5, p25, p50, p75, p95 },
+    minSum,
+    maxSum,
+    totalDraws: len,
   };
 });
 
 /** The last ten draws against each number's own average. */
 export const streaks = perArchive((archive) => {
-  const windowStart = archive.length - Math.min(RECENT_DRAWS, archive.length);
+  const windowSize = Math.min(RECENT_DRAWS, archive.length);
+  const windowStart = archive.length - windowSize;
+  const recent = new Uint8Array(61);
+  for (let i = windowStart; i < archive.length; i++) {
+    const n = archive[i]!.numbers;
+    recent[n[0]!]!++;
+    recent[n[1]!]!++;
+    recent[n[2]!]!++;
+    recent[n[3]!]!++;
+    recent[n[4]!]!++;
+    recent[n[5]!]!++;
+  }
   const all = numberSummaries(archive).map(({ number, frequency, lastAppearance }) => {
-    const recentOccurrences = appearances(archive)[number]!.filter((position) => position >= windowStart).length;
-    const intensity = recentOccurrences / ((frequency / archive.length) * (archive.length - windowStart));
+    const recentOccurrences = recent[number]!;
+    const intensity = recentOccurrences / ((frequency / archive.length) * windowSize);
     return {
       number, recentOccurrences, overallFrequency: frequency,
       trend: intensity >= 1.5 ? 'hot' as const : intensity <= 0.5 ? 'cold' as const : 'normal' as const,
@@ -306,7 +401,7 @@ export function dashboard(archive: Archive) {
 
 const periods = {
   yearly: (date: string) => date.slice(0, 4),
-  quarterly: (date: string) => `${date.slice(0, 4)}-Q${Math.ceil(Number(date.slice(5, 7)) / 3)}`,
+  quarterly: (date: string) => `${date.slice(0, 4)}-Q${(((date.charCodeAt(5) - 48) * 10 + (date.charCodeAt(6) - 48) - 1) / 3 | 0) + 1}`,
   monthly: (date: string) => date.slice(0, 7),
 };
 type Period = keyof typeof periods;
@@ -314,8 +409,37 @@ export const isPeriod = (value: string): value is Period => Object.hasOwn(period
 
 /** How many times each of `numbers` came up in each year, quarter or month. */
 export function trends(archive: Archive, numbers: readonly number[], period: Period) {
-  return [...Map.groupBy(archive, (draw) => periods[period](draw.drawDate))].map(([name, draws]) => ({
-    period: name,
-    ...Object.fromEntries(numbers.map((number) => [`num_${number}`, draws.filter((draw) => draw.numbers.includes(number)).length])),
-  }));
+  const len = archive.length;
+  if (len === 0) return [];
+  const kLen = numbers.length;
+  const keys = numbers.map((number) => `num_${number}`);
+  const counts = new Uint32Array(61);
+  const label = periods[period];
+  const out: Record<string, string | number>[] = [];
+
+  let current = label(archive[0]!.drawDate);
+  const flush = () => {
+    const row: Record<string, string | number> = { period: current };
+    for (let j = 0; j < kLen; j++) row[keys[j]!] = counts[numbers[j]!]!;
+    out.push(row);
+    counts.fill(0);
+  };
+
+  for (let i = 0; i < len; i++) {
+    const draw = archive[i]!;
+    const name = label(draw.drawDate);
+    if (name !== current) {
+      flush();
+      current = name;
+    }
+    const nums = draw.numbers;
+    counts[nums[0]!]!++;
+    counts[nums[1]!]!++;
+    counts[nums[2]!]!++;
+    counts[nums[3]!]!++;
+    counts[nums[4]!]!++;
+    counts[nums[5]!]!++;
+  }
+  flush();
+  return out;
 }

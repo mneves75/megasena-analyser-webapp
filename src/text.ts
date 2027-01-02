@@ -1,21 +1,42 @@
 /** What the site tells machines: `/sitemap.xml` for search engines, `/llms.txt` for language models. */
-import { sitemap, years, type Archive } from './archive';
-import { contests, date, dezenas, NUMBERS, senaOutcome } from './format';
-import { NAME, url } from './page';
+import { megaDaVirada, years, type Archive } from './archive';
+import { contests, date, dezenas, senaOutcome } from './format';
+import { NAME, ORIGIN, url } from './page';
 
 export function sitemapXml(archive: Archive): string {
-  const { archive: { lastDrawDate }, draws, years: yearPages, megaDaViradaLastModified } = sitemap(archive);
-  const entries: [path: string, lastModified?: string | null][] = [
-    ...['/', '/resultados', '/numeros', '/dashboard', '/dashboard/statistics'].map((path): [string, string] => [path, lastDrawDate]),
-    ['/mega-da-virada', megaDaViradaLastModified],
-    ...['/dashboard/generator', '/about', '/terms', '/privacy', '/privacy/direitos'].map((path): [string] => [path]),
-    ...yearPages.map(({ year, lastModified }): [string, string] => [`/resultados/${year}`, lastModified]),
-    ...NUMBERS.map((number): [string, string] => [`/numeros/${number}`, lastDrawDate]),
-    ...draws.map(({ contestNumber, lastModified }): [string, string] => [`/concurso/${contestNumber}`, lastModified]).toReversed(),
+  const len = archive.length;
+  const lastDrawDate = archive[len - 1]!.drawDate;
+  const yearPages = years(archive);
+  const viradaDate = megaDaVirada(archive).lastModified;
+  const parts: string[] = [
+    '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n',
+    `<url><loc>${ORIGIN}/</loc><lastmod>${lastDrawDate}</lastmod></url>\n`,
+    `<url><loc>${ORIGIN}/resultados</loc><lastmod>${lastDrawDate}</lastmod></url>\n`,
+    `<url><loc>${ORIGIN}/numeros</loc><lastmod>${lastDrawDate}</lastmod></url>\n`,
+    `<url><loc>${ORIGIN}/dashboard</loc><lastmod>${lastDrawDate}</lastmod></url>\n`,
+    `<url><loc>${ORIGIN}/dashboard/statistics</loc><lastmod>${lastDrawDate}</lastmod></url>\n`,
+    `<url><loc>${ORIGIN}/mega-da-virada</loc>${viradaDate ? `<lastmod>${viradaDate}</lastmod>` : ''}</url>\n`,
+    `<url><loc>${ORIGIN}/dashboard/generator</loc></url>\n`,
+    `<url><loc>${ORIGIN}/about</loc></url>\n`,
+    `<url><loc>${ORIGIN}/terms</loc></url>\n`,
+    `<url><loc>${ORIGIN}/privacy</loc></url>\n`,
+    `<url><loc>${ORIGIN}/privacy/direitos</loc></url>\n`,
   ];
-  const items = entries.map(([path, lastModified]) => (
-    `<url><loc>${url(path)}</loc>${lastModified ? `<lastmod>${lastModified}</lastmod>` : ''}</url>`));
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${items.join('\n')}\n</urlset>\n`;
+  for (let i = 0; i < yearPages.length; i++) {
+    const { year, lastContest } = yearPages[i]!;
+    const mod = (archive[lastContest] ?? archive[lastContest - 1]!).drawDate;
+    parts.push(`<url><loc>${ORIGIN}/resultados/${year}</loc><lastmod>${mod}</lastmod></url>\n`);
+  }
+  for (let n = 1; n <= 60; n++) {
+    parts.push(`<url><loc>${ORIGIN}/numeros/${n}</loc><lastmod>${lastDrawDate}</lastmod></url>\n`);
+  }
+  for (let pos = len - 1; pos >= 0; pos--) {
+    const draw = archive[pos]!;
+    const mod = (archive[pos + 1] ?? draw).drawDate;
+    parts.push(`<url><loc>${ORIGIN}/concurso/${draw.contestNumber}</loc><lastmod>${mod}</lastmod></url>\n`);
+  }
+  parts.push('</urlset>\n');
+  return parts.join('');
 }
 
 export function llmsText(archive: Archive): string {

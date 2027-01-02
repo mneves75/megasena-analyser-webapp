@@ -18,7 +18,7 @@ export const percentage = (part: number, whole: number, digits: 0 | 1 | 2) => Ma
 export const percent = (part: number, whole: number, digits: 0 | 1 | 2 = 1) => `${fixed(percentage(part, whole, digits), digits)}%`;
 
 /** "2026-12-15" as "15/12/2026" */
-export const date = (iso: string) => iso.split('-').toReversed().join('/');
+export const date = (iso: string) => `${iso.slice(8)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 /** "terça-feira" */
 export const weekday = (iso: string) => WEEKDAYS[new Date(iso).getUTCDay()]!;
 /** Whether a text is a day that exists, written like "2026-12-15". */
@@ -27,7 +27,7 @@ export const isDay = (text: string) => new Date(text).toJSON()?.slice(0, 10) ===
 /** The numbers of the game. */
 export const NUMBERS: readonly number[] = Array.from({ length: 60 }, (_, index) => index + 1);
 /** Mega-Sena numbers always have two digits. */
-export const dezena = (value: number) => String(value).padStart(2, '0');
+export const dezena = (value: number) => (value < 10 ? `0${value}` : `${value}`);
 export const dezenas = (values: readonly number[]) => list(values.map(dezena));
 
 /** "a", "a e b", "a, b e c" */

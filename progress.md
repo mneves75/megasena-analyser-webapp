@@ -1,5 +1,31 @@
 # Progress
 
+## 3.1.2: root-cause & physics-limits hot-path overhaul
+
+- **Generator (`src/generator.ts`, `src/client/generator.ts`):** replaced heap-allocating sparse DP and `Set`/`.filter()`/`shuffle` collision loops with reachable-cost multiples-only typed-array DP + exact closed-form size-6 completion (exhaustively verified across all 9,999 legal budgets `1..3333 × {9, 30, 60}`) and 30+30 Smi bitmasks + SWAR popcount + in-place partial Fisher-Yates + `Math.clz32` sorted decode; hoisted constant DOM queries in `src/client/generator.ts`.
+- **Worker & API (`src/app.tsx`, `src/api.ts`, `src/archive.ts`, `src/stats.ts`, `src/text.ts`, `src/og.ts`, `src/format.ts`, `src/pages/{year,virada}.tsx`):**
+  1. Short-circuited `304 Not Modified` after route/param validation with shared RFC 9110 `matchesTag` (eliminating wasted HTML/XML/JSON/PNG/ASSETS work on conditional revalidation, supporting `If-None-Match: *` and rejecting malformed prefix matches).
+  2. Rewrote `trends` as a single chronological pass over `Uint32Array(61)`; rewrote `sitemapXml` without 3,203 `new URL()` parses; optimized `megaDaVirada`, `years`, `drawPage` (binary search), `numberSummaries`, `numberPage` (zero-alloc `longestGap` + `Uint32Array(61)` companions), `summary`, `patterns`, `pairs` (compact 60×60 upper triangle + O(1770) histogram top-50 cutoff), `parity`, `primes` (`Uint8Array` lookup table), `sumStats` (histogram percentiles & variance without `sums.toSorted()`), `streaks` (last-10 direct scan), `og.ts` (precompiled glyph offsets + single-buffer `encodePng`), and `format.ts` (`date`, `dezena`).
+  3. Cross-model Round-1 review fixes: restored exact `pairs` expected-frequency operation order (preserving `3.835 -> 3.84` on `draws.slice(0, 104)` `[10, 60]`), promoted `Uint16Array(61)` counters to `Uint32Array(61)`, restored descending multiple-bet ordering (`sizes.reverse()`), and added empty-archive guards for `years([])` and `trends([], …)`.
+
+| Interleaved A/B benchmark (median, same process) | Baseline (`222b0bf`) | `3.1.2` | Speedup |
+| --- | --- | --- | --- |
+| V8 `generateBets` `simple` R$ 1.200 Fibonacci (200 bets) | 89.683 ms (17.394 ms quiet) | 1.534 ms (0.232 ms quiet) | **58.5×** |
+| V8 `generateBets` `mixed` R$ 100.000 hot | 13.088 ms | 0.394 ms | **33.2×** |
+| V8 `generateBets` `optimized` R$ 20.000 Fibonacci | 8.709 ms | 0.431 ms | **20.2×** |
+| V8 `generateBets` `simple` R$ 1.200 balanced (200 bets) | 16.092 ms | 0.817 ms | **19.7×** |
+| V8 `generateBets` `optimized` R$ 20.000 balanced (MAX) | 11.628 ms | 0.842 ms | **13.8×** |
+| Bun `trends(draws, 1..60, 'monthly')` | 33.182 ms | 2.169 ms | **15.3×** |
+| Bun `GET /api/trends` (60 nums, monthly, 200) | 26.832 ms | 2.643 ms | **10.2×** |
+| Bun `GET /sitemap.xml` (200) | 5.081 ms | 0.872 ms | **5.8×** |
+| Bun `GET /concurso/3100/opengraph-image` (200, 15,748 B) | 4.987 ms | 2.660 ms | **1.9×** |
+| Bun `GET /dashboard/statistics` (`304`) | 3.251 ms | 0.115 ms | **28.3×** |
+| Bun `GET /sitemap.xml` (`304`) | 4.217 ms | 0.126 ms | **33.4×** |
+| Bun `GET /concurso/3100/opengraph-image` (`304`) | 3.089 ms | 0.075 ms | **41.4×** |
+| Bun `GET /api/trends` 60m (`304`) | 48.349 ms | 0.159 ms | **303.4×** |
+| Cold stats (`parity` / `megaDaVirada` / `years` / `patterns` / `primes`) | 0.86 / 0.76 / 0.39 / 0.52 / 1.31 ms | 0.08 / 0.09 / 0.06 / 0.10 / 0.41 ms | **3.2×–10.8×** |
+| Largest brotli pages (`/dashboard/generator`, `/dashboard/statistics`) | 9,233 B / 9,767 B | 9,845 B / 9,767 B | `<= 10,000 B` |
+
 ## 3.1.1: contest 3100, clipboard state machine, baseline fixes and hot paths
 
 - **Archive updated:** `data/draws.txt` now runs through contest `3100` (Mega da Virada 2026, drawn `2027-01-01`), adding the 1-draw year `2027` (`tests/pages.ts` now includes the latest year dynamically).

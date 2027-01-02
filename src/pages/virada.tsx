@@ -18,7 +18,12 @@ export function viradaPage(archive: Archive): Page | null {
   const topPrize = highest((draw) => draw.sena.prize);
   const topTotal = highest(senaTotal);
   const mostWinners = highest((draw) => draw.sena.winners);
-  const counts = NUMBERS.map((number) => ({ number, frequency: editions.filter(({ draw }) => draw.numbers.includes(number)).length }));
+  const freq = new Uint32Array(61);
+  for (let i = 0; i < editions.length; i++) {
+    const nums = editions[i]!.draw.numbers;
+    for (let j = 0; j < 6; j++) freq[nums[j]!]!++;
+  }
+  const counts = NUMBERS.map((number) => ({ number, frequency: freq[number]! }));
   const never = counts.filter(({ frequency }) => frequency === 0).map(({ number }) => number);
   const contest = latest.draw.contestNumber;
 

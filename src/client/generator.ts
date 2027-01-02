@@ -9,9 +9,11 @@ import { beginCopy, completeCopy, createClipboardState, expireCopy, invalidateCo
 const tool = document.querySelector<HTMLElement>('#tool')!;
 const form = tool.querySelector('form')!;
 const budget = form.querySelector<HTMLInputElement>('[name=budget]')!;
+const rangeHint = form.querySelector('small')!;
 const list = tool.querySelector('.bets')!;
 const row = tool.querySelector('template')!;
 const facts = tool.querySelectorAll('dd');
+const cells = tool.querySelectorAll('.field li');
 /** Tells a screen reader what the button that was pressed answers. */
 const spoken = tool.querySelector('output')!;
 const ranking = form.dataset['ranking']!.split(',').map(Number);
@@ -40,7 +42,7 @@ function show(bets: readonly Bet[], cents: number): void {
     `${covered.size} de 60`,
   ].forEach((text, index) => { facts[index]!.textContent = text; });
 
-  tool.querySelectorAll('.field li').forEach((cell, index) => {
+  cells.forEach((cell, index) => {
     const struck = covered.has(index + 1);
     cell.classList.toggle('struck', struck);
     cell.ariaHidden = struck ? null : 'true';
@@ -59,7 +61,7 @@ function generate(): void {
   const { strategy, mode } = Object.fromEntries(new FormData(form)) as { strategy: Strategy; mode: Mode };
   const { min, max } = limits(mode);
   const range = `De ${reais(min)} a ${reais(max)}.`;
-  form.querySelector('small')!.textContent = range;
+  rangeHint.textContent = range;
   const cents = parseBudget(budget.value);
   const valid = cents !== null && cents >= min && cents <= max;
   // The browser shows this message when an invalid form is sent.

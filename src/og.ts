@@ -43,25 +43,69 @@ export const PLACES = {
 
 export const ATLAS_HEIGHT = 884;
 
-function chunk(name: string, data: Uint8Array): Buffer {
-  const body = Buffer.concat([Buffer.from(name), data]);
-  const size = Buffer.alloc(4);
-  const check = Buffer.alloc(4);
-  size.writeUInt32BE(data.length);
-  check.writeUInt32BE(crc32(body));
-  return Buffer.concat([size, body, check]);
+const PNG_SIG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const CHUNK_IHDR = 0x49484452;
+const CHUNK_PLTE = 0x504c5445;
+const CHUNK_IDAT = 0x49444154;
+const CHUNK_IEND = 0x49454e44;
+
+interface Glyph {
+  byteLeft: number;
+  byteWidth: number;
+  width: number;
 }
 
-/** Rows of points as a PNG file. */
+interface GlyphFont {
+  y: number;
+  height: number;
+  glyphs: Readonly<Record<string, Glyph>>;
+}
+
+function compileFont(lettering: Lettering): GlyphFont {
+  const glyphs: Record<string, Glyph> = {};
+  let left = 0;
+  for (const [sign, width] of Object.entries(lettering.signs)) {
+    glyphs[sign] = { byteLeft: left >> 1, byteWidth: width >> 1, width };
+    left += width;
+  }
+  return { y: lettering.y, height: lettering.height, glyphs };
+}
+
+const FONTS = {
+  contest: compileFont(LETTERING.contest),
+  number: compileFont(LETTERING.number),
+  text: compileFont(LETTERING.text),
+};
+
+const DISC_X_OFFSET = (PLACES.disc.size - 2 * LETTERING.number.signs['0']!) >> 1;
+const DISC_Y = PLACES.disc.y + ((PLACES.disc.size - LETTERING.number.height) >> 1);
+
+/** Rows of points as a PNG file, written into one output buffer with no intermediate copies. */
 export function encodePng(rows: Uint8Array, width: number, palette: Uint8Array): Uint8Array<ArrayBuffer> {
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width);
-  header.writeUInt32BE(rows.length / (1 + width / 2), 4);
-  header.set([4, 3], 8); // four bits a point, each the number of a colour in the palette
-  return new Uint8Array(Buffer.concat([
-    Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'),
-    chunk('IHDR', header), chunk('PLTE', palette), chunk('IDAT', deflateSync(rows)), chunk('IEND', new Uint8Array()),
-  ]));
+  const idat = deflateSync(rows);
+  const out = new Uint8Array(8 + (12 + 13) + (12 + palette.length) + (12 + idat.length) + 12);
+  const view = new DataView(out.buffer);
+  out.set(PNG_SIG, 0);
+  let off = 8;
+
+  const writeChunk = (type: number, dataLen: number, fillData: (pos: number) => void) => {
+    view.setUint32(off, dataLen);
+    view.setUint32(off + 4, type);
+    fillData(off + 8);
+    view.setUint32(off + 8 + dataLen, crc32(out.subarray(off + 4, off + 8 + dataLen)));
+    off += 12 + dataLen;
+  };
+
+  writeChunk(CHUNK_IHDR, 13, (pos) => {
+    view.setUint32(pos, width);
+    view.setUint32(pos + 4, rows.length / (1 + width / 2));
+    out[pos + 8] = 4; // four bits a point, each the number of a colour in the palette
+    out[pos + 9] = 3;
+  });
+  writeChunk(CHUNK_PLTE, palette.length, (pos) => out.set(palette, pos));
+  writeChunk(CHUNK_IDAT, idat.length, (pos) => out.set(idat, pos));
+  writeChunk(CHUNK_IEND, 0, () => {});
+  return out;
 }
 
 /** `encodePng` always writes the palette and the rows at the same place. */
@@ -71,28 +115,29 @@ const ROWS = { start: 101, end: -16 };
 export function contestCard(atlas: Uint8Array, { contestNumber, drawDate, numbers, sena }: Draw): Uint8Array<ArrayBuffer> {
   const picture = inflateSync(atlas.subarray(ROWS.start, ROWS.end));
 
-  const write = (signs: readonly string[], lettering: Lettering, place: { x: number; y: number }) => {
-    let { x } = place;
-    for (const sign of signs) {
-      const names = Object.keys(lettering.signs);
-      const left = names.slice(0, names.indexOf(sign)).reduce((sum, name) => sum + lettering.signs[name]!, 0);
-      const width = lettering.signs[sign]!;
-      for (let row = 0; row < lettering.height; row++) {
-        const from = (lettering.y + row) * STRIDE + 1 + left / 2;
-        picture.copy(picture, (place.y + row) * STRIDE + 1 + x / 2, from, from + width / 2);
+  const write = (signs: readonly string[], font: GlyphFont, startX: number, startY: number) => {
+    let x = startX;
+    for (let i = 0; i < signs.length; i++) {
+      const glyph = font.glyphs[signs[i]!]!;
+      let src = font.y * STRIDE + 1 + glyph.byteLeft;
+      let dst = startY * STRIDE + 1 + (x >> 1);
+      const bytes = glyph.byteWidth;
+      for (let row = 0; row < font.height; row++) {
+        picture.copyWithin(dst, src, src + bytes);
+        src += STRIDE;
+        dst += STRIDE;
       }
-      x += width;
+      x += glyph.width;
     }
   };
 
-  write(String(contestNumber).split(''), LETTERING.contest, PLACES.contest);
-  write(date(drawDate).split(''), LETTERING.text, PLACES.date);
+  write(String(contestNumber).split(''), FONTS.contest, PLACES.contest.x, PLACES.contest.y);
+  write(date(drawDate).split(''), FONTS.text, PLACES.date.x, PLACES.date.y);
   const prize = senaPrize({ sena });
-  write(prize.startsWith('R$') ? ['R$\u00a0', ...prize.slice(3).split('')] : [prize], LETTERING.text, PLACES.prize);
-  numbers.forEach((number, index) => write(dezena(number).split(''), LETTERING.number, {
-    x: PLACES.disc.x + index * PLACES.disc.step + (PLACES.disc.size - 2 * LETTERING.number.signs['0']!) / 2,
-    y: PLACES.disc.y + (PLACES.disc.size - LETTERING.number.height) / 2,
-  }));
+  write(prize.startsWith('R$') ? ['R$\u00a0', ...prize.slice(3).split('')] : [prize], FONTS.text, PLACES.prize.x, PLACES.prize.y);
+  for (let index = 0; index < numbers.length; index++) {
+    write(dezena(numbers[index]!).split(''), FONTS.number, PLACES.disc.x + index * PLACES.disc.step + DISC_X_OFFSET, DISC_Y);
+  }
 
   return encodePng(picture.subarray(0, HEIGHT * STRIDE), WIDTH, atlas.subarray(PALETTE.start, PALETTE.end));
 }
