@@ -102,11 +102,11 @@ export function statisticsPage(archive: Archive): Page {
                 waitingFor('Recente', 'recent'),
                 waitingFor('Normal', 'normal'),
                 waitingFor('Longo', 'overdue'),
-                waitingFor('Muito longo', 'critical'),
+                waitingFor('Crítico', 'critical'),
               ]} />
               <p class="source">
-                Recente: até 5 concursos. Normal: até o intervalo médio da própria dezena. Longo: até 50% acima dele. Muito
-                longo: mais que isso.
+                Recente: até 5 concursos. Normal: até o intervalo médio da própria dezena. Longo: até 50% acima dele. Crítico:
+                mais que isso.
               </p>
             </div>
           </div>
